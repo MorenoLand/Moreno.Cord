@@ -99,6 +99,13 @@ func (a *App) openChannel(id discord.ChannelID) {
 		return
 	}
 	a.last[a.guild], a.focus = id, true
+	if a.guild.IsValid() && id.IsValid() && a.prefs.Last[a.guild] != id {
+		if a.prefs.Last == nil {
+			a.prefs.Last = map[discord.GuildID]discord.ChannelID{}
+		}
+		a.prefs.Last[a.guild] = id
+		a.prefs.save()
+	}
 	if a.prefs.Visits == nil {
 		a.prefs.Visits = map[discord.ChannelID]int{}
 	}

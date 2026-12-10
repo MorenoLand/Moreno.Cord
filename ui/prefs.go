@@ -14,6 +14,7 @@ type prefs struct {
 	ExitOnClose   bool
 	Recent        []choice
 	Favorites     []discord.ChannelID
+	Last          map[discord.GuildID]discord.ChannelID
 	HideFavorites bool
 	Used          map[string]int
 	Visits        map[discord.ChannelID]int

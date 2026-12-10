@@ -99,6 +99,9 @@ func (a *App) refresh() {
 			}
 			if guild == a.guild {
 				a.channels = channels
+				if guild.IsValid() && !a.channel.IsValid() && !a.recentGuild.IsValid() && !a.boostsGuild.IsValid() {
+					a.openDefault()
+				}
 				if err != nil {
 					a.chatError = err.Error()
 				}
@@ -109,6 +112,25 @@ func (a *App) refresh() {
 			}
 		})
 	}()
+}
+
+func (a *App) openDefault() {
+	open := discord.ChannelID(0)
+	for _, ch := range a.channels {
+		if ch.Category || ch.Voice {
+			continue
+		}
+		if ch.ID == a.prefs.Last[a.guild] {
+			open = ch.ID
+			break
+		}
+		if !open.IsValid() && !ch.Thread && !ch.Forum {
+			open = ch.ID
+		}
+	}
+	if open.IsValid() {
+		a.openChannel(open)
+	}
 }
 
 func click[K comparable](m map[K]*widget.Clickable, key K) *widget.Clickable {
