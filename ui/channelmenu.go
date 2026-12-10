@@ -111,6 +111,9 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 	}
 	main.row(gtx, "pin", pin, "", "", false, done(func() { a.setChannel(guild, id, s.Pin()) }))
 	main.row(gtx, "link", "Copy Link", "", "", false, copyText("https://discord.com/channels/"+guild.String()+"/"+id.String()))
+	if ch, err := c.Cabinet.Channel(id); err == nil && (ch.Type == discord.GuildVoice || ch.Type == discord.GuildStageVoice) && c.Offline().HasPermissions(id, discord.PermissionConnect) {
+		main.row(gtx, "chat", "Open Chat", "", "", false, done(func() { a.post(func() { a.openChannel(id) }) }))
+	}
 	main.line()
 	if s.Muted {
 		main.row(gtx, "unmute", "Unmute Channel", "", "", false, done(func() { a.setChannel(guild, id, map[string]any{"muted": false}) }))
