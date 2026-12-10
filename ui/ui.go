@@ -63,6 +63,7 @@ type App struct {
 	memberPage
 	channelMenu
 	uploads []*upload
+	pinsPopout
 	replyJump
 	videos map[string]*video
 	deletePrompt
@@ -306,12 +307,16 @@ func (a *App) layout(gtx layout.Context) {
 	gtx.Metric.PxPerSp = gtx.Metric.PxPerSp * 16 / 15
 	fill(gtx, chatColor, gtx.Constraints.Max, 0)
 	for a.client != nil {
-		e, ok := gtx.Event(key.Filter{Name: "K", Required: key.ModShortcut}, key.Filter{Name: key.NameEscape})
+		e, ok := gtx.Event(key.Filter{Name: "K", Required: key.ModShortcut}, key.Filter{Name: "F", Required: key.ModShortcut}, key.Filter{Name: key.NameEscape})
 		if !ok {
 			break
 		}
 		if e, ok := e.(key.Event); ok && e.State == key.Press {
-			if e.Name == key.NameEscape {
+			if e.Name == "F" {
+				a.searching = true
+				gtx.Execute(key.FocusCmd{Tag: &a.search})
+			} else if e.Name == key.NameEscape {
+				a.searching, a.pinsOpen = false, false
 				a.dismiss()
 			} else {
 				a.openSwitcher()
@@ -349,7 +354,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.statusView),
 				layout.Expanded(a.memberMenuView),
 				layout.Expanded(a.serverSettingsView),
-				layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.viewerView),
+				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.viewerView),
 			)
 		}),
 	)

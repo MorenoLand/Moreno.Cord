@@ -2,10 +2,10 @@ package ui
 
 import (
 	"image"
-	"strings"
 	"time"
 
 	"gioui.org/font"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/paint"
@@ -18,7 +18,6 @@ import (
 
 const (
 	panelMembers = iota
-	panelPins
 	panelSearch
 )
 
@@ -32,6 +31,7 @@ type panel struct {
 	resultList   widget.List
 	memberClicks map[discord.UserID]*widget.Clickable
 	search       widget.Editor
+	searchMenu
 }
 
 func (a *App) initPanel() {
@@ -42,6 +42,7 @@ func (a *App) initPanel() {
 func (a *App) resetPanel() {
 	a.members, a.results, a.chunk = nil, nil, 0
 	a.search.SetText("")
+	a.searching, a.pinsOpen = false, false
 	a.memberList.Position, a.resultList.Position = layout.Position{}, layout.Position{}
 	if a.tab != panelMembers {
 		a.tab = panelMembers
@@ -115,13 +116,12 @@ func (a *App) panelView(gtx layout.Context) layout.Dimensions {
 }
 
 func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) layout.Dimensions {
-	c, id := a.client, a.channel
+	id := a.channel
 	if a.pinClick.Clicked(gtx) {
-		if a.tab == panelPins {
-			a.tab = panelMembers
+		if a.pinsOpen {
+			a.pinsOpen = false
 		} else {
-			a.tab = panelPins
-			a.loadResults(func() ([]discord.Message, error) { return c.Pins(id) })
+			a.post(a.openPins)
 		}
 		gtx.Execute(op.InvalidateCmd{})
 	}
@@ -136,12 +136,8 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 			break
 		}
 		if _, ok := e.(widget.SubmitEvent); ok {
-			if query := strings.TrimSpace(a.search.Text()); query != "" {
-				a.tab = panelSearch
-				a.loadResults(func() ([]discord.Message, error) { return c.Find(id, query) })
-			} else {
-				a.tab = panelMembers
-			}
+			a.runSearch(a.search.Text())
+			gtx.Execute(key.FocusCmd{})
 		}
 	}
 	return a.header(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -169,6 +165,14 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 				a.post(func() { a.joinCall(id, name, true) })
 			}
 			parts = append(parts, button(&a.callClick, "PhoneCallIcon", "Start Voice Call", false))
+			video := a.part("header/video")
+			if video.Clicked(gtx) {
+				a.post(func() {
+					a.joinCall(id, name, true)
+					a.chatError = "Camera video is not supported yet; joined with voice."
+				})
+			}
+			parts = append(parts, button(video, "VideoIcon", "Start Video Call", false))
 		}
 		if ch != nil && !private {
 			threads, bell := a.part("header/threads"), a.part("header/bell")
@@ -186,7 +190,7 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 			}
 			parts = append(parts, button(threads, "ThreadIcon", "Threads", false), button(bell, muted, "Notification Settings", a.menu != nil && a.menu.bell))
 		}
-		parts = append(parts, button(&a.pinClick, "PinIcon", "Pinned Messages", a.tab == panelPins))
+		parts = append(parts, button(&a.pinClick, "PinIcon", "Pinned Messages", a.pinsOpen))
 		if ch != nil && ch.Type == discord.GroupDM {
 			add := a.part("header/invite")
 			if add.Clicked(gtx) {

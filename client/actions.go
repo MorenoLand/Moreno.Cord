@@ -76,7 +76,7 @@ func (c *Client) Find(channelID discord.ChannelID, query string) ([]discord.Mess
 	if err != nil {
 		return nil, err
 	}
-	data := api.SearchData{Content: query, IncludeNSFW: true}
+	data := c.searchData(ch, query)
 	var res api.SearchResponse
 	if ch.GuildID.IsValid() {
 		res, err = c.Search(ch.GuildID, data)
