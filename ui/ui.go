@@ -12,7 +12,6 @@ import (
 	"gioui.org/app"
 	"gioui.org/font"
 	"gioui.org/io/event"
-	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget/material"
@@ -314,25 +313,7 @@ func (a *App) layout(gtx layout.Context) {
 	a.trackShift(gtx)
 	gtx.Metric.PxPerSp = gtx.Metric.PxPerSp * 16 / 15
 	fill(gtx, chatColor, gtx.Constraints.Max, 0)
-	for a.client != nil {
-		e, ok := gtx.Event(key.Filter{Name: "K", Required: key.ModShortcut}, key.Filter{Name: "F", Required: key.ModShortcut}, key.Filter{Name: "/", Required: key.ModShortcut}, key.Filter{Name: key.NameEscape})
-		if !ok {
-			break
-		}
-		if e, ok := e.(key.Event); ok && e.State == key.Press {
-			if e.Name == "/" {
-				a.post(func() { a.openSettings(pageSystem) })
-			} else if e.Name == "F" {
-				a.searching = true
-				gtx.Execute(key.FocusCmd{Tag: &a.search})
-			} else if e.Name == key.NameEscape {
-				a.searching, a.pinsOpen = false, false
-				a.dismiss()
-			} else {
-				a.openSwitcher()
-			}
-		}
-	}
+	a.shortcuts(gtx)
 	event.Op(gtx.Ops, a)
 	defer a.trackMouse(gtx)
 	if a.splashing() {

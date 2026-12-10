@@ -135,15 +135,17 @@ func (a *App) pageRows(gtx layout.Context, v *settingsView) {
 		}))
 	case pageSystem:
 		a.section(v, "Default Keybinds")
-		for _, bind := range []struct {
-			label string
-			keys  []string
-		}{{"Show Keyboard Shortcuts List", []string{"CTRL", "/"}}, {"Toggle QuickSwitcher", []string{"CTRL", "K"}}, {"Search", []string{"CTRL", "F"}}, {"Edit last message", []string{"↑"}}, {"Close", []string{"ESC"}}} {
+		group := ""
+		for _, bind := range keybinds {
+			if bind.group != group {
+				group = bind.group
+				v.add(a.subheading(group))
+			}
 			v.add(a.card2(func(gtx layout.Context) layout.Dimensions {
 				parts := []layout.FlexChild{layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return a.label(gtx, 15, textColor, font.Normal, 1, bind.label)
 				})}
-				for _, name := range bind.keys {
+				for _, name := range bind.shown {
 					parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return layout.Inset{Left: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return background(gtx, hoverColor, 4, func(gtx layout.Context) layout.Dimensions {
