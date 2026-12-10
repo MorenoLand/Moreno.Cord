@@ -59,7 +59,8 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 			closing = true
 		}
 	}
-	if zoom.Clicked(gtx) {
+	picked := a.part("viewer/image")
+	if zoom.Clicked(gtx) || picked.Clicked(gtx) {
 		a.viewZoom = !a.viewZoom
 	}
 	if open.Clicked(gtx) {
@@ -86,10 +87,19 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 		area := image.Pt(size.X-gtx.Dp(120), size.Y-gtx.Dp(200))
 		scale := min(1, float32(area.X)/float32(a.viewSize.X), float32(area.Y)/float32(a.viewSize.Y))
 		if a.viewZoom {
-			scale = 1
+			scale = max(1, scale*2)
 		}
 		shown := image.Pt(max(int(float32(a.viewSize.X)*scale), 1), max(int(float32(a.viewSize.Y)*scale), 1))
 		at := size.Sub(shown).Div(2)
+		if shown.X > size.X {
+			at.X = -(shown.X - size.X) * min(max(a.mouse.X, 0), size.X) / size.X
+		}
+		if shown.Y > size.Y {
+			at.Y = -(shown.Y - size.Y) * min(max(a.mouse.Y, 0), size.Y) / size.Y
+		}
+		if a.viewZoom {
+			gtx.Execute(op.InvalidateCmd{})
+		}
 		url := a.viewShown
 		if a.viewZoom || scale == 1 {
 			url = a.viewURL
@@ -106,6 +116,7 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 			widget.Image{Src: picture.frame(gtx), Fit: widget.Contain}.Layout(local)
 		}
 		area2.Pop()
+		clickable(local, picked, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: shown} })
 		offset.Pop()
 	}
 	name := a.client.Name(a.viewAuthor)
@@ -122,7 +133,11 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 		}),
 	)
 	head.Pop()
-	bar := gtx.Dp(44)
+	bar, gap, pad := gtx.Dp(36), gtx.Dp(6), gtx.Dp(6)
+	panel := func(x, count int) {
+		defer op.Offset(image.Pt(x-pad, gtx.Dp(36)-pad)).Push(gtx.Ops).Pop()
+		fill(gtx, menuColor, image.Pt(count*bar+(count-1)*gap+2*pad, bar+2*pad), gtx.Dp(12))
+	}
 	button := func(c *widget.Clickable, icon string, x int) {
 		defer op.Affine(f32.Affine2D{}.Offset(f32.Pt(float32(x), float32(gtx.Dp(36))))).Push(gtx.Ops).Pop()
 		local := gtx
@@ -133,7 +148,7 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 				bg = activeColor
 			}
 			fill(gtx, bg, image.Pt(bar, bar), gtx.Dp(8))
-			defer op.Offset(image.Pt(gtx.Dp(12), gtx.Dp(12))).Push(gtx.Ops).Pop()
+			defer op.Offset(image.Pt(gtx.Dp(8), gtx.Dp(8))).Push(gtx.Ops).Pop()
 			glyph(gtx, icon, 20, textColor)
 			return layout.Dimensions{Size: image.Pt(bar, bar)}
 		})
@@ -143,14 +158,16 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 		zoomIcon = "MagnifyingGlassMinusIcon"
 	}
 	x := size.X - gtx.Dp(24) - bar
+	panel(x, 1)
 	button(shut, "XSmallIcon", x)
-	x -= gtx.Dp(12)
-	for _, b := range []struct {
+	actions := []struct {
 		c    *widget.Clickable
 		icon string
-	}{{more, "MoreHorizontalIcon"}, {open, "WindowLaunchIcon"}, {forward, "ArrowAngleRightUpIcon"}, {zoom, zoomIcon}} {
-		x -= bar
-		button(b.c, b.icon, x)
+	}{{zoom, zoomIcon}, {forward, "ArrowAngleRightUpIcon"}, {open, "WindowLaunchIcon"}, {more, "MoreHorizontalIcon"}}
+	x -= pad*2 + gtx.Dp(12) + len(actions)*bar + (len(actions)-1)*gap
+	panel(x, len(actions))
+	for i, b := range actions {
+		button(b.c, b.icon, x+i*(bar+gap))
 	}
 	return layout.Dimensions{Size: size}
 }
