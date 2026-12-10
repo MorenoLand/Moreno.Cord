@@ -548,6 +548,9 @@ func (a *App) link(gtx layout.Context, m *message, url, text string) layout.Dime
 func (a *App) attachment(gtx layout.Context, m *message, file discord.Attachment) layout.Dimensions {
 	return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		still := strings.HasPrefix(file.ContentType, "image/")
+		if strings.HasPrefix(file.ContentType, "video/") && file.Width > 0 && file.Height > 0 && !strings.HasPrefix(file.Filename, "SPOILER_") {
+			return a.videoCard(gtx, file)
+		}
 		if !still || file.Width == 0 || file.Height == 0 || strings.HasPrefix(file.Filename, "SPOILER_") {
 			if strings.HasPrefix(file.Filename, "SPOILER_") {
 				return a.link(gtx, m, string(file.URL), "📎 "+file.Filename)

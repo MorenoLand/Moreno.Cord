@@ -55,6 +55,7 @@ func (a *App) initSidebar() {
 	a.collapsed, a.last = map[discord.ChannelID]bool{}, map[discord.GuildID]discord.ChannelID{}
 	a.guildName = "Direct Messages"
 	a.closeClicks = map[discord.ChannelID]*widget.Clickable{}
+	a.videos = map[string]*video{}
 }
 
 func (a *App) selectGuild(id discord.GuildID) {
