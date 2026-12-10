@@ -68,34 +68,66 @@ func (a *App) activeCard(gtx layout.Context, f client.Friend, act discord.Activi
 	case since >= time.Minute:
 		headline += " – " + fmt.Sprintf("%dm", int(since.Minutes()))
 	}
-	first, second := act.Details, act.State
-	if since > 0 {
-		second = fmt.Sprintf("%02d:%02d:%02d elapsed", int(since.Hours()), int(since.Minutes())%60, int(since.Seconds())%60)
+	lines := []string{act.Details, act.State}
+	if lines[0] == "" {
+		lines[0] = act.Name
 	}
-	if first == "" {
-		first = act.Name
+	if since >= time.Hour {
+		lines = append(lines, fmt.Sprintf("%d:%02d:%02d elapsed", int(since.Hours()), int(since.Minutes())%60, int(since.Seconds())%60))
+	} else if since > 0 {
+		lines = append(lines, fmt.Sprintf("%02d:%02d elapsed", int(since.Minutes()), int(since.Seconds())%60))
 	}
+	icon, small := a.client.AppIcon(act.AppID), client.SmallImage(act)
 	return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
 		return framed(gtx, menuEdge, sideColor, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				pair := func(picture layout.Widget, top, bottom string) layout.FlexChild {
-					return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			head := func(gtx layout.Context) layout.Dimensions {
+				return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, f.ID, f.Avatar, f.Name, 40, f.Status) }),
+						layout.Rigid(layout.Spacer{Width: 12}.Layout),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.twoLines(gtx, f.Name, headline, brightColor) }),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if icon == "" {
+								return layout.Dimensions{}
+							}
+							return a.avatar(gtx, icon, "", 24, 4)
+						}),
+					)
+				})
+			}
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return background(gtx, hoverColor, 7, head) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Rigid(picture),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								dims := a.avatar(gtx, client.ActivityImage(act), act.Name, 40, 8)
+								if small != "" {
+									defer op.Offset(dims.Size.Sub(image.Pt(gtx.Dp(12), gtx.Dp(12)))).Push(gtx.Ops).Pop()
+									a.avatar(gtx, small, "", 18, 9)
+								}
+								return dims
+							}),
 							layout.Rigid(layout.Spacer{Width: 12}.Layout),
-							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.twoLines(gtx, top, bottom, brightColor) }),
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								var parts []layout.FlexChild
+								for i, line := range lines {
+									if line == "" {
+										continue
+									}
+									size, weight, shade := spOf(12), font.Normal, mutedColor
+									if i == 0 {
+										size, weight, shade = 14, font.Medium, brightColor
+									}
+									parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, size, shade, weight, 1, line) }))
+								}
+								return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+							}),
 						)
 					})
-				}
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					pair(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, f.ID, f.Avatar, f.Name, 32, f.Status) }, f.Name, headline),
-					layout.Rigid(layout.Spacer{Height: 16}.Layout),
-					pair(func(gtx layout.Context) layout.Dimensions {
-						return a.avatar(gtx, client.ActivityImage(act), act.Name, 32, 8)
-					}, first, second),
-				)
-			})
+				}),
+			)
 		})
 	})
 }

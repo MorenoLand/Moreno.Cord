@@ -63,6 +63,7 @@ type App struct {
 	memberPage
 	channelMenu
 	uploads []*upload
+	newMessage
 	imageViewer
 	serverSettings
 	activityFeed
@@ -343,7 +344,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.statusView),
 				layout.Expanded(a.memberMenuView),
 				layout.Expanded(a.serverSettingsView),
-				layout.Expanded(a.viewerView),
+				layout.Expanded(a.newMessageView), layout.Expanded(a.viewerView),
 			)
 		}),
 	)

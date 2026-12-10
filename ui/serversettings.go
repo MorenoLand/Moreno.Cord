@@ -20,9 +20,7 @@ import (
 
 type serverPage struct{ title, icon, group string }
 
-var serverPages = []serverPage{{"Server Profile", "", ""}, {"Server Tag", "", ""}, {"Engagement", "", ""}, {"Boost Perks", "", ""}, {"Emoji", "", "Expression"}, {"Stickers", "", ""}, {"Soundboard", "", ""}, {"Members", "", "People"}, {"Roles", "", ""}, {"Invites", "", ""}, {"Access", "", ""}, {"Integrations", "", "Apps"}, {"App Directory", "", ""}, {"Safety Setup", "", "Moderation"}, {"Audit Log", "", ""}, {"Bans", "", ""}, {"Community Settings", "", "-"}, {"Onboarding", "", ""}, {"Server Insights", "", ""}, {"Server Template", "", "-"}}
-
-var builtPages = map[string]bool{"Server Profile": true, "Engagement": true, "Boost Perks": true, "Emoji": true, "Stickers": true, "Members": true, "Roles": true, "Invites": true, "App Directory": true, "Bans": true}
+var serverPages = []serverPage{{"Server Profile", "", ""}, {"Server Tag", "", ""}, {"Engagement", "", ""}, {"Boost Perks", "", ""}, {"Emoji", "", "Expression"}, {"Stickers", "", ""}, {"Soundboard", "", ""}, {"Members", "", "People"}, {"Roles", "", ""}, {"Invites", "", ""}, {"Access", "", ""}, {"Integrations", "", "Apps"}, {"App Directory", "", ""}, {"Safety Setup", "", "Moderation"}, {"Audit Log", "", ""}, {"Bans", "", ""}, {"Community Overview", "", "-"}, {"Onboarding", "", ""}, {"Server Insights", "", ""}, {"Server Web Page", "", ""}, {"Server Template", "", "-"}}
 
 type serverSettings struct {
 	settingsGuild                      discord.GuildID
@@ -31,6 +29,9 @@ type serverSettings struct {
 	serverNav, serverBody              widget.List
 	serverNameField, serverDescription widget.Editor
 	settingsClose                      widget.Clickable
+	pageSections                       []client.PageSection
+	pageInputs                         map[string]*widget.Editor
+	pageLoading                        bool
 }
 
 func (a *App) openServerSettings(guild discord.GuildID, page string) {
@@ -49,13 +50,17 @@ func (a *App) openServerSettings(guild discord.GuildID, page string) {
 		return
 	}
 	g, err := a.client.Cabinet.Guild(guild)
-	if err != nil || !builtPages[page] {
+	if err != nil {
 		return
 	}
 	a.settingsGuild, a.serverTab, a.settingsRows = guild, page, nil
 	a.serverNav.Axis, a.serverBody.Axis, a.serverNameField.SingleLine = layout.Vertical, layout.Vertical, true
 	a.serverNameField.SetText(g.Name)
 	a.serverDescription.SetText(g.Description)
+	a.pageInputs, a.pageSections = nil, nil
+	if page != "Engagement" {
+		a.loadPage()
+	}
 	a.loadRows()
 }
 
@@ -151,12 +156,10 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 		}
 		nav = append(nav, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			color := textColor
-			if !builtPages[p.title] {
-				color = mutedColor
-			}
 			return a.row(gtx, click, a.serverTab == p.title, func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: 3, Bottom: 3, Left: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 15, color, font.Medium, 1, p.title) })
+				return layout.Inset{Top: 3, Bottom: 3, Left: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 15, textColor, font.Medium, 1, p.title)
+				})
 			})
 		})
 	}
@@ -211,6 +214,7 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 			)
 		})
 		field("Description", &a.serverDescription, "Tell the world a bit about this server.", 80)
+		a.pageBody(gtx, add, gap)
 		if a.serverNameField.Text() != g.Name || a.serverDescription.Text() != g.Description {
 			save := a.part("serversettings/save")
 			if save.Clicked(gtx) {
@@ -223,6 +227,8 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 				return a.button(gtx, save, "Save Changes")
 			})
 		}
+	} else {
+		a.pageBody(gtx, add, gap)
 	}
 	removable := map[string]string{"Bans": "Revoke Ban", "Invites": "Revoke"}[a.serverTab]
 	for _, r := range a.settingsRows {

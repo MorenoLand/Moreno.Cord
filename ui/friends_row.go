@@ -49,7 +49,7 @@ func (a *App) activityLine(gtx layout.Context, act client.Activity, fallback str
 
 func (a *App) friendsHeader(gtx layout.Context) layout.Dimensions {
 	if a.friendGroup.Clicked(gtx) {
-		a.post(a.openSwitcher)
+		a.post(a.openNewMessage)
 	}
 	return a.header(gtx, func(gtx layout.Context) layout.Dimensions {
 		tab := func(i int, name string) layout.FlexChild {
@@ -94,7 +94,7 @@ func (a *App) friendsHeader(gtx layout.Context) layout.Dimensions {
 				return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return iconButton(gtx, &a.friendGroup, iconGroup, image.Pt(gtx.Dp(32), gtx.Dp(32)), 20, activeColor, false)
+				return a.friendGroup.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ChatPlusIcon", 24, mutedColor) })
 			}),
 			layout.Rigid(layout.Spacer{Width: 12}.Layout),
 		)
