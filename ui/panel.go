@@ -167,6 +167,10 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 		}), layout.Rigid(layout.Spacer{Width: 10}.Layout), layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 15, brightColor, font.Bold, 1, name)
 		})}
+		if ch != nil && ch.Type == discord.DirectMessage && len(ch.DMRecipients) > 0 {
+			user := ch.DMRecipients[0]
+			parts = []layout.FlexChild{layout.Rigid(layout.Spacer{Width: 16}.Layout), layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.directTitle(gtx, user, name) })}
+		}
 		bot := ch != nil && ch.Type == discord.DirectMessage && len(ch.DMRecipients) > 0 && ch.DMRecipients[0].Bot
 		if private && !bot {
 			if a.callClick.Clicked(gtx) {
@@ -250,11 +254,17 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(220), gtx.Dp(220)
 			return layout.Inset{Left: 8, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				editor := material.Editor(a.theme, &a.search, "Search")
+				hint := "Search"
+				if private {
+					hint = "Search in DMs"
+				}
+				editor := material.Editor(a.theme, &a.search, hint)
 				editor.HintColor, editor.TextSize = mutedColor, 13
 				return background(gtx, railColor, 8, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return layout.UniformInset(7).Layout(gtx, editor.Layout)
+					return layout.UniformInset(7).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, editor.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "MagnifyingGlassIcon", 16, mutedColor) }))
+					})
 				})
 			})
 		}))
@@ -336,4 +346,51 @@ func (a *App) direct(user discord.UserID) {
 		})
 		return err
 	})
+}
+
+func (a *App) directTitle(gtx layout.Context, user discord.User, name string) layout.Dimensions {
+	click := a.part("header/user")
+	if click.Clicked(gtx) {
+		a.post(func() { a.openFullProfile(user.ID) })
+	}
+	act, playing := a.client.Playing(user.ID)
+	a.headerTag = user.ID
+	width := gtx.Constraints.Max.X
+	gtx.Constraints.Min.X = 0
+	dims := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.userContext(gtx, &a.headerTag, user.ID, name, func(gtx layout.Context) layout.Dimensions {
+				dims := clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return a.face(gtx, user.ID, client.AvatarURL(user), name, 24, a.client.Presence(user.ID))
+						}),
+						layout.Rigid(layout.Spacer{Width: 10}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min = image.Point{}
+							return a.label(gtx, 15, brightColor, font.Bold, 1, name)
+						}),
+					)
+				})
+				a.tip(gtx, click, dims.Size, user.Username, false)
+				return dims
+			})
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if !playing {
+				return layout.Dimensions{}
+			}
+			return layout.Inset{Left: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "GameControllerIcon", 16, playingColor) }),
+					layout.Rigid(layout.Spacer{Width: 4}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 14, textColor, font.Normal, 1, act.Name)
+					}),
+				)
+			})
+		}),
+	)
+	dims.Size.X = width
+	return dims
 }

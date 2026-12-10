@@ -42,7 +42,7 @@ func (a *App) dmProfile(gtx layout.Context, ch *discord.Channel) layout.Dimensio
 	user := ch.DMRecipients[0]
 	full := a.part("profile/full")
 	if full.Clicked(gtx) {
-		a.post(func() { a.showProfile(user.ID) })
+		a.post(func() { a.openFullProfile(user.ID) })
 	}
 	p := a.loadProfile(user.ID)
 	width := min(gtx.Dp(304), gtx.Constraints.Max.X/2)

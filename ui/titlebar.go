@@ -176,7 +176,7 @@ func (a *App) titleIcon(gtx layout.Context) layout.Dimensions {
 			return a.avatar(gtx, g.IconURLWithType(discord.PNGImage)+"?size=64", g.Name, 18, 5)
 		}
 	}
-	if a.guildName == "Direct Messages" {
+	if a.guildName == "Direct Messages" && !a.channel.IsValid() {
 		return glyph(gtx, "FriendsIcon", 18, textColor)
 	}
 	return logo(gtx, 18)

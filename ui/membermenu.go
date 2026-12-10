@@ -195,7 +195,7 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{Size: size}
 	}
 	if a.menuCard {
-		item("View Full Profile", false, func(layout.Context) { a.post(func() { a.showProfile(id) }) })
+		item("View Full Profile", false, func(layout.Context) { a.post(func() { a.openFullProfile(id) }) })
 		item("Share Profile", false, copyText("https://discord.com/users/"+id.String()))
 		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite, a.menuInfo = !a.menuInvite, false })
 		line()
@@ -205,7 +205,24 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		flyout()
 		return layout.Dimensions{Size: size}
 	}
-	item("Profile", false, func(layout.Context) { a.post(func() { a.showProfile(id) }) })
+	direct := discord.ChannelID(0)
+	if channels, err := c.Cabinet.PrivateChannels(); err == nil && !guild.IsValid() && other {
+		for _, ch := range channels {
+			if ch.Type == discord.DirectMessage && len(ch.DMRecipients) > 0 && ch.DMRecipients[0].ID == id {
+				direct = ch.ID
+			}
+		}
+	}
+	if direct.IsValid() {
+		item("Mark As Read", false, func(layout.Context) { c.MarkRead(direct); a.post(a.refresh) })
+		favorite := "Add to Favorites"
+		if slices.Contains(a.prefs.Favorites, direct) {
+			favorite = "Remove from Favorites"
+		}
+		item(favorite, false, func(layout.Context) { a.toggleFavorite(direct) })
+		line()
+	}
+	item("Profile", false, func(layout.Context) { a.post(func() { a.openFullProfile(id) }) })
 	if a.channel.IsValid() && a.canSend {
 		item("Mention", false, func(layout.Context) {
 			if a.mentioned == nil {
@@ -234,6 +251,10 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		if c.IsFriend(id) {
 			item("Add Friend Nickname", false, form("Add Friend Nickname", input("friend", "Friend Nickname", ""), func(v string) error { return c.FriendNickname(id, v) }))
 		}
+	}
+	if direct.IsValid() {
+		item("Close DM", false, func(layout.Context) { a.async(func() error { return c.CloseDM(direct, false) }) })
+		line()
 	}
 	if guild.IsValid() && (other && can.Has(discord.PermissionManageNicknames) || !other && can.Has(discord.PermissionChangeNickname)) {
 		item("Change Nickname", false, form("Change Nickname", input("nick", "Nickname", ""), func(v string) error {
@@ -285,6 +306,9 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 	}
 	line()
 	item("Copy User ID", false, copyText(id.String()))
+	if direct.IsValid() {
+		item("Copy Channel ID", false, copyText(direct.String()))
+	}
 	a.menuInfo = false
 	flyout()
 	return layout.Dimensions{Size: size}

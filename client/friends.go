@@ -21,8 +21,12 @@ type Friend struct {
 }
 
 type Profile struct {
-	Mutuals []discord.User `json:"-"`
-	User    discord.User   `json:"user"`
+	Mutuals     []discord.User `json:"-"`
+	User        discord.User   `json:"user"`
+	Connections []struct {
+		Type string `json:"type"`
+		Name string `json:"name"`
+	} `json:"connected_accounts"`
 	Details struct {
 		Bio      string `json:"bio"`
 		Pronouns string `json:"pronouns"`

@@ -81,6 +81,8 @@ type overlay struct {
 	gameEdit                                   gameEdit
 	authorized                                 []client.Linked
 	dropdown                                   string
+	full                                       fullProfile
+	headerTag                                  discord.UserID
 	micLevel, speakerLevel                     widget.Float
 	navList                                    widget.List
 }
@@ -91,10 +93,13 @@ func (a *App) initOverlay() {
 	a.inboxClicks, a.deviceClicks = map[discord.ChannelID]*widget.Clickable{}, map[string]*widget.Clickable{}
 }
 
-func (a *App) overlayOpen() bool { return a.settings || a.popout || a.inbox || a.profile != nil }
+func (a *App) overlayOpen() bool {
+	return a.settings || a.popout || a.inbox || a.profile != nil || a.full.user.IsValid()
+}
 
 func (a *App) closeOverlay() {
 	a.settings, a.popout, a.inbox, a.statusOpen, a.profile = false, false, false, false, nil
+	a.full.user = 0
 }
 
 func (a *App) loadAccount() {
@@ -220,6 +225,8 @@ func (a *App) overlayView(gtx layout.Context) layout.Dimensions {
 		local := gtx
 		local.Constraints = layout.Exact(image.Pt(width, size.Y*2/3))
 		a.card.Layout(local, a.inboxView)
+	case a.full.user.IsValid():
+		a.fullProfileView(gtx, size)
 	case a.profile != nil:
 		a.profileView(gtx, size)
 	}

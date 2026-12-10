@@ -106,6 +106,14 @@ func (c *Client) GuildPermissions(id discord.GuildID) discord.Permissions {
 	return out
 }
 
+func (c *Client) Note(user discord.UserID) string {
+	var out struct {
+		Note string `json:"note"`
+	}
+	c.RequestJSON(&out, "GET", api.EndpointMe+"/notes/"+user.String())
+	return out.Note
+}
+
 func (c *Client) SetNote(user discord.UserID, note string) error {
 	return c.FastRequest("PUT", api.EndpointMe+"/notes/"+user.String(), httputil.WithJSONBody(map[string]any{"note": note}))
 }
