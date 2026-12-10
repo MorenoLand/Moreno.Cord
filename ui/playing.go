@@ -23,6 +23,10 @@ func (a *App) playingCard(gtx layout.Context, act discord.Activity) layout.Dimen
 		lines = append(lines, clock)
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second)})
 	}
+	art := client.ActivityImage(act)
+	if art == "" {
+		art = a.client.AppIcon(act.AppID)
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 12, textColor, font.Medium, 1, "Playing")
@@ -31,7 +35,7 @@ func (a *App) playingCard(gtx layout.Context, act discord.Activity) layout.Dimen
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return a.avatar(gtx, client.ActivityImage(act), act.Name, 60, 8)
+					return a.avatar(gtx, art, act.Name, 60, 8)
 				}),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
