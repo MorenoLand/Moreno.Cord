@@ -187,6 +187,11 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		item("Ignore", false, confirm("Ignore "+name, "You won't be notified about messages from "+name+".", func() error { return c.Ignore(id) }))
 		item("Block", true, confirm("Block "+name+"?", "They won't be able to message you or send you friend requests.", func() error { return c.Block(id) }))
 	}
+	if ch, err := c.Cabinet.Channel(a.channel); other && !guild.IsValid() && err == nil && ch.Type == discord.GroupDM && ch.OwnerID == me.ID && slices.ContainsFunc(ch.DMRecipients, func(u discord.User) bool { return u.ID == id }) {
+		line()
+		item("Remove From Group", true, confirm("Remove "+name+" from Group", "Are you sure you want to remove "+name+" from the group?", func() error { return c.RemoveRecipient(ch.ID, id) }))
+		item("Make Group Owner", true, confirm("Transfer Group Ownership", "Make "+name+" the owner of this group? You will lose ownership.", func() error { return c.GroupOwner(ch.ID, id) }))
+	}
 	if can.Has(discord.PermissionManageRoles) {
 		line()
 		row("roles", "Roles", "", "›", false, true, func(layout.Context) { a.menuRoles = !a.menuRoles })

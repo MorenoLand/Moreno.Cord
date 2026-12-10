@@ -120,3 +120,11 @@ func (c *Client) InviteTo(guildID discord.GuildID, userID discord.UserID) error 
 	}
 	return errors.New("no channel in that server allows invites")
 }
+
+func (c *Client) RemoveRecipient(channelID discord.ChannelID, id discord.UserID) error {
+	return c.FastRequest("DELETE", api.EndpointChannels+channelID.String()+"/recipients/"+id.String())
+}
+
+func (c *Client) GroupOwner(channelID discord.ChannelID, id discord.UserID) error {
+	return c.FastRequest("PATCH", api.EndpointChannels+channelID.String(), httputil.WithJSONBody(map[string]any{"owner": id}))
+}
