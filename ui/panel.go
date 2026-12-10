@@ -219,7 +219,7 @@ func (a *App) membersView(gtx layout.Context) layout.Dimensions {
 	return material.List(a.theme, &a.memberList).Layout(gtx, len(a.members), func(gtx layout.Context, i int) layout.Dimensions {
 		m := a.members[i]
 		if m.Header {
-			return layout.Inset{Top: 14, Left: 12, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, mutedColor, font.Bold, 1, m.Name) })
+			return layout.Inset{Top: 24, Left: 12, Right: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, mutedColor, font.Bold, 1, m.Name) })
 		}
 		c := click(a.memberClicks, m.ID)
 		if c.Clicked(gtx) {
