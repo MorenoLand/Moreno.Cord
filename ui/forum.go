@@ -2,12 +2,14 @@ package ui
 
 import (
 	"image"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"gioui.org/font"
+	"gioui.org/io/clipboard"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -25,6 +27,7 @@ func (a *App) loadPosts() {
 		canSend := c.CanSend(id)
 		a.post(func() {
 			if session == a.session && id == a.forumID {
+				a.refresh()
 				if a.posts, a.tags = posts, tags; a.forum {
 					a.canSend = canSend
 				}
@@ -101,7 +104,7 @@ func (a *App) forumView(gtx layout.Context) layout.Dimensions {
 				hint = "Post title"
 			}
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return framed(gtx, rgb(0x2e2f34), rgb(0x1c1d21), func(gtx layout.Context) layout.Dimensions {
+			return framed(gtx, rgb(0x37383f), rgb(0x222327), func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Left: 14, Right: 10, Top: 10, Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "MagnifyingGlassIcon", 22, mutedColor) }),
@@ -205,16 +208,22 @@ func (a *App) forumFilters(gtx layout.Context) layout.Dimensions {
 
 func (a *App) postRow(gtx layout.Context, p client.Post) layout.Dimensions {
 	c := click(a.postClicks, p.ID)
-	if c.Clicked(gtx) {
+	react := a.part("post/react/" + p.ID.String())
+	reacting := react.Clicked(gtx)
+	if reacting {
+		a.reactPost(p)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if c.Clicked(gtx) && !reacting {
 		p.Unread = false
 		a.post(func() { a.openChannel(p.ID) })
 	}
-	bg, edge, title := rgb(0x1c1d21), rgb(0x2e2f34), mutedColor
+	bg, edge, title := rgb(0x222327), rgb(0x37383f), mutedColor
 	if p.Unread {
 		title = brightColor
 	}
 	if c.Hovered() || p.ID == a.channel {
-		bg, edge = rgb(0x28292e), rgb(0x45464d)
+		bg, edge = rgb(0x2a2b30), rgb(0x50515a)
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
 		var parts []layout.FlexChild
@@ -232,7 +241,22 @@ func (a *App) postRow(gtx layout.Context, p client.Post) layout.Dimensions {
 				return wrapWidgets(gtx, chips)
 			})
 		}
-		add(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 17, title, font.SemiBold, 2, p.Name) })
+		add(func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 17, title, font.SemiBold, 2, p.Name) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if !p.Unread {
+						return layout.Dimensions{}
+					}
+					return background(gtx, accentColor, 8, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: 6, Right: 6, Top: 1, Bottom: 1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min = image.Point{}
+							return a.label(gtx, 11, brightColor, font.Bold, 1, "NEW")
+						})
+					})
+				}),
+			)
+		})
 		if p.Author != "" {
 			add(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{}.Layout(gtx,
@@ -249,16 +273,8 @@ func (a *App) postRow(gtx layout.Context, p client.Post) layout.Dimensions {
 		add(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					if p.Reaction == "" {
-						return layout.Dimensions{}
-					}
 					return layout.Inset{Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Left: 8, Right: 8, Top: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								gtx.Constraints.Min = image.Point{}
-								return a.label(gtx, 12, textColor, font.Medium, 1, p.Reaction+" "+strconv.Itoa(p.Reactions))
-							})
-						})
+						return clickable(gtx, react, func(gtx layout.Context) layout.Dimensions { return a.postReaction(gtx, p) })
 					})
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ChatIcon", 15, textColor) }),
@@ -273,23 +289,26 @@ func (a *App) postRow(gtx layout.Context, p client.Post) layout.Dimensions {
 		})
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 	}
-	return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
-			return background(gtx, edge, 16, func(gtx layout.Context) layout.Dimensions {
-				return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return background(gtx, bg, 15, func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min.X = gtx.Constraints.Max.X
-						return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return layout.Flex{}.Layout(gtx,
-								layout.Flexed(1, body),
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									if p.Image == "" {
-										return layout.Dimensions{}
-									}
-									return layout.Inset{Left: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, p.Image, "", 72, 8) })
-								}),
-							)
+	open := target{channel: p.ID, name: p.Name, thread: true, post: true}
+	return a.secondary(gtx, a.part("post/menu/"+p.ID.String()), open, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
+				return background(gtx, edge, 16, func(gtx layout.Context) layout.Dimensions {
+					return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return background(gtx, bg, 15, func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min.X = gtx.Constraints.Max.X
+							return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return layout.Flex{}.Layout(gtx,
+									layout.Flexed(1, body),
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										if p.Image == "" {
+											return layout.Dimensions{}
+										}
+										return layout.Inset{Left: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, p.Image, "", 72, 8) })
+									}),
+								)
+							})
 						})
 					})
 				})
@@ -328,4 +347,116 @@ func (a *App) threadSide(gtx layout.Context, hint string) layout.Dimensions {
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.timeline(gtx, hint) }),
 	)
+}
+
+func (a *App) reactPost(p client.Post) {
+	if p.Emoji == "" {
+		a.openReactor(a.wrap(discord.Message{ID: discord.MessageID(p.ID), ChannelID: p.ID}))
+		return
+	}
+	c, id := a.client, p.ID
+	for i := range a.posts {
+		if post := &a.posts[i]; post.ID == id {
+			if post.Mine = !post.Mine; post.Mine {
+				post.Reactions++
+			} else {
+				post.Reactions--
+			}
+		}
+	}
+	a.async(func() error { return c.ToggleReaction(id, discord.MessageID(id), p.Emoji, p.Mine) })
+}
+
+func (a *App) postReaction(gtx layout.Context, p client.Post) layout.Dimensions {
+	edge := activeColor
+	if p.Mine {
+		edge = accentColor
+	}
+	gtx.Constraints.Min = image.Point{}
+	return background(gtx, edge, 8, func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return background(gtx, activeColor, 7, func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: 7, Right: 7, Top: 3, Bottom: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					if p.Reaction == "" {
+						return glyph(gtx, "ReactionIcon", 16, textColor)
+					}
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return a.reactionIcon(gtx, reactionPick{api: discord.APIEmoji(p.Reaction), image: p.EmojiImage}, 16)
+						}),
+						layout.Rigid(layout.Spacer{Width: 5}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return a.label(gtx, 12, textColor, font.Medium, 1, strconv.Itoa(p.Reactions))
+						}),
+					)
+				})
+			})
+		})
+	})
+}
+
+func (a *App) postHeader(gtx layout.Context) layout.Dimensions {
+	var post client.Post
+	for _, p := range a.posts {
+		if p.ID == a.channel {
+			post = p
+		}
+	}
+	return layout.Inset{Left: 16, Right: 16, Top: 16, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ChatIcon", 40, mutedColor) }),
+			layout.Rigid(layout.Spacer{Height: 12}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return a.label(gtx, 24, brightColor, font.Bold, 3, a.channelName)
+			}),
+			layout.Rigid(layout.Spacer{Height: 8}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				var chips []layout.Widget
+				for _, t := range post.Tags {
+					chips = append(chips, func(gtx layout.Context) layout.Dimensions {
+						return a.chip(gtx, nil, strings.TrimSpace(t.Emoji+" "+t.Name), false)
+					})
+				}
+				return wrapWidgets(gtx, chips)
+			}),
+		)
+	})
+}
+
+func (a *App) postActions(gtx layout.Context) layout.Dimensions {
+	id, c := a.channel, a.client
+	react, follow, link := a.part("thread/react"), a.part("thread/follow"), a.part("thread/link")
+	if react.Clicked(gtx) {
+		a.openReactor(a.wrap(discord.Message{ID: discord.MessageID(id), ChannelID: id}))
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	following := c.Joined(id)
+	if follow.Clicked(gtx) {
+		a.async(func() error {
+			err := c.JoinThread(id, !following)
+			a.post(a.refresh)
+			return err
+		})
+	}
+	if link.Clicked(gtx) {
+		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader("https://discord.com/channels/" + a.guild.String() + "/" + id.String()))})
+	}
+	text := "Follow"
+	if following {
+		text = "✓ Following"
+	}
+	pill := func(click *widget.Clickable, label string) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+					return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: 12, Right: 12, Top: 7, Bottom: 7}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, textColor, font.Medium, 1, label) })
+					})
+				})
+			})
+		})
+	}
+	return layout.Inset{Left: 16, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{}.Layout(gtx, pill(react, "React to Post"), pill(follow, text), pill(link, "Copy Link"))
+	})
 }

@@ -61,6 +61,9 @@ func (a *App) wrap(m discord.Message) *message {
 }
 
 func (a *App) messageRow(gtx layout.Context, i int) layout.Dimensions {
+	if a.split.IsValid() && discord.ChannelID(a.messages[i].ID) == a.channel {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.postHeader), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.markedRow(gtx, i) }), layout.Rigid(a.postActions))
+	}
 	if i == 0 && a.complete && a.chatError == "" {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.welcome), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.markedRow(gtx, i) }))
 	}

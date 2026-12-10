@@ -10,6 +10,7 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/io/clipboard"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -170,9 +171,17 @@ func (a *App) overlayView(gtx layout.Context) layout.Dimensions {
 		gtx.Execute(op.InvalidateCmd{})
 		return layout.Dimensions{Size: size}
 	}
+	var pass pointer.PassStack
+	through := a.profile != nil && !a.popout && !a.inbox
+	if through {
+		pass = pointer.PassOp{}.Push(gtx.Ops)
+	}
 	a.shade.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{Size: size}
 	})
+	if through {
+		pass.Pop()
+	}
 	gtx.Constraints = layout.Exact(size)
 	switch {
 	case a.popout:

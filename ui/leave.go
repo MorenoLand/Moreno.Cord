@@ -30,6 +30,7 @@ type target struct {
 	folder   int64
 	text     bool
 	thread   bool
+	post     bool
 	friend   discord.UserID
 }
 

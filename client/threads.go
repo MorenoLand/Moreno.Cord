@@ -2,6 +2,7 @@ package client
 
 import (
 	"encoding/json"
+	"strconv"
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -32,26 +33,35 @@ func (c *Client) Joined(id discord.ChannelID) bool {
 }
 
 func (c *Client) LoadJoined(guildID discord.GuildID) (changed bool) {
+	all, _ := c.Cabinet.Channels(guildID)
+	if len(all) == 0 {
+		return false
+	}
 	if _, loaded := c.joinedGuilds.LoadOrStore(guildID, true); loaded {
 		return false
 	}
-	all, _ := c.Cabinet.Channels(guildID)
 	for _, forum := range all {
 		if forum.Type != discord.GuildForum || !c.Offline().HasPermissions(forum.ID, discord.PermissionViewChannel) {
 			continue
 		}
-		var res struct {
-			Threads []discord.Channel `json:"threads"`
-			Members []threadMember    `json:"members"`
-		}
-		if c.RequestJSON(&res, "GET", api.EndpointChannels+forum.ID.String()+"/threads/search?archived=false&sort_by=last_message_time&sort_order=desc&limit=25") != nil {
-			continue
-		}
-		c.join(res.Members)
-		for _, t := range res.Threads {
-			if c.Joined(t.ID) {
-				t.GuildID, changed = guildID, true
-				c.Cabinet.ChannelSet(&t, false)
+		for offset := 0; offset < 100; offset += 25 {
+			var res struct {
+				Threads []discord.Channel `json:"threads"`
+				Members []threadMember    `json:"members"`
+				More    bool              `json:"has_more"`
+			}
+			if c.RequestJSON(&res, "GET", api.EndpointChannels+forum.ID.String()+"/threads/search?archived=false&sort_by=last_message_time&sort_order=desc&limit=25&offset="+strconv.Itoa(offset)) != nil {
+				break
+			}
+			c.join(res.Members)
+			for _, t := range res.Threads {
+				if c.Joined(t.ID) {
+					t.GuildID, changed = guildID, true
+					c.Cabinet.ChannelSet(&t, false)
+				}
+			}
+			if !res.More {
+				break
 			}
 		}
 	}

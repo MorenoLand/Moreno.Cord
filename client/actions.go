@@ -32,7 +32,9 @@ type Post struct {
 	AuthorID                               discord.UserID
 	Count, Reactions                       int
 	Tags                                   []Tag
-	Old, Unread                            bool
+	Old, Unread, Mine                      bool
+	Emoji                                  discord.APIEmoji
+	EmojiImage                             string
 }
 
 type Member struct {
@@ -149,7 +151,11 @@ func (c *Client) Posts(forumID discord.ChannelID, byCreation bool) ([]Post, []Ta
 				}
 			}
 			if len(first.Reactions) > 0 {
-				p.Reaction, p.Reactions = first.Reactions[0].Emoji.Name, first.Reactions[0].Count
+				r := first.Reactions[0]
+				p.Reaction, p.Reactions, p.Mine, p.Emoji = r.Emoji.Name, r.Count, r.Me, r.Emoji.APIString()
+				if r.Emoji.ID.IsValid() {
+					p.EmojiImage = r.Emoji.EmojiURL() + "?size=48"
+				}
 			}
 		}
 		posts[i] = p
