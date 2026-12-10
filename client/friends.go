@@ -25,9 +25,14 @@ type Profile struct {
 		Bio      string `json:"bio"`
 		Pronouns string `json:"pronouns"`
 		Color    *int   `json:"accent_color"`
+		Colors   []int  `json:"theme_colors"`
 	} `json:"user_profile"`
-	Member *discord.Member `json:"guild_member"`
-	Guilds []struct {
+	Badges []struct {
+		Icon string `json:"icon"`
+	} `json:"badges"`
+	Friends int             `json:"mutual_friends_count"`
+	Member  *discord.Member `json:"guild_member"`
+	Guilds  []struct {
 		ID discord.GuildID `json:"id"`
 	} `json:"mutual_guilds"`
 }
@@ -72,7 +77,7 @@ func (c *Client) RemoveFriend(id discord.UserID) error {
 
 func (c *Client) Profile(userID discord.UserID, guildID discord.GuildID) (Profile, error) {
 	var p Profile
-	url := api.Endpoint + "users/" + userID.String() + "/profile?with_mutual_guilds=true"
+	url := api.Endpoint + "users/" + userID.String() + "/profile?with_mutual_guilds=true&with_mutual_friends_count=true"
 	if guildID.IsValid() {
 		url += "&guild_id=" + guildID.String()
 	}

@@ -1,9 +1,10 @@
 package ui
 
 import (
-	"gioui.org/op/clip"
+	"github.com/diamondburned/arikawa/v3/discord"
 	"image"
 	"strconv"
+	"strings"
 
 	"gioui.org/font"
 	"gioui.org/layout"
@@ -25,12 +26,7 @@ func (a *App) profileView(gtx layout.Context, size image.Point) {
 	local.Constraints = layout.Constraints{Min: image.Pt(gtx.Dp(300), 0), Max: image.Pt(gtx.Dp(300), size.Y-gtx.Dp(16))}
 	record := op.Record(gtx.Ops)
 	dims := a.card.Layout(local, func(gtx layout.Context) layout.Dimensions {
-		record := op.Record(gtx.Ops)
-		dims := background(gtx, sideColor, 10, a.profileCard)
-		body := record.Stop()
-		defer clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(10)).Push(gtx.Ops).Pop()
-		body.Add(gtx.Ops)
-		return dims
+		return themed(gtx, a.profile.Details.Colors, gtx.Constraints.Max.X, a.profileCard)
 	})
 	call := record.Stop()
 	x := a.profileAt.X - dims.Size.X - gtx.Dp(24)
@@ -111,7 +107,7 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 		})
 	}
 	add(func(gtx layout.Context) layout.Dimensions {
-		banner := image.Pt(gtx.Constraints.Max.X, gtx.Dp(104))
+		banner := image.Pt(gtx.Constraints.Max.X, gtx.Dp(105))
 		color := rgb(0x404249)
 		if p.Details.Color != nil {
 			color = rgb(uint32(*p.Details.Color))
@@ -149,12 +145,40 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, p.User.Bot) }),
 		)
 	})
-	text(14, font.Normal, username, 1)
-	if n := len(p.Guilds); n > 0 {
-		line := strconv.Itoa(n) + " Mutual Server"
-		if n > 1 {
-			line += "s"
+	look := a.client.Look(p.User.ID)
+	pad(func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return a.label(gtx, 14, textColor, font.Normal, 1, username)
+			}),
+			layout.Rigid(layout.Spacer{Width: 8}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if look.Tag == "" {
+					return layout.Dimensions{}
+				}
+				return a.tag(gtx, look.Badge, look.Tag)
+			}),
+		)
+	})
+	if len(p.Badges) > 0 {
+		var icons []layout.Widget
+		for _, b := range p.Badges {
+			icons = append(icons, func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Right: 3, Bottom: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, client.BadgeURL(b.Icon), "", 18, 0) })
+			})
 		}
+		pad(func(gtx layout.Context) layout.Dimensions { return wrapWidgets(gtx, icons) })
+	}
+	var mutual []string
+	if p.Friends > 0 {
+		mutual = append(mutual, plural(p.Friends, "Mutual Friend"))
+	}
+	if len(p.Guilds) > 0 {
+		mutual = append(mutual, plural(len(p.Guilds), "Mutual Server"))
+	}
+	if len(mutual) > 0 {
+		line := strings.Join(mutual, "  •  ")
 		pad(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 13, mutedColor, font.Normal, 1, line) })
 	}
 	if p.User.Bot {
@@ -176,7 +200,13 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 		})
 	}
 	if p.Details.Bio != "" {
-		text(14, font.Normal, p.Details.Bio, 12)
+		if p.Details.Bio != a.bioText {
+			a.bioClicks = map[int]*widget.Clickable{}
+			a.bioText, a.bioSpans = p.Details.Bio, markdown(a.client, discord.Message{Content: p.Details.Bio}, "", nil)
+		}
+		pad(func(gtx layout.Context) layout.Dimensions {
+			return a.flow(gtx, 14, 18, 0, a.bioSpans, a.bioClicks, openURL)
+		})
 	}
 	if act.Text != "" {
 		pad(func(gtx layout.Context) layout.Dimensions {
@@ -209,7 +239,9 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 		})
 	}
 	add(layout.Spacer{Height: 14}.Layout)
-	return material.List(a.theme, &a.profileList).Layout(gtx, len(parts), func(gtx layout.Context, i int) layout.Dimensions {
+	list := material.List(a.theme, &a.profileList)
+	list.AnchorStrategy = material.Overlay
+	return list.Layout(gtx, len(parts), func(gtx layout.Context, i int) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts[i])
 	})
 }
@@ -231,4 +263,11 @@ func wrapWidgets(gtx layout.Context, list []layout.Widget) layout.Dimensions {
 		x, row = x+dims.Size.X, max(row, dims.Size.Y)
 	}
 	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, y+row)}
+}
+
+func plural(n int, word string) string {
+	if n != 1 {
+		word += "s"
+	}
+	return strconv.Itoa(n) + " " + word
 }

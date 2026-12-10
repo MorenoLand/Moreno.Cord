@@ -27,6 +27,10 @@ type Server struct {
 	mutex    sync.Mutex
 	active   map[net.Conn]map[string]any
 	conns    map[net.Conn]bool
+	pids     map[net.Conn]uint32
+	kept     map[uint32]saved
+	done     chan struct{}
+	closed   bool
 }
 
 type message struct {
@@ -47,7 +51,9 @@ func Listen(user map[string]any, resolve Resolver, publish func([]map[string]any
 	if err != nil {
 		return nil, fmt.Errorf("rich presence pipe: %w", err)
 	}
-	s := &Server{listener: listener, user: user, resolve: resolve, publish: publish, active: map[net.Conn]map[string]any{}, conns: map[net.Conn]bool{}}
+	s := &Server{listener: listener, user: user, resolve: resolve, publish: publish, active: map[net.Conn]map[string]any{}, conns: map[net.Conn]bool{}, pids: map[net.Conn]uint32{}, kept: map[uint32]saved{}, done: make(chan struct{})}
+	s.restore()
+	go s.watch()
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -64,6 +70,9 @@ func (s *Server) Close() {
 	s.listener.Close()
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
+	s.store()
+	s.closed = true
+	close(s.done)
 	for conn := range s.conns {
 		conn.Close()
 	}
@@ -101,12 +110,12 @@ func (s *Server) update(conn net.Conn, activity map[string]any) {
 	}
 	if delete(s.active, conn); activity != nil {
 		s.active[conn] = activity
+		delete(s.kept, s.pids[conn])
 	}
-	list := []map[string]any{}
-	for _, a := range s.active {
-		list = append(list, a)
+	if !s.closed {
+		s.store()
 	}
-	s.publish(list)
+	s.publish(s.list())
 }
 
 func (s *Server) serve(conn net.Conn) {
@@ -148,11 +157,15 @@ func (s *Server) serve(conn net.Conn) {
 		switch m.Cmd {
 		case "SET_ACTIVITY":
 			var args struct {
+				PID      uint32         `json:"pid"`
 				Activity map[string]any `json:"activity"`
 			}
 			if json.Unmarshal(m.Args, &args) != nil {
 				return
 			}
+			s.mutex.Lock()
+			s.pids[conn] = args.PID
+			s.mutex.Unlock()
 			if args.Activity != nil {
 				reply["data"] = args.Activity
 				s.update(conn, s.resolve(hello.ClientID, args.Activity))
