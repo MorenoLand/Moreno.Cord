@@ -88,6 +88,19 @@ func (a *App) threadRows(gtx layout.Context, main, side *menuList, t target, don
 		main.row(gtx, "join", joining, "", "", false, act(func() error { return c.JoinThread(id, true) }))
 	}
 	main.line()
+	if forum {
+		if a.split == ch.ParentID {
+			main.row(gtx, "full", "Open in Full View", "", "", false, done(func() {
+				a.noSplit = true
+				a.post(func() { a.openChannel(id) })
+			}))
+		} else {
+			main.row(gtx, "split", "Open in Split View", "", "", false, done(func() {
+				a.split = ch.ParentID
+				a.post(func() { a.openChannel(id) })
+			}))
+		}
+	}
 	main.row(gtx, "id", "Copy Thread ID", "", "", false, copyText(id.String()))
 	switch a.channelExpanded {
 	case "threadnotify":

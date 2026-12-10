@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -132,6 +133,7 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	row("invite", "Invite to Server", "", "", false, false, func() {
 		a.post(func() { a.selectGuild(guild); a.invitePeople = true })
 	})
+	row("join", "Join a server", "", "", false, false, func() { a.post(a.joinDialog) })
 	line()
 	mute := "Mute Server"
 	if s.Muted {
@@ -154,6 +156,11 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	line()
 	if can.Has(discord.PermissionManageGuild) {
 		row("settings", "Server Settings", "", "›", false, true, expand("settings"))
+	}
+	if g, err := c.Cabinet.Guild(guild); err == nil && slices.Contains(g.Features, discord.GuildFeature("COMMUNITY")) {
+		row("community", "Community Settings", "", "", false, false, func() {
+			a.post(func() { a.openServerSettings(guild, "Community Overview") })
+		})
 	}
 	row("privacy", "Privacy Settings", "", "", false, false, func() { a.post(func() { a.openSettings(pageAccount) }) })
 	row("profile", "Edit Per-server Profile", "", "", false, false, form("Edit Per-server Profile", []client.Component{input("nick", "Server nickname", "")}, func(v map[string]string) error { return c.ServerNick(guild, v["nick"]) }))

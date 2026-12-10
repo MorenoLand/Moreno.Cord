@@ -75,6 +75,7 @@ type chat struct {
 	tagFilters              map[discord.TagID]bool
 	composingPost, byCreate bool
 	matchAll, gallery       bool
+	noSplit                 bool
 	postNew, postSort       widget.Clickable
 }
 
@@ -96,6 +97,9 @@ func (a *App) openChannel(id discord.ChannelID) {
 	parent := discord.ChannelID(0)
 	if id.IsValid() {
 		parent = a.client.ForumOf(id)
+	}
+	if a.noSplit {
+		parent, a.noSplit = 0, false
 	}
 	keep := parent.IsValid() && (parent == a.split || a.forum && parent == a.forumID)
 	posts, tags, tagFilters, position := a.posts, a.tags, maps.Clone(a.tagFilters), a.postList.Position
