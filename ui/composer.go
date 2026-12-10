@@ -1,0 +1,318 @@
+package ui
+
+import (
+	"errors"
+	"gioui.org/op/paint"
+	"image"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"gioui.org/font"
+	"gioui.org/io/clipboard"
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+	"gioui.org/x/explorer"
+
+	"morenocord/client"
+)
+
+func (a *App) cancelCompose() {
+	if a.editing != 0 {
+		a.composer.SetText("")
+	}
+	a.reply, a.editing, a.threading = nil, 0, 0
+}
+
+func (a *App) attach() {
+	channel, session := a.channel, a.session
+	go func() {
+		readers, err := a.explorer.ChooseFiles()
+		a.post(func() {
+			for _, r := range readers {
+				name := "file"
+				if f, ok := r.(*os.File); ok {
+					name = filepath.Base(f.Name())
+				}
+				if session == a.session && channel == a.channel && len(a.files) < 10 {
+					a.files = append(a.files, client.File{Name: name, Reader: r})
+				} else {
+					r.Close()
+				}
+			}
+			if err != nil && len(readers) == 0 && !errors.Is(err, explorer.ErrUserDecline) {
+				a.chatError = err.Error()
+			}
+		})
+	}()
+}
+
+func closeFiles(files []client.File) {
+	for _, f := range files {
+		if c, ok := f.Reader.(io.Closer); ok {
+			c.Close()
+		}
+	}
+}
+
+func (a *App) submit() {
+	content := strings.TrimSpace(a.composer.Text())
+	c, id := a.client, a.channel
+	switch {
+	case a.threading != 0:
+		if content != "" {
+			message := a.threading
+			a.cancelCompose()
+			a.composer.SetText("")
+			a.enter(func() (discordChannel, error) { return c.NewThread(id, message, content) })
+		}
+	case a.editing != 0:
+		if content != "" {
+			message := a.editing
+			a.cancelCompose()
+			a.async(func() error { _, err := c.EditText(id, message, content); return err })
+		}
+	case a.canSend && (content != "" || len(a.files) > 0):
+		a.send(content)
+	}
+}
+
+func (a *App) enter(create func() (discordChannel, error)) {
+	session, guild := a.session, a.guild
+	a.async(func() error {
+		id, err := create()
+		a.post(func() {
+			if err == nil && session == a.session && guild == a.guild {
+				a.openChannel(id)
+				a.refresh()
+			}
+		})
+		return err
+	})
+}
+
+func (a *App) send(content string) {
+	c, id, session, files := a.client, a.channel, a.session, a.files
+	reply := discordMessage(0)
+	if a.reply != nil {
+		reply = a.reply.ID
+	}
+	a.composer.SetText("")
+	a.chatError, a.sentTyping, a.reply, a.files = "", time.Time{}, nil, nil
+	a.list.Position.BeforeEnd = false
+	go func() {
+		err := c.Send(id, content, reply, files)
+		if err == nil {
+			closeFiles(files)
+			return
+		}
+		a.post(func() {
+			if session == a.session && id == a.channel {
+				a.chatError, a.files = err.Error(), files
+				a.composer.SetText(content)
+			} else {
+				closeFiles(files)
+			}
+		})
+	}()
+}
+
+func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimensions {
+	for {
+		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: "V", Required: key.ModShortcut})
+		if !ok {
+			break
+		}
+		if e, ok := e.(key.Event); ok && e.State == key.Press && a.canSend {
+			files := clipboardFiles()
+			if len(files) == 0 {
+				gtx.Execute(clipboard.ReadCmd{Tag: &a.composer})
+			}
+			for _, f := range files {
+				if len(a.files) < 10 {
+					a.files = append(a.files, f)
+				}
+			}
+		}
+	}
+	for {
+		e, ok := a.composer.Update(gtx)
+		if !ok {
+			break
+		}
+		switch e.(type) {
+		case widget.SubmitEvent:
+			if !a.runCommand() {
+				a.submit()
+			}
+		case widget.ChangeEvent:
+			if a.composer.Len() > 0 && a.canSend && a.editing == 0 && a.threading == 0 && time.Since(a.sentTyping) > 8*time.Second {
+				a.sentTyping = time.Now()
+				c, id := a.client, a.channel
+				go c.Typing(id)
+			}
+		}
+	}
+	if a.attachClick.Clicked(gtx) && a.canSend {
+		a.attach()
+	}
+	if a.emojiClick.Clicked(gtx) && a.canSend {
+		a.composing, a.reactor = !a.composing, nil
+	}
+	if a.cancelClick.Clicked(gtx) {
+		a.cancelCompose()
+		closeFiles(a.files)
+		a.files = nil
+	}
+	a.composer.ReadOnly = !a.canSend
+	if a.focus && a.canSend {
+		a.focus = false
+		gtx.Execute(key.FocusCmd{Tag: &a.composer})
+	}
+	var parts []layout.FlexChild
+	var context []string
+	switch {
+	case a.threading != 0:
+		context = append(context, "Name the new thread")
+	case a.editing != 0:
+		context = append(context, "Editing message")
+	case a.reply != nil:
+		context = append(context, "Replying to "+a.client.AuthorName(a.guild, a.reply.Author))
+	}
+	if len(context) > 0 {
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 13, mutedColor, font.Normal, 3, strings.Join(context, "   "))
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.action(gtx, &a.cancelClick, "Cancel") }),
+			)
+		}))
+	}
+	parts = append(parts, layout.Rigid(a.commandView))
+	if len(a.files) > 0 {
+		parts = append(parts, layout.Rigid(a.attachments))
+	}
+	if a.composing {
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			record := op.Record(gtx.Ops)
+			local := gtx
+			local.Constraints = layout.Constraints{Max: image.Pt(gtx.Constraints.Max.X, gtx.Dp(420))}
+			dims := a.emojiPickerAt(local, func(c choice) {
+				a.composer.Insert(c.Text)
+				a.composing, a.focus = false, true
+				gtx.Execute(op.InvalidateCmd{})
+			})
+			call := record.Stop()
+			deferred := op.Record(gtx.Ops)
+			offset := op.Offset(image.Pt(gtx.Constraints.Max.X-dims.Size.X, -dims.Size.Y-gtx.Dp(8))).Push(gtx.Ops)
+			call.Add(gtx.Ops)
+			offset.Pop()
+			op.Defer(gtx.Ops, deferred.Stop())
+			return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
+		}))
+	}
+	parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return background(gtx, inputColor, 8, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			gtx.Constraints.Max.Y = gtx.Dp(200)
+			hint := placeholder
+			if !a.canSend && !a.fetching {
+				hint = "You can't send messages here"
+			}
+			editor := material.Editor(a.theme, &a.composer, hint)
+			editor.HintColor, editor.TextSize = mutedColor, 15
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return iconButton(gtx, &a.attachClick, iconAttach, image.Pt(gtx.Dp(36), gtx.Dp(36)), 22, inputColor, false)
+					})
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: 18, Bottom: 18, Left: 8, Right: 8}.Layout(gtx, editor.Layout)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return iconButton(gtx, &a.emojiClick, iconEmoji, image.Pt(gtx.Dp(36), gtx.Dp(36)), 24, inputColor, a.composing)
+					})
+				}),
+			)
+		})
+	}))
+	return layout.Inset{Left: 8, Right: 8, Top: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+	})
+}
+
+func (a *App) emojiPickerAt(gtx layout.Context, pick func(choice)) layout.Dimensions {
+	return a.emojiPicker(gtx, true, pick)
+}
+
+func (a *App) attachments(gtx layout.Context) layout.Dimensions {
+	var cards []layout.FlexChild
+	for i, f := range a.files {
+		cards = append(cards, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			remove := a.part("attachment/" + strconv.Itoa(i))
+			if remove.Clicked(gtx) {
+				a.post(func() {
+					if i < len(a.files) {
+						closeFiles(a.files[i : i+1])
+						a.files = slices.Delete(a.files, i, i+1)
+					}
+				})
+			}
+			return layout.Inset{Right: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return background(gtx, sideColor, 8, func(gtx layout.Context) layout.Dimensions {
+					width := gtx.Dp(180)
+					gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, gtx.Dp(200))}
+					return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return iconButton(gtx, remove, iconDelete, image.Pt(gtx.Dp(28), gtx.Dp(28)), 18, activeColor, false)
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								box := image.Pt(gtx.Constraints.Max.X, gtx.Dp(110))
+								if p := a.preview(f); p != nil {
+									gtx.Constraints = layout.Exact(box)
+									widget.Image{Src: *p, Fit: widget.Contain, Position: layout.Center}.Layout(gtx)
+								}
+								return layout.Dimensions{Size: box}
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								gtx.Constraints.Min.X = gtx.Constraints.Max.X
+								return a.label(gtx, 13, textColor, font.Normal, 1, f.Name)
+							}),
+						)
+					})
+				})
+			})
+		}))
+	}
+	return layout.Flex{}.Layout(gtx, cards...)
+}
+
+func (a *App) preview(f client.File) *paint.ImageOp {
+	if p, ok := a.previews[f.Reader]; ok {
+		return p
+	}
+	if a.previews == nil {
+		a.previews = map[io.ReadCloser]*paint.ImageOp{}
+	}
+	a.previews[f.Reader] = nil
+	if seeker, ok := f.Reader.(io.ReadSeeker); ok {
+		img, _, err := image.Decode(seeker)
+		seeker.Seek(0, io.SeekStart)
+		if err == nil {
+			op := paint.NewImageOp(img)
+			a.previews[f.Reader] = &op
+		}
+	}
+	return a.previews[f.Reader]
+}

@@ -1,0 +1,199 @@
+package ui
+
+import (
+	"image"
+	"strings"
+
+	"gioui.org/font"
+	"gioui.org/layout"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+	"github.com/diamondburned/arikawa/v3/discord"
+
+	"morenocord/client"
+)
+
+const (
+	friendsOnline = iota
+	friendsAll
+	friendsPending
+	friendsAdd
+)
+
+type friends struct {
+	friendTab    int
+	friendTabs   [4]widget.Clickable
+	friendList   widget.List
+	friendClicks map[discord.UserID]*[3]widget.Clickable
+	friendName   widget.Editor
+	friendSend   widget.Clickable
+	friendNote   string
+	pending      []client.Friend
+	friendFilter widget.Editor
+	friendGroup  widget.Clickable
+	storeClicks  [3]widget.Clickable
+}
+
+func (a *App) initFriends() {
+	a.friendFilter.SingleLine = true
+	a.friendList.Axis, a.friendName.SingleLine, a.friendName.Submit = layout.Vertical, true, true
+	a.friendClicks = map[discord.UserID]*[3]widget.Clickable{}
+}
+
+func (a *App) friendRequest(work func() error, done string) {
+	session := a.session
+	a.friendNote = ""
+	a.async(func() error {
+		err := work()
+		a.post(func() {
+			if session == a.session {
+				if a.friendNote = done; err != nil {
+					a.friendNote = err.Error()
+				}
+			}
+		})
+		return nil
+	})
+}
+
+func (a *App) friendsView(gtx layout.Context) layout.Dimensions {
+	for i := range a.friendTabs {
+		if a.friendTabs[i].Clicked(gtx) {
+			a.friendTab, a.friendNote = i, ""
+		}
+	}
+	var shown []client.Friend
+	for _, f := range a.client.Friends() {
+		switch {
+		case a.friendTab == friendsOnline && f.Type == discord.FriendRelationship && f.Status != discord.OfflineStatus && f.Status != discord.InvisibleStatus:
+		case a.friendTab == friendsAll && f.Type == discord.FriendRelationship:
+		case a.friendTab == friendsPending && (f.Type == discord.IncomingFriendRequest || f.Type == discord.SentFriendRequest):
+		default:
+			continue
+		}
+		if !strings.Contains(strings.ToLower(f.Name+" "+f.Username), strings.ToLower(a.friendFilter.Text())) {
+			continue
+		}
+		shown = append(shown, f)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.friendsHeader(gtx)
+		}),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.UniformInset(20).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				if a.friendTab == friendsAdd {
+					return a.addFriendView(gtx)
+				}
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.friendsSearch(gtx, len(shown)) }),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 13, alertColor, font.Normal, 2, a.friendNote)
+					}),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min = gtx.Constraints.Max
+						return material.List(a.theme, &a.friendList).Layout(gtx, len(shown), func(gtx layout.Context, i int) layout.Dimensions { return a.friendRow(gtx, shown[i]) })
+					}),
+				)
+			})
+		}),
+	)
+}
+
+func (a *App) addFriendView(gtx layout.Context) layout.Dimensions {
+	send := a.friendSend.Clicked(gtx)
+	for {
+		e, ok := a.friendName.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, ok := e.(widget.SubmitEvent); ok {
+			send = true
+		}
+	}
+	if name := strings.TrimSpace(a.friendName.Text()); send && name != "" {
+		c := a.client
+		a.friendName.SetText("")
+		a.friendRequest(func() error { return c.AddFriend(name) }, "Friend request sent to "+name)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.field(gtx, material.Editor(a.theme, &a.friendName, "You can add friends with their Discord username."))
+		}),
+		layout.Rigid(layout.Spacer{Height: 10}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &a.friendSend, "Send Friend Request") }),
+		layout.Rigid(layout.Spacer{Height: 10}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 14, textColor, font.Normal, 3, a.friendNote)
+		}),
+	)
+}
+
+func (a *App) friendRow(gtx layout.Context, f client.Friend) layout.Dimensions {
+	if a.friendClicks[f.ID] == nil {
+		a.friendClicks[f.ID] = new([3]widget.Clickable)
+	}
+	clicks, c := a.friendClicks[f.ID], a.client
+	if clicks[0].Clicked(gtx) {
+		a.post(func() { a.showProfile(f.ID) })
+	}
+	if clicks[1].Clicked(gtx) {
+		if f.Type == discord.IncomingFriendRequest {
+			a.friendRequest(func() error { return c.AcceptFriend(f.ID) }, "")
+		} else {
+			a.direct(f.ID)
+		}
+	}
+	if clicks[2].Clicked(gtx) {
+		if f.Type == discord.FriendRelationship {
+			name := f.Name
+			a.post(func() {
+				a.dialog("Remove "+name, []client.Component{{Type: 10, Content: "Remove " + name + " from your friends?"}}, func(map[string]string) {
+					a.friendRequest(func() error { return c.RemoveFriend(f.ID) }, "")
+				})
+				a.submitText = "Remove Friend"
+			})
+		} else {
+			a.friendRequest(func() error { return c.RemoveFriend(f.ID) }, "")
+		}
+	}
+	act := c.Activity(0, f.ID)
+	subtitle := map[discord.Status]string{discord.OnlineStatus: "Online", discord.IdleStatus: "Idle", discord.DoNotDisturbStatus: "Do Not Disturb"}[f.Status]
+	if subtitle == "" {
+		subtitle = "Offline"
+	}
+	switch f.Type {
+	case discord.IncomingFriendRequest:
+		act, subtitle = client.Activity{}, "Incoming Friend Request"
+	case discord.SentFriendRequest:
+		act, subtitle = client.Activity{}, "Outgoing Friend Request"
+	}
+	button := func(c *widget.Clickable, i *widget.Icon) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return iconButton(gtx, c, i, image.Pt(gtx.Dp(36), gtx.Dp(36)), 20, activeColor, false)
+		})
+	}
+	defer func() {
+		fill(gtx, borderColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
+	}()
+	return a.row(gtx, &clicks[0], false, func(gtx layout.Context) layout.Dimensions {
+		parts := []layout.FlexChild{
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, f.ID, f.Avatar, f.Name, 32, f.Status) }),
+			layout.Rigid(layout.Spacer{Width: 12}.Layout),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.userName(gtx, f.ID, f.Name, 15, brightColor, true, clicks[0].Hovered())
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.activityLine(gtx, act, subtitle, 13) }),
+				)
+			}),
+		}
+		if f.Type == discord.IncomingFriendRequest {
+			parts = append(parts, button(&clicks[1], iconCheck))
+		} else if f.Type == discord.FriendRelationship {
+			parts = append(parts, button(&clicks[1], iconMessage))
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, append(parts, button(&clicks[2], map[bool]*widget.Icon{true: iconDots, false: iconClose}[f.Type == discord.FriendRelationship]))...)
+	})
+}

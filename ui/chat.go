@@ -1,0 +1,285 @@
+package ui
+
+import (
+	"image"
+	"slices"
+	"strings"
+	"time"
+
+	"gioui.org/font"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+	"github.com/diamondburned/arikawa/v3/discord"
+
+	"morenocord/client"
+)
+
+type discordChannel = discord.ChannelID
+type discordMessage = discord.MessageID
+
+type chat struct {
+	channel                 discord.ChannelID
+	messages                []*message
+	list                    widget.List
+	composer                widget.Editor
+	drafts                  map[discord.ChannelID]string
+	typing                  map[discord.UserID]time.Time
+	fetching, complete      bool
+	canSend, focus          bool
+	sentTyping              time.Time
+	chatError               string
+	reply                   *message
+	editing, threading      discord.MessageID
+	deleting                discord.MessageID
+	composing               bool
+	files                   []client.File
+	attachClick, emojiClick widget.Clickable
+	cancelClick             widget.Clickable
+	membersClick            widget.Clickable
+	channelName             string
+	emojiClicks             []widget.Clickable
+	emojiList               widget.List
+	forum                   bool
+	posts                   []client.Post
+	postClicks              map[discord.ChannelID]*widget.Clickable
+	postList                widget.List
+	postTitle, postBody     widget.Editor
+	postClick               widget.Clickable
+	tags                    []client.Tag
+	tagFilter               discord.TagID
+	composingPost, byCreate bool
+	postNew, postSort       widget.Clickable
+}
+
+func (a *App) initChat() {
+	a.list.Axis, a.list.ScrollToEnd = layout.Vertical, true
+	a.emojiList.Axis, a.postList.Axis = layout.Vertical, layout.Vertical
+	a.composer.Submit, a.postTitle.SingleLine = true, true
+	a.drafts, a.typing = map[discord.ChannelID]string{}, map[discord.UserID]time.Time{}
+	a.postClicks = map[discord.ChannelID]*widget.Clickable{}
+}
+
+func (a *App) openChannel(id discord.ChannelID) {
+	a.cancelCompose()
+	if a.channel.IsValid() {
+		a.drafts[a.channel] = a.composer.Text()
+	}
+	closeFiles(a.files)
+	a.channel, a.messages, a.fetching, a.complete, a.canSend, a.chatError = id, nil, false, false, false, ""
+	a.tags, a.tagFilter, a.composingPost = nil, 0, false
+	a.files, a.posts, a.forum, a.deleting, a.composing, a.message, a.reactor = nil, nil, false, 0, false, nil, nil
+	a.list.Position, a.postList.Position = layout.Position{}, layout.Position{}
+	clear(a.typing)
+	a.composer.SetText(a.drafts[id])
+	a.resetPanel()
+	if !id.IsValid() {
+		return
+	}
+	a.last[a.guild], a.focus = id, true
+	if a.prefs.Visits == nil {
+		a.prefs.Visits = map[discord.ChannelID]int{}
+	}
+	a.prefs.Visits[id]++
+	a.prefs.save()
+	a.loadMembers()
+	if a.forum = a.client.IsForum(id); a.forum {
+		a.loadPosts()
+	} else {
+		a.fetch(0)
+	}
+}
+
+func (a *App) fetch(before discord.MessageID) {
+	a.fetching = true
+	c, id, session := a.client, a.channel, a.session
+	go func() {
+		msgs, err := c.History(id, before)
+		canSend := c.CanSend(id)
+		a.post(func() {
+			if session != a.session || id != a.channel {
+				return
+			}
+			a.fetching, a.canSend = false, canSend
+			if err != nil {
+				a.chatError, a.complete = err.Error(), true
+				return
+			}
+			older := make([]*message, 0, len(msgs))
+			for _, m := range msgs {
+				if a.index(m.ID) < 0 {
+					older = append(older, a.wrap(m))
+				}
+			}
+			a.complete = len(msgs) < 50
+			a.messages = append(older, a.messages...)
+			if before != 0 {
+				a.list.Position.First += len(older)
+			} else if len(a.messages) > 0 {
+				a.markRead()
+			}
+		})
+	}()
+}
+
+func (a *App) markRead() {
+	c, id, last := a.client, a.channel, a.messages[len(a.messages)-1].ID
+	go c.ReadState.MarkRead(id, last)
+}
+
+func (a *App) index(id discord.MessageID) int {
+	return slices.IndexFunc(a.messages, func(m *message) bool { return m.ID == id })
+}
+
+func (a *App) received(m discord.Message) {
+	if m.ChannelID != a.channel || a.forum || a.index(m.ID) >= 0 {
+		return
+	}
+	delete(a.typing, m.Author.ID)
+	a.messages = append(a.messages, a.wrap(m))
+	if a.focused {
+		a.markRead()
+	}
+}
+
+func (a *App) updated(id discord.MessageID, channel discord.ChannelID) {
+	if channel != a.channel || a.index(id) < 0 {
+		return
+	}
+	c, session := a.client, a.session
+	a.async(func() error {
+		m, err := c.Message(channel, id)
+		a.post(func() {
+			if i := a.index(id); err == nil && session == a.session && channel == a.channel && i >= 0 {
+				next := a.wrap(*m)
+				next.actions, next.chips, next.revealed = a.messages[i].actions, a.messages[i].chips, a.messages[i].revealed
+				if len(next.revealed) > 0 {
+					next.spans = markdown(c, next.Message, "", next.revealed)
+				}
+				a.messages[i] = next
+			}
+		})
+		return err
+	})
+}
+
+func (a *App) deleted(id discord.MessageID, channel discord.ChannelID) {
+	if i := a.index(id); channel == a.channel && i >= 0 {
+		a.messages = slices.Delete(a.messages, i, i+1)
+	}
+}
+
+func (a *App) mainView(gtx layout.Context) layout.Dimensions {
+	size := gtx.Constraints.Max
+	fill(gtx, chatColor, size, 0)
+	fill(gtx, borderColor, image.Pt(size.X, 1), 0)
+	fill(gtx, borderColor, image.Pt(1, size.Y), 0)
+	gtx.Constraints = layout.Exact(size)
+	if !a.channel.IsValid() {
+		if a.discoverOpen {
+			return a.discoverView(gtx)
+		}
+		if a.favoritesOpen {
+			return a.favoriteEmpty(gtx)
+		}
+		if a.guild.IsValid() {
+			return layout.Dimensions{Size: size}
+		}
+		return a.friendsView(gtx)
+	}
+	ch, err := a.client.Cabinet.Channel(a.channel)
+	if err != nil {
+		ch = nil
+	}
+	a.channelName = ""
+	prefix := "#"
+	if ch != nil {
+		a.channelName = ch.Name
+		if ch.Type == discord.DirectMessage || ch.Type == discord.GroupDM {
+			prefix = "@"
+			if a.channelName == "" {
+				names := make([]string, len(ch.DMRecipients))
+				for i, u := range ch.DMRecipients {
+					names[i] = a.client.Name(u)
+				}
+				a.channelName = strings.Join(names, ", ")
+			}
+		}
+	}
+	hint := "Message " + prefix + a.channelName
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.chatHeader(gtx, a.channelName, ch) }),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = gtx.Constraints.Max
+			return layout.Flex{}.Layout(gtx,
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					if a.forum {
+						return a.forumView(gtx)
+					}
+					return a.timeline(gtx, hint)
+				}),
+				layout.Rigid(a.panelView),
+			)
+		}),
+	)
+}
+
+func (a *App) timeline(gtx layout.Context, hint string) layout.Dimensions {
+	if !a.fetching && !a.complete && len(a.messages) > 0 && a.list.Position.First == 0 {
+		a.fetch(a.messages[0].ID)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = gtx.Constraints.Max
+			defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
+			material.List(a.theme, &a.list).Layout(gtx, len(a.messages), a.messageRow)
+			return layout.Dimensions{Size: gtx.Constraints.Max}
+		}),
+		layout.Rigid(a.statusLine),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.composerView(gtx, hint) }),
+		layout.Rigid(layout.Spacer{Height: 12}.Layout),
+	)
+}
+
+func (a *App) statusLine(gtx layout.Context) layout.Dimensions {
+	var names []string
+	var next time.Time
+	for id, until := range a.typing {
+		if gtx.Now.After(until) {
+			delete(a.typing, id)
+			continue
+		}
+		if next.IsZero() || until.Before(next) {
+			next = until
+		}
+		name := "Someone"
+		if m, err := a.client.Cabinet.Member(a.guild, id); err == nil {
+			name = a.client.AuthorName(a.guild, m.User)
+		} else if u := a.client.User(id); u.Username != u.ID.String() {
+			name = a.client.Name(u)
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	status, color := " ", mutedColor
+	switch {
+	case a.chatError != "":
+		status, color = a.chatError, alertColor
+	case len(names) > 3:
+		status = "Several people are typing…"
+	case len(names) == 1:
+		status = names[0] + " is typing…"
+	case len(names) > 1:
+		status = strings.Join(names, ", ") + " are typing…"
+	}
+	if !next.IsZero() {
+		gtx.Execute(op.InvalidateCmd{At: next})
+	}
+	return layout.Inset{Left: 16, Right: 16, Top: 3, Bottom: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return a.label(gtx, unit.Sp(12), color, font.Normal, 1, status)
+	})
+}

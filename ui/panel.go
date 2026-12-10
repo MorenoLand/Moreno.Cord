@@ -1,0 +1,248 @@
+package ui
+
+import (
+	"image"
+	"strings"
+	"time"
+
+	"gioui.org/font"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/paint"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+	"github.com/diamondburned/arikawa/v3/discord"
+
+	"morenocord/client"
+)
+
+const (
+	panelMembers = iota
+	panelPins
+	panelSearch
+)
+
+type panel struct {
+	shown        bool
+	tab, chunk   int
+	pinClick     widget.Clickable
+	members      []client.Member
+	results      []*message
+	memberList   widget.List
+	resultList   widget.List
+	memberClicks map[discord.UserID]*widget.Clickable
+	search       widget.Editor
+}
+
+func (a *App) initPanel() {
+	a.shown, a.memberList.Axis, a.resultList.Axis = true, layout.Vertical, layout.Vertical
+	a.memberClicks, a.search.SingleLine, a.search.Submit = map[discord.UserID]*widget.Clickable{}, true, true
+}
+
+func (a *App) resetPanel() {
+	a.members, a.results, a.chunk = nil, nil, 0
+	a.search.SetText("")
+	a.memberList.Position, a.resultList.Position = layout.Position{}, layout.Position{}
+	if a.tab != panelMembers {
+		a.tab = panelMembers
+	}
+}
+
+func (a *App) hasMembers() bool {
+	if a.guild.IsValid() {
+		return true
+	}
+	ch, err := a.client.Cabinet.Channel(a.channel)
+	return err == nil && ch.Type == discord.GroupDM
+}
+
+func (a *App) loadMembers() {
+	if !a.shown || !a.channel.IsValid() || !a.hasMembers() {
+		return
+	}
+	c, guild, channel, chunk, session := a.client, a.guild, a.channel, a.chunk, a.session
+	go func() {
+		members := c.Members(guild, channel, chunk)
+		for i := 0; i < 20 && len(members) == 0; i++ {
+			time.Sleep(250 * time.Millisecond)
+			if i%8 == 7 {
+				c.Members(guild, channel, chunk+1)
+			}
+			members = c.Members(guild, channel, chunk)
+		}
+		a.post(func() {
+			if session == a.session && channel == a.channel && members != nil {
+				a.members = members
+			}
+		})
+	}()
+}
+
+func (a *App) loadResults(load func() ([]discord.Message, error)) {
+	channel, session := a.channel, a.session
+	a.results = nil
+	a.async(func() error {
+		found, err := load()
+		a.post(func() {
+			if session == a.session && channel == a.channel {
+				for _, m := range found {
+					a.results = append(a.results, a.wrap(m))
+				}
+			}
+		})
+		return err
+	})
+}
+
+func (a *App) panelView(gtx layout.Context) layout.Dimensions {
+	if a.tab == panelMembers && (!a.shown || !a.hasMembers()) {
+		return layout.Dimensions{}
+	}
+	return column(gtx, 264, chatColor, func(gtx layout.Context) layout.Dimensions {
+		fill(gtx, borderColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
+		if a.tab == panelMembers {
+			return a.membersView(gtx)
+		}
+		gtx.Constraints.Min = gtx.Constraints.Max
+		return material.List(a.theme, &a.resultList).Layout(gtx, len(a.results), func(gtx layout.Context, i int) layout.Dimensions {
+			m := a.results[i]
+			return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
+				return a.messageBody(gtx, m, false)
+			})
+		})
+	})
+}
+
+func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) layout.Dimensions {
+	c, id := a.client, a.channel
+	if a.pinClick.Clicked(gtx) {
+		if a.tab == panelPins {
+			a.tab = panelMembers
+		} else {
+			a.tab = panelPins
+			a.loadResults(func() ([]discord.Message, error) { return c.Pins(id) })
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if a.membersClick.Clicked(gtx) {
+		a.shown, a.tab = a.tab != panelMembers || !a.shown, panelMembers
+		a.loadMembers()
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	for {
+		e, ok := a.search.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, ok := e.(widget.SubmitEvent); ok {
+			if query := strings.TrimSpace(a.search.Text()); query != "" {
+				a.tab = panelSearch
+				a.loadResults(func() ([]discord.Message, error) { return c.Find(id, query) })
+			} else {
+				a.tab = panelMembers
+			}
+		}
+	}
+	return a.header(gtx, func(gtx layout.Context) layout.Dimensions {
+		button := func(c *widget.Clickable, i *widget.Icon, active bool) layout.FlexChild {
+			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return iconButton(gtx, c, i, image.Pt(gtx.Dp(36), gtx.Dp(32)), 22, chatColor, active)
+			})
+		}
+		parts := []layout.FlexChild{layout.Rigid(layout.Spacer{Width: 16}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if ch != nil && ch.Type == discord.DirectMessage && len(ch.DMRecipients) > 0 {
+				return a.avatar(gtx, client.AvatarURL(ch.DMRecipients[0]), name, 24, 12)
+			}
+			return a.label(gtx, 18, mutedColor, font.Normal, 1, "#")
+		}), layout.Rigid(layout.Spacer{Width: 10}.Layout), layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 15, brightColor, font.Bold, 1, name)
+		})}
+		if ch != nil && (ch.Type == discord.DirectMessage || ch.Type == discord.GroupDM) {
+			if a.callClick.Clicked(gtx) {
+				a.post(func() { a.joinCall(id, name, true) })
+			}
+			parts = append(parts, button(&a.callClick, iconCall, false))
+		}
+		parts = append(parts, button(&a.pinClick, iconPin, a.tab == panelPins))
+		if a.hasMembers() {
+			parts = append(parts, button(&a.membersClick, iconPeople, a.tab == panelMembers && a.shown))
+		}
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(220), gtx.Dp(220)
+			return layout.Inset{Left: 8, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				editor := material.Editor(a.theme, &a.search, "Search")
+				editor.HintColor, editor.TextSize = mutedColor, 13
+				return background(gtx, railColor, 8, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					return layout.UniformInset(7).Layout(gtx, editor.Layout)
+				})
+			})
+		}))
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
+	})
+}
+
+func (a *App) membersView(gtx layout.Context) layout.Dimensions {
+	if !a.hasMembers() {
+		return layout.Dimensions{Size: gtx.Constraints.Max}
+	}
+	if chunk := (a.memberList.Position.First + a.memberList.Position.Count) / 100; chunk != a.chunk {
+		a.chunk = chunk
+		a.loadMembers()
+	}
+	return material.List(a.theme, &a.memberList).Layout(gtx, len(a.members), func(gtx layout.Context, i int) layout.Dimensions {
+		m := a.members[i]
+		if m.Header {
+			return layout.Inset{Top: 14, Left: 12, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, mutedColor, font.Bold, 1, m.Name) })
+		}
+		c := click(a.memberClicks, m.ID)
+		if c.Clicked(gtx) {
+			a.post(func() { a.showProfile(m.ID) })
+		}
+		color := textColor
+		if m.Status == discord.OfflineStatus || m.Status == discord.InvisibleStatus {
+			color = mutedColor
+		}
+		if (m.Status == "" || m.Status == discord.OfflineStatus || m.Status == discord.InvisibleStatus) && !c.Hovered() {
+			defer paint.PushOpacity(gtx.Ops, 0.4).Pop()
+		}
+		return a.nameplate(gtx, m.ID, func(gtx layout.Context) layout.Dimensions {
+			return a.row(gtx, c, false, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, m.ID, m.Avatar, m.Name, 32, m.Status) }),
+					layout.Rigid(layout.Spacer{Width: 12}.Layout),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						name := func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return a.userName(gtx, m.ID, m.Name, 15, color, true, true)
+								}),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, a.client.User(m.ID).Bot) }),
+							)
+						}
+						act := a.client.Activity(a.guild, m.ID)
+						if act.Text == "" || m.Status == discord.OfflineStatus || m.Status == "" {
+							return name(gtx)
+						}
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(name), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.activityLine(gtx, act, "", 12) }))
+					}),
+				)
+			})
+		})
+	})
+}
+
+func (a *App) direct(user discord.UserID) {
+	c, session := a.client, a.session
+	a.async(func() error {
+		id, err := c.DirectMessage(user)
+		a.post(func() {
+			if err == nil && session == a.session {
+				a.jump(client.Target{Channel: id})
+				a.refresh()
+			}
+		})
+		return err
+	})
+}

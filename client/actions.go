@@ -1,0 +1,239 @@
+package client
+
+import (
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/diamondburned/arikawa/v3/api"
+	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/utils/httputil"
+	"github.com/diamondburned/arikawa/v3/utils/sendpart"
+	"github.com/diamondburned/ningen/v3/states/member"
+)
+
+type File struct {
+	Name   string
+	Reader io.ReadCloser
+}
+
+type Tag struct {
+	ID    discord.TagID
+	Name  string
+	Emoji string
+}
+
+type Post struct {
+	ID                                     discord.ChannelID
+	Name, Author, Preview, Image, Reaction string
+	AuthorID                               discord.UserID
+	Count, Reactions                       int
+	Tags                                   []Tag
+	Old                                    bool
+}
+
+type Member struct {
+	ID           discord.UserID
+	Name, Avatar string
+	Header       bool
+	Status       discord.Status
+}
+
+func (c *Client) Send(channelID discord.ChannelID, content string, reply discord.MessageID, files []File) error {
+	data := api.SendMessageData{Content: content}
+	if reply.IsValid() {
+		data.Reference = &discord.MessageReference{MessageID: reply}
+	}
+	for _, f := range files {
+		if s, ok := f.Reader.(io.Seeker); ok {
+			s.Seek(0, io.SeekStart)
+		}
+		data.Files = append(data.Files, sendpart.File{Name: f.Name, Reader: f.Reader})
+	}
+	_, err := c.SendMessageComplex(channelID, data)
+	return err
+}
+
+func (c *Client) ToggleReaction(channelID discord.ChannelID, id discord.MessageID, emoji discord.APIEmoji, mine bool) error {
+	if mine {
+		return c.Unreact(channelID, id, emoji)
+	}
+	return c.React(channelID, id, emoji)
+}
+
+func (c *Client) Pins(channelID discord.ChannelID) ([]discord.Message, error) {
+	return c.PinnedMessages(channelID)
+}
+
+func (c *Client) Find(channelID discord.ChannelID, query string) ([]discord.Message, error) {
+	ch, err := c.Cabinet.Channel(channelID)
+	if err != nil {
+		return nil, err
+	}
+	data := api.SearchData{Content: query, IncludeNSFW: true}
+	var res api.SearchResponse
+	if ch.GuildID.IsValid() {
+		res, err = c.Search(ch.GuildID, data)
+	} else {
+		err = c.RequestJSON(&res, "GET", api.EndpointChannels+channelID.String()+"/messages/search", httputil.WithSchema(c.Client, data))
+	}
+	var found []discord.Message
+	for _, group := range res.Messages {
+		if len(group) > 0 {
+			found = append(found, group[0])
+		}
+	}
+	return found, err
+}
+
+func (c *Client) Posts(forumID discord.ChannelID, byCreation bool) ([]Post, []Tag, error) {
+	var res struct {
+		Threads []discord.Channel `json:"threads"`
+	}
+	order := "last_message_time"
+	if byCreation {
+		order = "creation_time"
+	}
+	if err := c.RequestJSON(&res, "GET", api.EndpointChannels+forumID.String()+"/threads/search?sort_by="+order+"&sort_order=desc&limit=25"); err != nil {
+		return nil, nil, err
+	}
+	forum, err := c.Cabinet.Channel(forumID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var tags []Tag
+	byID := map[discord.TagID]Tag{}
+	for _, t := range forum.AvailableTags {
+		tag := Tag{ID: t.ID, Name: t.Name}
+		if t.EmojiName != nil {
+			tag.Emoji = string(*t.EmojiName)
+		}
+		tags, byID[t.ID] = append(tags, tag), tag
+	}
+	ids := make([]string, len(res.Threads))
+	for i, t := range res.Threads {
+		ids[i] = t.ID.String()
+	}
+	var data struct {
+		Threads map[string]struct {
+			First *discord.Message `json:"first_message"`
+		} `json:"threads"`
+	}
+	if len(ids) > 0 {
+		c.RequestJSON(&data, "POST", api.EndpointChannels+forumID.String()+"/post-data", httputil.WithJSONBody(map[string]any{"thread_ids": ids}))
+	}
+	posts := make([]Post, len(res.Threads))
+	for i, t := range res.Threads {
+		t.GuildID = forum.GuildID
+		c.Cabinet.ChannelSet(&t, false)
+		p := Post{ID: t.ID, Name: t.Name, Count: t.MessageCount, Old: t.ThreadMetadata != nil && t.ThreadMetadata.Archived}
+		for _, id := range t.AppliedTags {
+			p.Tags = append(p.Tags, byID[id])
+		}
+		if first := data.Threads[t.ID.String()].First; first != nil {
+			c.Learn(first.Author)
+			p.AuthorID, p.Author, p.Preview = first.Author.ID, c.AuthorName(forum.GuildID, first.Author), strings.Join(strings.Fields(strings.NewReplacer("**", "", "__", "", "`", "", "||", "").Replace(first.Content)), " ")
+			for _, file := range first.Attachments {
+				if strings.HasPrefix(file.ContentType, "image/") {
+					p.Image = file.Proxy + "?width=160&height=160"
+					break
+				}
+			}
+			if len(first.Reactions) > 0 {
+				p.Reaction, p.Reactions = first.Reactions[0].Emoji.Name, first.Reactions[0].Count
+			}
+		}
+		posts[i] = p
+	}
+	return posts, tags, nil
+}
+
+func (c *Client) NewPost(forumID discord.ChannelID, title, content string) (discord.ChannelID, error) {
+	var thread discord.Channel
+	body := map[string]any{"name": title, "message": map[string]any{"content": content}}
+	err := c.RequestJSON(&thread, "POST", api.EndpointChannels+forumID.String()+"/threads", httputil.WithJSONBody(body))
+	return thread.ID, err
+}
+
+func (c *Client) NewThread(channelID discord.ChannelID, id discord.MessageID, name string) (discord.ChannelID, error) {
+	thread, err := c.StartThreadWithMessage(channelID, id, api.StartThreadData{Name: name})
+	if err != nil {
+		return 0, err
+	}
+	c.Cabinet.ChannelSet(thread, false)
+	return thread.ID, nil
+}
+
+func (c *Client) DirectMessage(userID discord.UserID) (discord.ChannelID, error) {
+	ch, err := c.CreatePrivateChannel(userID)
+	if err != nil {
+		return 0, err
+	}
+	c.Cabinet.ChannelSet(ch, false)
+	return ch.ID, nil
+}
+
+func (c *Client) Members(guildID discord.GuildID, channelID discord.ChannelID, chunk int) []Member {
+	if !guildID.IsValid() {
+		ch, err := c.Cabinet.Channel(channelID)
+		if err != nil {
+			return nil
+		}
+		list := make([]Member, len(ch.DMRecipients))
+		for i, u := range ch.DMRecipients {
+			list[i] = Member{ID: u.ID, Name: c.Name(u), Avatar: AvatarURL(u), Status: c.status(0, u.ID)}
+		}
+		return list
+	}
+	c.MemberState.RequestMemberList(guildID, channelID, chunk)
+	l, err := c.MemberState.GetMemberList(guildID, channelID)
+	if ch, chErr := c.Cabinet.Channel(channelID); err != nil && chErr == nil && !slices.ContainsFunc(ch.Overwrites, func(o discord.Overwrite) bool {
+		return o.ID == discord.Snowflake(guildID) && o.Deny.Has(discord.PermissionViewChannel)
+	}) {
+		l, err = c.MemberState.GetMemberListDirect(guildID, "everyone")
+	}
+	if err != nil {
+		return nil
+	}
+	return c.memberRows(guildID, l)
+}
+
+func (c *Client) memberRows(guildID discord.GuildID, l *member.List) []Member {
+	var list []Member
+	counts := map[string]uint64{}
+	l.ViewGroups(func(groups []gatewayGroup) {
+		for _, g := range groups {
+			counts[g.ID] = g.Count
+		}
+	})
+	l.ViewItems(func(items []gatewayItem) {
+		for _, it := range items {
+			switch {
+			case it.Group != nil:
+				list = append(list, Member{Header: true, Name: c.groupName(guildID, it.Group.ID, counts[it.Group.ID])})
+			case it.Member != nil:
+				u, name := it.Member.User, it.Member.Nick
+				if name == "" {
+					name = c.Name(u)
+				}
+				list = append(list, Member{ID: u.ID, Name: name, Avatar: AvatarURL(u), Status: it.Member.Presence.Status})
+			}
+		}
+	})
+	return list
+}
+
+func (c *Client) status(guildID discord.GuildID, userID discord.UserID) discord.Status {
+	if p, err := c.PresenceStore.Presence(guildID, userID); err == nil {
+		return p.Status
+	}
+	return discord.OfflineStatus
+}
+
+func (c *Client) CustomEmojis(guildID discord.GuildID) []discord.Emoji {
+	g, err := c.Cabinet.Guild(guildID)
+	if err != nil {
+		return nil
+	}
+	return slices.Clone(g.Emojis)
+}

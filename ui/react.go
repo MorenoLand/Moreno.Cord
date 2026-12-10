@@ -1,0 +1,353 @@
+package ui
+
+import (
+	"gioui.org/unit"
+	"image"
+	"io"
+	"slices"
+	"strings"
+
+	"gioui.org/font"
+	"gioui.org/io/clipboard"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/widget"
+	"github.com/diamondburned/arikawa/v3/discord"
+	"golang.org/x/exp/shiny/materialdesign/icons"
+)
+
+var (
+	iconReply, iconMore  = icon(icons.ContentReply), icon(icons.NavigationMoreHoriz)
+	iconCopy, iconLink   = icon(icons.ContentContentCopy), icon(icons.ContentLink)
+	iconUnread, iconEdit = icon(icons.ContentMarkUnread), icon(icons.ImageEdit)
+	iconDelete, iconID   = icon(icons.ActionDelete), icon(icons.ActionInfo)
+	iconTopic            = icon(icons.CommunicationComment)
+)
+
+const (
+	menuReact = iota
+	menuReply
+	menuThread
+	menuEdit
+	menuCopy
+	menuForward
+	menuReactions
+	menuPin
+	menuUnread
+	menuLink
+	menuID
+	menuDelete
+	menuSpeak
+	menuClear
+	menuItems
+)
+
+type popups struct {
+	message, reactor      *message
+	popupAt               image.Point
+	popupShade, popupCard widget.Clickable
+	items                 [menuItems]widget.Clickable
+	quick                 [4]widget.Clickable
+	submenuClicks         [10]widget.Clickable
+	submenu               bool
+	screenWidth           int
+}
+
+func (a *App) openMessageMenu(m *message) {
+	a.message, a.reactor, a.popupAt, a.deleting = m, nil, a.mouse, 0
+	a.submenu = false
+	a.loadFrequent()
+}
+
+func (a *App) openReactor(m *message) {
+	a.message, a.reactor, a.popupAt, a.composing = nil, m, a.mouse, false
+	a.pickSearch.SetText("")
+}
+
+func (a *App) react(m *message, emoji discord.APIEmoji) {
+	c, channel, id := a.client, m.ChannelID, m.ID
+	a.message, a.reactor = nil, nil
+	a.async(func() error { return c.ToggleReaction(channel, id, emoji, false) })
+}
+
+func (a *App) place(gtx layout.Context, w layout.Widget) {
+	size := gtx.Constraints.Max
+	a.screenWidth = size.X
+	record := op.Record(gtx.Ops)
+	local := gtx
+	local.Constraints = layout.Constraints{Max: size}
+	dims := a.popupCard.Layout(local, w)
+	call := record.Stop()
+	x := max(min(a.popupAt.X, size.X-dims.Size.X-gtx.Dp(8)), 0)
+	y := max(min(a.popupAt.Y-gtx.Dp(32), size.Y-dims.Size.Y-gtx.Dp(8)), 0)
+	defer op.Offset(image.Pt(x, y)).Push(gtx.Ops).Pop()
+	call.Add(gtx.Ops)
+}
+
+func (a *App) popupView(gtx layout.Context) layout.Dimensions {
+	if a.message == nil && a.reactor == nil {
+		return layout.Dimensions{}
+	}
+	size := gtx.Constraints.Max
+	if a.popupShade.Clicked(gtx) {
+		a.message, a.reactor = nil, nil
+		gtx.Execute(op.InvalidateCmd{})
+		return layout.Dimensions{}
+	}
+	a.popupShade.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: size} })
+	gtx.Constraints = layout.Exact(size)
+	if m := a.reactor; m != nil {
+		a.place(gtx, func(gtx layout.Context) layout.Dimensions {
+			return a.emojiPicker(gtx, false, func(e choice) { a.react(m, e.API) })
+		})
+		return layout.Dimensions{Size: size}
+	}
+	a.place(gtx, func(gtx layout.Context) layout.Dimensions { return a.messageMenu(gtx, a.message) })
+	return layout.Dimensions{Size: size}
+}
+
+func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
+	c, channel, id, mine := a.client, m.ChannelID, m.ID, a.mine(m)
+	copyText := func(s string) {
+		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(s))})
+		a.message = nil
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	done := func(work func() error) {
+		a.message = nil
+		a.async(work)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	picks := a.reactionPicks()
+	for i, pick := range picks {
+		quick := i < len(a.quick) && a.quick[i].Clicked(gtx)
+		if a.submenuClicks[i].Clicked(gtx) || quick {
+			a.react(m, pick.api)
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
+	for i := range a.items {
+		if !a.items[i].Clicked(gtx) {
+			continue
+		}
+		switch i {
+		case menuReact:
+			a.openReactor(m)
+		case menuReply:
+			a.cancelCompose()
+			a.reply, a.focus, a.message = m, true, nil
+		case menuThread:
+			a.cancelCompose()
+			a.threading, a.focus, a.message = id, true, nil
+		case menuEdit:
+			a.cancelCompose()
+			a.editing, a.focus, a.message = id, true, nil
+			a.composer.SetText(m.Content)
+		case menuCopy:
+			copyText(m.Content)
+		case menuForward:
+			a.forwardDialog(m)
+		case menuReactions:
+			a.message = nil
+			msg := m.Message
+			a.info("Reactions", func() (string, error) { return c.Reactors(msg) })
+		case menuPin:
+			done(func() error { return c.PinMessage(channel, id, "") })
+		case menuUnread:
+			done(func() error { return c.MarkUnread(channel, id) })
+		case menuLink:
+			guild := "@me"
+			if m.GuildID.IsValid() {
+				guild = m.GuildID.String()
+			}
+			copyText("https://discord.com/channels/" + guild + "/" + channel.String() + "/" + id.String())
+		case menuSpeak:
+			text := a.client.AuthorName(m.GuildID, m.Author) + " said " + m.Content
+			done(func() error { return speak(text) })
+		case menuClear:
+			done(func() error { return c.DeleteAllReactions(channel, id) })
+		case menuID:
+			copyText(id.String())
+		case menuDelete:
+			if a.deleting == id {
+				done(func() error { return c.DeleteMessage(channel, id, "") })
+			} else {
+				a.deleting = id
+			}
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	width, height := gtx.Dp(224), gtx.Constraints.Max.Y
+	panel := func(gtx layout.Context, w layout.Widget) layout.Dimensions {
+		gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, height)}
+		return background(gtx, menuEdge, 8, func(gtx layout.Context) layout.Dimensions {
+			return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return background(gtx, menuColor, 7, func(gtx layout.Context) layout.Dimensions {
+					return layout.UniformInset(7).Layout(gtx, w)
+				})
+			})
+		})
+	}
+	main := func(gtx layout.Context) layout.Dimensions {
+		return panel(gtx, func(gtx layout.Context) layout.Dimensions {
+			parts := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				var quick []layout.FlexChild
+				for i, pick := range picks[:min(len(picks), len(a.quick))] {
+					quick = append(quick, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: 3, Right: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return clickable(gtx, &a.quick[i], func(gtx layout.Context) layout.Dimensions {
+								return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
+									gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(40)))
+									return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.reactionIcon(gtx, pick, 22) })
+								})
+							})
+						})
+					}))
+				}
+				return layout.Inset{Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Flex{}.Layout(gtx, quick...) })
+			})}
+			item := func(i int, text, name string) {
+				color := textColor
+				if i == menuDelete || i == menuClear {
+					color = alertColor
+				}
+				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if a.items[i].Hovered() && a.submenu != (i == menuReact) {
+						a.submenu = i == menuReact
+						gtx.Execute(op.InvalidateCmd{})
+					}
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					return a.row(gtx, &a.items[i], i == menuReact && a.submenu, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Top: 1, Bottom: 1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 18, color) }),
+								layout.Rigid(layout.Spacer{Width: 10}.Layout),
+								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, color, font.Medium, 1, text) }),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									if i != menuReact {
+										return layout.Dimensions{}
+									}
+									return glyph(gtx, "ChevronSmallRightIcon", 16, color)
+								}),
+							)
+						})
+					})
+				}))
+			}
+			line := func() {
+				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Left: 12, Right: 12, Top: 5, Bottom: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						size := image.Pt(gtx.Constraints.Max.X, 1)
+						fill(gtx, activeColor, size, 0)
+						return layout.Dimensions{Size: size}
+					})
+				}))
+			}
+			guild := m.GuildID.IsValid()
+			manage := guild && c.Offline().HasPermissions(channel, discord.PermissionManageMessages)
+			item(menuReact, "Add Reaction", "ReactionIcon")
+			if len(m.Reactions) > 0 {
+				item(menuReactions, "View Reactions", "ReactionIcon")
+			}
+			line()
+			if mine {
+				item(menuEdit, "Edit Message", "PencilIcon")
+			}
+			item(menuReply, "Reply", "ArrowAngleLeftUpIcon")
+			item(menuForward, "Forward", "ArrowAngleRightUpIcon")
+			if guild && c.Offline().HasPermissions(channel, discord.PermissionCreatePublicThreads) {
+				item(menuThread, "Create Thread", "ThreadIcon")
+			}
+			line()
+			item(menuCopy, "Copy Text", "CopyIcon")
+			if !guild || manage {
+				item(menuPin, "Pin Message", "PinIcon")
+			}
+			item(menuUnread, "Mark Unread", "FlagIcon")
+			item(menuLink, "Copy Message Link", "LinkIcon")
+			if m.Content != "" {
+				item(menuSpeak, "Speak Message", "VoiceNormalIcon")
+			}
+			if mine || manage {
+				line()
+				if manage && len(m.Reactions) > 0 {
+					item(menuClear, "Remove All Reactions", "ReactionIcon")
+				}
+				label := "Delete Message"
+				if a.deleting == id {
+					label = "Confirm Delete"
+				}
+				item(menuDelete, label, "TrashIcon")
+			}
+			line()
+			item(menuID, "Copy Message ID", "IdIcon")
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+		})
+	}
+	if !a.submenu {
+		return main(gtx)
+	}
+	side := func(gtx layout.Context) layout.Dimensions {
+		return panel(gtx, func(gtx layout.Context) layout.Dimensions {
+			var rows []layout.FlexChild
+			for i, pick := range picks {
+				rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					return a.row(gtx, &a.submenuClicks[i], false, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.reactionIcon(gtx, pick, 20) }),
+							layout.Rigid(layout.Spacer{Width: 12}.Layout),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 14, textColor, font.Medium, 1, ":"+pick.name+":")
+							}),
+						)
+					})
+				}))
+			}
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+		})
+	}
+	first, second := layout.Rigid(main), layout.Rigid(side)
+	if a.popupAt.X+2*width > a.screenWidth {
+		first, second = second, first
+	}
+	return layout.Flex{}.Layout(gtx, first, layout.Rigid(layout.Spacer{Width: 4}.Layout), second)
+}
+
+type reactionPick struct {
+	api         discord.APIEmoji
+	name, image string
+}
+
+func (a *App) reactionPicks() (out []reactionPick) {
+	_, names := emojiTable()
+	custom := map[string]discord.Emoji{}
+	guilds, _ := a.client.Cabinet.Guilds()
+	for _, g := range guilds {
+		emojis, _ := a.client.Cabinet.Emojis(g.ID)
+		for _, e := range emojis {
+			custom[e.ID.String()] = e
+		}
+	}
+	for _, key := range append(slices.Clone(a.quickPicks), "joy", "100", "thumbsup", "metal") {
+		var pick reactionPick
+		if e, ok := custom[key]; ok {
+			pick = reactionPick{e.APIString(), e.Name, emojiURL(e)}
+		} else if surrogate, ok := names[key]; ok {
+			pick = reactionPick{api: discord.APIEmoji(surrogate), name: key}
+		}
+		if pick.api != "" && len(out) < len(a.submenuClicks) && !slices.ContainsFunc(out, func(o reactionPick) bool { return o.api == pick.api }) {
+			out = append(out, pick)
+		}
+	}
+	return out
+}
+
+func (a *App) reactionIcon(gtx layout.Context, pick reactionPick, size unit.Dp) layout.Dimensions {
+	if pick.image != "" {
+		return a.avatar(gtx, pick.image, "", size, 3)
+	}
+	gtx.Constraints.Min = image.Point{}
+	return a.label(gtx, unit.Sp(size)-3, textColor, font.Normal, 1, string(pick.api))
+}

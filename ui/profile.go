@@ -1,0 +1,228 @@
+package ui
+
+import (
+	"image"
+	"strconv"
+
+	"gioui.org/font"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+
+	"morenocord/client"
+)
+
+type profileExtras struct {
+	profileAt    image.Point
+	profileInput widget.Editor
+	profileList  widget.List
+}
+
+func (a *App) profileView(gtx layout.Context, size image.Point) {
+	local := gtx
+	local.Constraints = layout.Constraints{Min: image.Pt(gtx.Dp(300), 0), Max: image.Pt(gtx.Dp(300), size.Y-gtx.Dp(16))}
+	record := op.Record(gtx.Ops)
+	dims := a.card.Layout(local, func(gtx layout.Context) layout.Dimensions {
+		return background(gtx, sideColor, 10, a.profileCard)
+	})
+	call := record.Stop()
+	x := a.profileAt.X - dims.Size.X - gtx.Dp(24)
+	if x < gtx.Dp(8) {
+		x = a.profileAt.X + gtx.Dp(24)
+	}
+	x = max(min(x, size.X-dims.Size.X-gtx.Dp(8)), 0)
+	y := max(min(a.profileAt.Y-gtx.Dp(80), size.Y-dims.Size.Y-gtx.Dp(8)), 0)
+	defer op.Offset(image.Pt(x, y)).Push(gtx.Ops).Pop()
+	call.Add(gtx.Ops)
+}
+
+func (a *App) roleChip(gtx layout.Context, name string, color int) layout.Dimensions {
+	dot := mutedColor
+	if color != 0 {
+		dot = rgb(uint32(color))
+	}
+	return layout.Inset{Right: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return background(gtx, activeColor, 6, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: 3, Bottom: 3, Left: 7, Right: 7}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						s := image.Pt(gtx.Dp(11), gtx.Dp(11))
+						fill(gtx, dot, s, s.X/2)
+						return layout.Dimensions{Size: s}
+					}),
+					layout.Rigid(layout.Spacer{Width: 5}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, textColor, font.Medium, 1, name) }),
+				)
+			})
+		})
+	})
+}
+
+func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
+	p := a.profile
+	a.profileInput.SingleLine, a.profileInput.Submit, a.profileList.Axis = true, true, layout.Vertical
+	for {
+		e, ok := a.profileInput.Update(gtx)
+		if !ok {
+			break
+		}
+		if send, ok := e.(widget.SubmitEvent); ok && send.Text != "" {
+			c, user := a.client, p.User.ID
+			a.profileInput.SetText("")
+			a.async(func() error {
+				channel, err := c.DirectMessage(user)
+				if err != nil {
+					return err
+				}
+				return c.Send(channel, send.Text, 0, nil)
+			})
+			a.post(func() { a.profile = nil; a.direct(user) })
+		}
+	}
+	name := a.client.Name(p.User)
+	if p.Member != nil && p.Member.Nick != "" {
+		name = p.Member.Nick
+	}
+	username := p.User.Username
+	if p.User.Bot && p.User.Discriminator != "0" {
+		username += "#" + p.User.Discriminator
+	}
+	if p.Details.Pronouns != "" {
+		username += "  ·  " + p.Details.Pronouns
+	}
+	act := a.client.Activity(a.guild, p.User.ID)
+	var parts []layout.FlexChild
+	add := func(w layout.Widget) { parts = append(parts, layout.Rigid(w)) }
+	pad := func(w layout.Widget) {
+		add(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: 16, Right: 16, Top: 6}.Layout(gtx, w)
+		})
+	}
+	text := func(size int, bold font.Weight, s string, lines int) {
+		pad(func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, spOf(float32(size)), textColor, bold, lines, s)
+		})
+	}
+	add(func(gtx layout.Context) layout.Dimensions {
+		banner := image.Pt(gtx.Constraints.Max.X, gtx.Dp(104))
+		color := rgb(0x404249)
+		if p.Details.Color != nil {
+			color = rgb(uint32(*p.Details.Color))
+		}
+		fill(gtx, color, banner, 0)
+		if url := client.BannerURL(p.User.ID, p.User.Banner); url != "" {
+			if pic := a.images.get(url); pic.ready {
+				a.cover(gtx, pic, banner)
+			}
+		}
+		if a.guild.IsValid() {
+			click := a.part("moderate")
+			if click.Clicked(gtx) {
+				user, who := p.User.ID, name
+				a.post(func() { a.moderate(user, who) })
+			}
+			offset := op.Offset(image.Pt(banner.X-gtx.Dp(40), gtx.Dp(8))).Push(gtx.Ops)
+			iconButton(gtx, click, iconMore, image.Pt(gtx.Dp(32), gtx.Dp(32)), 20, activeColor, false)
+			offset.Pop()
+		}
+		offset := op.Offset(image.Pt(gtx.Dp(16), banner.Y-gtx.Dp(40))).Push(gtx.Ops)
+		status := a.client.Status()
+		if me, err := a.client.Cabinet.Me(); err != nil || me.ID != p.User.ID {
+			status = a.client.StatusOf(a.guild, p.User.ID)
+		}
+		a.face(gtx, p.User.ID, client.AvatarURL(p.User), name, 80, status)
+		offset.Pop()
+		return layout.Dimensions{Size: image.Pt(banner.X, banner.Y+gtx.Dp(40))}
+	})
+	pad(func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return a.userName(gtx, p.User.ID, name, 20, brightColor, true, true)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, p.User.Bot) }),
+		)
+	})
+	text(14, font.Normal, username, 1)
+	if n := len(p.Guilds); n > 0 {
+		line := strconv.Itoa(n) + " Mutual Server"
+		if n > 1 {
+			line += "s"
+		}
+		pad(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 13, mutedColor, font.Normal, 1, line) })
+	}
+	if p.User.Bot {
+		pad(func(gtx layout.Context) layout.Dimensions {
+			click := a.part("addapp")
+			if click.Clicked(gtx) {
+				openURL("https://discord.com/oauth2/authorize?client_id=" + p.User.ID.String())
+			}
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+				return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(32))
+					return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min = image.Point{}
+						return a.label(gtx, 14, brightColor, font.Medium, 1, "+  Add App")
+					})
+				})
+			})
+		})
+	}
+	if p.Details.Bio != "" {
+		text(14, font.Normal, p.Details.Bio, 12)
+	}
+	if act.Text != "" {
+		pad(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					title := "Activity"
+					if act.Game {
+						title = "Playing"
+					}
+					return a.twoLines(gtx, title, act.Text, textColor)
+				})
+			})
+		})
+	}
+	if p.Member != nil && len(p.Member.RoleIDs) > 0 {
+		text(12, font.Bold, "Roles", 1)
+		var chips []layout.Widget
+		for _, id := range p.Member.RoleIDs {
+			if r, err := a.client.Cabinet.Role(a.guild, id); err == nil {
+				chips = append(chips, func(gtx layout.Context) layout.Dimensions { return a.roleChip(gtx, r.Name, int(r.Color)) })
+			}
+		}
+		pad(func(gtx layout.Context) layout.Dimensions { return wrapWidgets(gtx, chips) })
+	}
+	if me, err := a.client.Cabinet.Me(); err == nil && me.ID != p.User.ID {
+		pad(func(gtx layout.Context) layout.Dimensions {
+			return a.field(gtx, material.Editor(a.theme, &a.profileInput, "Message @"+name))
+		})
+	}
+	add(layout.Spacer{Height: 14}.Layout)
+	return material.List(a.theme, &a.profileList).Layout(gtx, len(parts), func(gtx layout.Context, i int) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts[i])
+	})
+}
+
+func wrapWidgets(gtx layout.Context, list []layout.Widget) layout.Dimensions {
+	x, y, row := 0, 0, 0
+	for _, w := range list {
+		record := op.Record(gtx.Ops)
+		local := gtx
+		local.Constraints.Min = image.Point{}
+		dims := w(local)
+		call := record.Stop()
+		if x > 0 && x+dims.Size.X > gtx.Constraints.Max.X {
+			x, y, row = 0, y+row, 0
+		}
+		offset := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		offset.Pop()
+		x, row = x+dims.Size.X, max(row, dims.Size.Y)
+	}
+	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, y+row)}
+}

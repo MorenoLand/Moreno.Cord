@@ -1,0 +1,171 @@
+package client
+
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/diamondburned/arikawa/v3/api"
+	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/utils/httputil"
+)
+
+type Option struct {
+	Type     int      `json:"type"`
+	Name     string   `json:"name"`
+	Info     string   `json:"description"`
+	Required bool     `json:"required"`
+	Options  []Option `json:"options"`
+	Choices  []struct {
+		Name  string `json:"name"`
+		Value any    `json:"value"`
+	} `json:"choices"`
+}
+
+type Command struct {
+	Name, Info, App, Icon string
+	Options               []Option
+	path                  []Option
+	raw                   map[string]any
+}
+
+func (c *Client) commandIndex(url string) []Command {
+	var index struct {
+		Applications []struct {
+			ID, Name, Icon string
+		} `json:"applications"`
+		Commands []json.RawMessage `json:"application_commands"`
+	}
+	if c.RequestJSON(&index, "GET", url) != nil {
+		return nil
+	}
+	var list []Command
+	for _, raw := range index.Commands {
+		var head struct {
+			Type          int      `json:"type"`
+			Name          string   `json:"name"`
+			Info          string   `json:"description"`
+			ApplicationID string   `json:"application_id"`
+			Options       []Option `json:"options"`
+		}
+		var full map[string]any
+		if json.Unmarshal(raw, &head) != nil || json.Unmarshal(raw, &full) != nil || head.Type != 1 {
+			continue
+		}
+		base := Command{Name: head.Name, Info: head.Info, Options: head.Options, raw: full}
+		for _, app := range index.Applications {
+			if app.ID == head.ApplicationID {
+				base.App = app.Name
+				if app.Icon != "" {
+					base.Icon = cdn + "app-icons/" + app.ID + "/" + app.Icon + ".png?size=64"
+				}
+			}
+		}
+		list = append(list, flatten(base)...)
+	}
+	return list
+}
+
+func flatten(base Command) (list []Command) {
+	for _, o := range base.Options {
+		if o.Type != 1 && o.Type != 2 {
+			continue
+		}
+		next := base
+		next.Name, next.Info, next.Options = base.Name+" "+o.Name, o.Info, o.Options
+		next.path = append(append([]Option(nil), base.path...), o)
+		list = append(list, flatten(next)...)
+	}
+	if len(list) == 0 {
+		list = []Command{base}
+	}
+	return list
+}
+
+func (c *Client) Commands(channelID discord.ChannelID, guildID discord.GuildID) []Command {
+	url := api.EndpointChannels + channelID.String() + "/application-command-index"
+	if guildID.IsValid() {
+		url = api.EndpointGuilds + guildID.String() + "/application-command-index"
+	}
+	return append(c.commandIndex(url), c.commandIndex(api.EndpointMe+"/application-command-index")...)
+}
+
+func (cmd Command) arguments(input string) ([]map[string]any, error) {
+	values := map[string]string{}
+	current := ""
+	var words []string
+	flush := func() {
+		if current != "" {
+			values[current] = strings.TrimSpace(strings.Join(words, " "))
+		}
+		words = nil
+	}
+	for _, w := range strings.Fields(input) {
+		name, value, ok := strings.Cut(w, ":")
+		known := false
+		for _, o := range cmd.Options {
+			known = known || ok && o.Name == name
+		}
+		if known {
+			flush()
+			current, w = name, value
+		} else if current == "" && len(cmd.Options) > 0 {
+			current = cmd.Options[0].Name
+		}
+		if w != "" {
+			words = append(words, w)
+		}
+	}
+	flush()
+	list := []map[string]any{}
+	for _, o := range cmd.Options {
+		text, ok := values[o.Name]
+		if !ok {
+			if o.Required {
+				return nil, fmt.Errorf("/%s needs %s:", cmd.Name, o.Name)
+			}
+			continue
+		}
+		var value any = text
+		var err error
+		switch o.Type {
+		case 4:
+			value, err = strconv.ParseInt(text, 10, 64)
+		case 5:
+			value, err = strconv.ParseBool(strings.ToLower(text))
+		case 10:
+			value, err = strconv.ParseFloat(text, 64)
+		case 6, 7, 8, 9:
+			value = strings.Trim(text, "<@!&#>")
+		case 11:
+			err = fmt.Errorf("attachment options are not supported")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", o.Name, err)
+		}
+		list = append(list, map[string]any{"type": o.Type, "name": o.Name, "value": value})
+	}
+	return list, nil
+}
+
+func (c *Client) RunCommand(cmd Command, channelID discord.ChannelID, guildID discord.GuildID, input string) error {
+	options, err := cmd.arguments(input)
+	if err != nil {
+		return err
+	}
+	for i := len(cmd.path) - 1; i >= 0; i-- {
+		options = []map[string]any{{"type": cmd.path[i].Type, "name": cmd.path[i].Name, "options": options}}
+	}
+	session, _ := c.session.Load().(string)
+	body := map[string]any{
+		"type": 2, "application_id": cmd.raw["application_id"], "channel_id": channelID.String(), "session_id": session,
+		"nonce": strconv.FormatInt((time.Now().UnixMilli()-1420070400000)<<22, 10),
+		"data":  map[string]any{"version": cmd.raw["version"], "id": cmd.raw["id"], "name": cmd.raw["name"], "type": 1, "options": options, "application_command": cmd.raw, "attachments": []any{}},
+	}
+	if guildID.IsValid() {
+		body["guild_id"] = guildID.String()
+	}
+	return c.FastRequest("POST", api.Endpoint+"interactions", httputil.WithJSONBody(body))
+}

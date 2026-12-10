@@ -1,0 +1,39 @@
+package ui
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"github.com/diamondburned/arikawa/v3/discord"
+)
+
+type prefs struct {
+	Input, Output string
+	Silent        bool
+	ExitOnClose   bool
+	Recent        []choice
+	Favorites     []discord.ChannelID
+	HideFavorites bool
+	Visits        map[discord.ChannelID]int
+}
+
+func prefsPath() string {
+	dir, _ := os.UserConfigDir()
+	return filepath.Join(dir, "Moreno.Cord", "settings.json")
+}
+
+func loadPrefs() (p prefs) {
+	data, _ := os.ReadFile(prefsPath())
+	json.Unmarshal(data, &p)
+	return p
+}
+
+func (p prefs) save() error {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	os.MkdirAll(filepath.Dir(prefsPath()), 0o700)
+	return os.WriteFile(prefsPath(), data, 0o600)
+}

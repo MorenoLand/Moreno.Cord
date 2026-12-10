@@ -1,0 +1,81 @@
+package client
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/diamondburned/arikawa/v3/api"
+	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/utils/httputil"
+)
+
+var relationships = api.EndpointMe + "/relationships"
+
+type Friend struct {
+	ID             discord.UserID
+	Name, Username string
+	Avatar         string
+	Status         discord.Status
+	Type           discord.RelationshipType
+}
+
+type Profile struct {
+	User    discord.User `json:"user"`
+	Details struct {
+		Bio      string `json:"bio"`
+		Pronouns string `json:"pronouns"`
+		Color    *int   `json:"accent_color"`
+	} `json:"user_profile"`
+	Member *discord.Member `json:"guild_member"`
+	Guilds []struct {
+		ID discord.GuildID `json:"id"`
+	} `json:"mutual_guilds"`
+}
+
+func (c *Client) User(id discord.UserID) discord.User {
+	if u, ok := c.users.Load(id); ok {
+		return u.(discord.User)
+	}
+	if p, err := c.PresenceStore.Presence(0, id); err == nil && p.User.Username != "" {
+		return p.User
+	}
+	return discord.User{ID: id, Username: id.String()}
+}
+
+func (c *Client) Friends() []Friend {
+	var ids []discord.UserID
+	types := map[discord.UserID]discord.RelationshipType{}
+	c.RelationshipState.Each(func(id discord.UserID, t discord.RelationshipType) bool {
+		ids, types[id] = append(ids, id), t
+		return false
+	})
+	list := make([]Friend, len(ids))
+	for i, id := range ids {
+		u := c.User(id)
+		list[i] = Friend{ID: id, Name: c.Name(u), Username: u.Username, Avatar: AvatarURL(u), Status: c.status(0, id), Type: types[id]}
+	}
+	slices.SortFunc(list, func(a, b Friend) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return list
+}
+
+func (c *Client) AddFriend(username string) error {
+	return c.FastRequest("POST", relationships, httputil.WithJSONBody(map[string]any{"username": strings.TrimPrefix(username, "@"), "discriminator": nil}))
+}
+
+func (c *Client) AcceptFriend(id discord.UserID) error {
+	return c.FastRequest("PUT", relationships+"/"+id.String(), httputil.WithJSONBody(map[string]any{}))
+}
+
+func (c *Client) RemoveFriend(id discord.UserID) error {
+	return c.FastRequest("DELETE", relationships+"/"+id.String())
+}
+
+func (c *Client) Profile(userID discord.UserID, guildID discord.GuildID) (Profile, error) {
+	var p Profile
+	url := api.Endpoint + "users/" + userID.String() + "/profile?with_mutual_guilds=true"
+	if guildID.IsValid() {
+		url += "&guild_id=" + guildID.String()
+	}
+	err := c.RequestJSON(&p, "GET", url)
+	return p, err
+}

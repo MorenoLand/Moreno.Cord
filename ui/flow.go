@@ -1,0 +1,225 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+	"strconv"
+	"strings"
+
+	"gioui.org/font"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+	"github.com/rivo/uniseg"
+)
+
+type span struct {
+	text, url, image  string
+	block             bool
+	lang              string
+	font              font.Font
+	color, bg         color.NRGBA
+	underline, strike bool
+	scale             float32
+}
+
+type token struct {
+	span
+	space, newline bool
+}
+
+type piece struct {
+	call  op.CallOp
+	dims  layout.Dimensions
+	x     int
+	style span
+}
+
+const defaultEmoji = "⌚⌛⏩⏪⏫⏬⏰⏳◽◾☔☕♈♉♊♋♌♍♎♏♐♑♒♓♿⚓⚡⚪⚫⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛺⛽✅✊✋✨❌❎❓❔❕❗➕➖➗➰➿⬛⬜⭐⭕"
+
+func isEmoji(cluster string) bool {
+	r := []rune(cluster)[0]
+	return r >= 0x1F000 && r <= 0x1FAFF || strings.ContainsRune(cluster, 0xFE0F) || strings.ContainsRune(cluster, 0x20E3) || strings.ContainsRune(defaultEmoji, r)
+}
+
+func hasEmoji(s string) bool {
+	for _, r := range s {
+		if r >= 0x1F000 && r <= 0x1FAFF || r == 0xFE0F || r == 0x20E3 || r >= 0x2300 && strings.ContainsRune(defaultEmoji, r) {
+			return true
+		}
+	}
+	return false
+}
+
+func twemoji(cluster string) string {
+	var points []string
+	for _, r := range cluster {
+		if r != 0xFE0F || strings.ContainsRune(cluster, 0x200D) {
+			points = append(points, strconv.FormatInt(int64(r), 16))
+		}
+	}
+	return "https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/72x72/" + strings.Join(points, "-") + ".png"
+}
+
+func tokenize(spans []span) []token {
+	var out []token
+	for _, s := range spans {
+		if s.image != "" || s.block {
+			out = append(out, token{span: s})
+			continue
+		}
+		var word strings.Builder
+		emit := func(space, newline bool) {
+			t := token{span: s, space: space, newline: newline}
+			t.text = word.String()
+			word.Reset()
+			if t.text != "" || space || newline {
+				out = append(out, t)
+			}
+		}
+		state := -1
+		for rest := s.text; rest != ""; {
+			var cluster string
+			cluster, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
+			switch {
+			case cluster == "\n" || cluster == "\r\n":
+				emit(false, true)
+			case cluster == " " || cluster == "\t":
+				emit(true, false)
+			case isEmoji(cluster):
+				emit(false, false)
+				t := token{span: s}
+				t.image = twemoji(cluster)
+				out = append(out, t)
+			default:
+				word.WriteString(cluster)
+			}
+		}
+		emit(false, false)
+	}
+	return out
+}
+
+func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines int, spans []span, clicks map[int]*widget.Clickable, activate func(url string)) layout.Dimensions {
+	maxWidth, minWidth := gtx.Constraints.Max.X, gtx.Constraints.Min.X
+	space := gtx.Sp(size) * 5 / 18
+	var line []piece
+	x, y, width, lines, baseline := 0, 0, 0, 0, 0
+	flush := func() {
+		ascent, descent := 0, 0
+		for _, p := range line {
+			up := p.dims.Size.Y - p.dims.Baseline
+			ascent, descent = max(ascent, up), max(descent, p.dims.Baseline)
+		}
+		if len(line) == 0 {
+			ascent = gtx.Sp(size)
+		}
+		for i, p := range line {
+			from, top := p.x, y+ascent-(p.dims.Size.Y-p.dims.Baseline)
+			if i > 0 && line[i-1].style.bg == p.style.bg {
+				from = line[i-1].x + line[i-1].dims.Size.X
+			}
+			rule := func(at int, c color.NRGBA, height int) {
+				defer op.Offset(image.Pt(from, at)).Push(gtx.Ops).Pop()
+				fill(gtx, c, image.Pt(p.x+p.dims.Size.X-from, height), 0)
+			}
+			if p.style.bg.A > 0 {
+				rule(top, p.style.bg, p.dims.Size.Y)
+			}
+			if p.style.underline || p.style.url != "" && p.style.color == linkColor && p.style.underline {
+				rule(y+ascent+gtx.Dp(2), p.style.color, gtx.Dp(1))
+			}
+			if p.style.strike {
+				rule(top+p.dims.Size.Y*55/100, p.style.color, gtx.Dp(1))
+			}
+			offset := op.Offset(image.Pt(p.x, y+ascent-(p.dims.Size.Y-p.dims.Baseline))).Push(gtx.Ops)
+			p.call.Add(gtx.Ops)
+			offset.Pop()
+		}
+		y, x, line, baseline = y+ascent+descent, 0, line[:0], descent
+		lines++
+	}
+	for i, t := range tokenize(spans) {
+		if maxLines > 0 && lines >= maxLines {
+			break
+		}
+		if t.block {
+			if len(line) > 0 {
+				flush()
+			}
+			offset := op.Offset(image.Pt(0, y+gtx.Dp(2))).Push(gtx.Ops)
+			local := gtx
+			local.Constraints = layout.Constraints{Max: image.Pt(maxWidth, 1<<20)}
+			dims := a.codeBlock(local, size, t.text, t.lang)
+			offset.Pop()
+			y, width = y+dims.Size.Y+gtx.Dp(6), max(width, dims.Size.X)
+			continue
+		}
+		if t.newline || t.text != "" || t.image != "" {
+			record := op.Record(gtx.Ops)
+			local := gtx
+			local.Constraints = layout.Constraints{Max: image.Pt(maxWidth, gtx.Constraints.Max.Y)}
+			draw := func(gtx layout.Context) layout.Dimensions {
+				if t.image != "" {
+					d := a.avatar(gtx, t.image, "", picture, 0)
+					d.Baseline = d.Size.Y / 6
+					return d
+				}
+				if t.text == "" {
+					return layout.Dimensions{}
+				}
+				scaled := size
+				if t.scale > 0 {
+					scaled = unit.Sp(float32(size) * t.scale)
+				}
+				l := material.Label(a.theme, scaled, t.text)
+				l.Color, l.Font = t.color, t.font
+				if l.Font.Typeface == "" {
+					l.Font.Typeface = a.theme.Face
+				}
+				if maxLines == 1 {
+					l.MaxLines = 1
+				}
+				return l.Layout(gtx)
+			}
+			var dims layout.Dimensions
+			if t.url != "" && clicks != nil {
+				c := click(clicks, i)
+				if c.Clicked(gtx) {
+					activate(t.url)
+				}
+				dims = c.Layout(local, func(gtx layout.Context) layout.Dimensions {
+					pointer.CursorPointer.Add(gtx.Ops)
+					return draw(gtx)
+				})
+			} else {
+				dims = draw(local)
+			}
+			call := record.Stop()
+			if maxLines != 1 && x > 0 && x+dims.Size.X > maxWidth {
+				flush()
+				if maxLines > 0 && lines >= maxLines {
+					break
+				}
+			}
+			if dims.Size.X > 0 {
+				line = append(line, piece{call, dims, x, t.span})
+				x += dims.Size.X
+				width = max(width, x)
+			}
+		}
+		if t.space {
+			x += space
+		}
+		if t.newline {
+			flush()
+		}
+	}
+	if len(line) > 0 {
+		flush()
+	}
+	return layout.Dimensions{Size: image.Pt(min(max(width, minWidth), maxWidth), y), Baseline: baseline}
+}

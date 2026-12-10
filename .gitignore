@@ -1,0 +1,4 @@
+bin/
+build/
+*.exe
+*_test.go.bak

@@ -1,0 +1,146 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+
+	"gioui.org/font"
+	"gioui.org/io/system"
+	"gioui.org/layout"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"github.com/diamondburned/arikawa/v3/discord"
+	"golang.org/x/exp/shiny/materialdesign/icons"
+)
+
+func icon(data []byte) *widget.Icon { i, _ := widget.NewIcon(data); return i }
+
+var (
+	iconBack, iconForward  = icon(icons.NavigationArrowBack), icon(icons.NavigationArrowForward)
+	iconMin, iconClose     = icon(icons.ContentRemove), icon(icons.NavigationClose)
+	iconMax, iconRestore   = icon(icons.ToggleCheckBoxOutlineBlank), icon(icons.ContentContentCopy)
+	iconPin, iconPeople    = icon(icons.ActionBookmark), icon(icons.SocialPeople)
+	iconSettings, iconPlus = icon(icons.ActionSettings), icon(icons.ContentAdd)
+	iconEmoji, iconAttach  = icon(icons.EditorInsertEmoticon), icon(icons.ContentAddCircle)
+	iconMessage, iconCheck = icon(icons.CommunicationChatBubble), icon(icons.NavigationCheck)
+	iconFriend, iconSearch = icon(icons.SocialPerson), icon(icons.ActionSearch)
+)
+
+type place struct {
+	guild   discord.GuildID
+	channel discord.ChannelID
+}
+
+type frame struct {
+	inboxClick, helpClick          widget.Clickable
+	maximized                      bool
+	back, forward                  []place
+	backClick, forwardClick        widget.Clickable
+	minClick, maxClick, closeClick widget.Clickable
+}
+
+func (a *App) visit(from place) {
+	if from != (place{a.guild, a.channel}) {
+		a.back, a.forward = append(a.back, from), nil
+	}
+}
+
+func (a *App) travel(from, to *[]place) {
+	if len(*from) == 0 {
+		return
+	}
+	next := (*from)[len(*from)-1]
+	*from, *to = (*from)[:len(*from)-1], append(*to, place{a.guild, a.channel})
+	if next.guild != a.guild {
+		a.selectGuild(next.guild)
+	}
+	a.openChannel(next.channel)
+}
+
+var iconInbox, iconHelp = icon(icons.ContentInbox), icon(icons.ActionHelp)
+
+func iconButton(gtx layout.Context, c *widget.Clickable, i *widget.Icon, size image.Point, glyph unit.Dp, hover color.NRGBA, active bool) layout.Dimensions {
+	fg := mutedColor
+	if c.Hovered() || active {
+		fg = brightColor
+	}
+	return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
+		if c.Hovered() {
+			fill(gtx, hover, size, 0)
+		}
+		gtx.Constraints = layout.Exact(size)
+		layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(glyph), gtx.Dp(glyph)))
+			return i.Layout(gtx, fg)
+		})
+		return layout.Dimensions{Size: size}
+	})
+}
+
+func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
+	if a.minClick.Clicked(gtx) {
+		a.window.Perform(system.ActionMinimize)
+	}
+	if a.maxClick.Clicked(gtx) {
+		if a.maximized {
+			a.window.Perform(system.ActionUnmaximize)
+		} else {
+			a.window.Perform(system.ActionMaximize)
+		}
+	}
+	if a.closeClick.Clicked(gtx) {
+		a.window.Perform(system.ActionClose)
+	}
+	if a.backClick.Clicked(gtx) {
+		a.post(func() { a.travel(&a.back, &a.forward) })
+	}
+	if a.forwardClick.Clicked(gtx) {
+		a.post(func() { a.travel(&a.forward, &a.back) })
+	}
+	height := gtx.Dp(32)
+	gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, height))
+	fill(gtx, railColor, gtx.Constraints.Max, 0)
+	button := func(c *widget.Clickable, i *widget.Icon, width, glyph unit.Dp, hover color.NRGBA) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return iconButton(gtx, c, i, image.Pt(gtx.Dp(width), height), glyph, hover, false)
+		})
+	}
+	maximize := iconMax
+	if a.maximized {
+		maximize = iconRestore
+	}
+	var parts []layout.FlexChild
+	if a.client != nil {
+		parts = append(parts, button(&a.backClick, iconBack, 36, 18, railColor), button(&a.forwardClick, iconForward, 36, 18, railColor))
+	}
+	parts = append(parts, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+		size := gtx.Constraints.Max
+		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+		system.ActionInputOp(system.ActionMove).Add(gtx.Ops)
+		title := "Moreno.Cord"
+		if a.client != nil {
+			title = a.guildName
+		}
+		layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Point{}
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return logo(gtx, 18) }),
+				layout.Rigid(layout.Spacer{Width: 8}.Layout),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 13, textColor, font.Medium, 1, title) }),
+			)
+		})
+		return layout.Dimensions{Size: size}
+	}))
+	if a.client != nil {
+		if a.inboxClick.Clicked(gtx) {
+			a.post(a.openInbox)
+		}
+		if a.helpClick.Clicked(gtx) {
+			openURL("https://support.discord.com")
+		}
+		parts = append(parts, button(&a.inboxClick, iconInbox, 36, 19, railColor), button(&a.helpClick, iconHelp, 36, 19, railColor))
+	}
+	parts = append(parts, button(&a.minClick, iconMin, 46, 16, hoverColor), button(&a.maxClick, maximize, 46, 13, hoverColor), button(&a.closeClick, iconClose, 46, 17, alertColor))
+	return layout.Flex{}.Layout(gtx, parts...)
+}
