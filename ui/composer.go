@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"gioui.org/op/paint"
+	"github.com/diamondburned/arikawa/v3/discord"
 	"image"
 	"io"
 	"os"
@@ -124,7 +125,30 @@ func (a *App) send(content string) {
 	}()
 }
 
+func (a *App) editLast() {
+	for i := len(a.messages) - 1; i >= 0; i-- {
+		if m := a.messages[i]; a.mine(m) && (m.Type == discord.DefaultMessage || m.Type == discord.InlinedReplyMessage) {
+			a.cancelCompose()
+			a.editing, a.focus = m.ID, true
+			a.composer.SetText(m.Content)
+			a.composer.SetCaret(a.composer.Len(), a.composer.Len())
+			a.list.ScrollTo(i)
+			return
+		}
+	}
+}
+
 func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimensions {
+	for a.composer.Len() == 0 {
+		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: key.NameUpArrow})
+		if !ok {
+			break
+		}
+		if e, ok := e.(key.Event); ok && e.State == key.Press {
+			a.editLast()
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
 	for {
 		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: "V", Required: key.ModShortcut})
 		if !ok {

@@ -29,7 +29,14 @@ func (a *App) countUnread() {
 }
 
 func (a *App) unreadBar(gtx layout.Context) layout.Dimensions {
-	if a.newCount == 0 {
+	if a.newCount > 0 && a.list.Position.Count == 0 {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if a.newCount == 0 || a.list.Position.Count == 0 {
+		return layout.Dimensions{}
+	}
+	if i := a.index(a.firstNew); i >= a.list.Position.First {
+		a.newCount = 0
 		return layout.Dimensions{}
 	}
 	mark, jump := a.part("unread/mark"), a.part("unread/jump")
