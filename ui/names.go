@@ -184,7 +184,17 @@ func (a *App) face(gtx layout.Context, id discord.UserID, url, name string, size
 	if status == "" {
 		dims = a.avatar(gtx, url, name, size, size/2)
 	} else {
-		dims = a.presence(gtx, url, name, size, status)
+		dims = a.avatar(gtx, url, name, size, size/2)
+	}
+	if decoration := a.client.Look(id).Decoration; decoration != "" {
+		outer := size * 12 / 10
+		shift := (gtx.Dp(outer) - gtx.Dp(size)) / 2
+		offset := op.Offset(image.Pt(-shift, -shift)).Push(gtx.Ops)
+		a.avatar(gtx, decoration, "", outer, 0)
+		offset.Pop()
+	}
+	if status != "" {
+		presenceDot(gtx, dims.Size, status)
 		if status != discord.OfflineStatus && status != discord.InvisibleStatus && a.client.Activity(0, id).Mobile {
 			offset := op.Offset(dims.Size.Sub(image.Pt(gtx.Dp(11), gtx.Dp(14)))).Push(gtx.Ops)
 			fill(gtx, railColor, image.Pt(gtx.Dp(14), gtx.Dp(17)), gtx.Dp(3))
@@ -193,12 +203,6 @@ func (a *App) face(gtx layout.Context, id discord.UserID, url, name string, size
 			iconPhone.Layout(local, statusColor(status))
 			offset.Pop()
 		}
-	}
-	if decoration := a.client.Look(id).Decoration; decoration != "" {
-		outer := size * 12 / 10
-		shift := (gtx.Dp(outer) - gtx.Dp(size)) / 2
-		defer op.Offset(image.Pt(-shift, -shift)).Push(gtx.Ops).Pop()
-		a.avatar(gtx, decoration, "", outer, 0)
 	}
 	return dims
 }

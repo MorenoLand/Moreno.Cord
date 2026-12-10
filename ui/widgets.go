@@ -204,14 +204,18 @@ func statusBadge(gtx layout.Context, status discord.Status, size int, hole color
 
 func (a *App) presence(gtx layout.Context, url, name string, size unit.Dp, status discord.Status) layout.Dimensions {
 	dims := a.avatar(gtx, url, name, size, size/2)
+	presenceDot(gtx, dims.Size, status)
+	return dims
+}
+
+func presenceDot(gtx layout.Context, avatar image.Point, status discord.Status) {
 	outer, inner := gtx.Dp(16), gtx.Dp(10)
-	offset := op.Offset(dims.Size.Sub(image.Pt(outer-gtx.Dp(3), outer-gtx.Dp(3)))).Push(gtx.Ops)
+	offset := op.Offset(avatar.Sub(image.Pt(outer-gtx.Dp(3), outer-gtx.Dp(3)))).Push(gtx.Ops)
 	fill(gtx, railColor, image.Pt(outer, outer), outer/2)
 	center := op.Offset(image.Pt((outer-inner)/2, (outer-inner)/2)).Push(gtx.Ops)
 	statusBadge(gtx, status, inner, railColor)
 	center.Pop()
 	offset.Pop()
-	return dims
 }
 
 func (a *App) twoLines(gtx layout.Context, top, bottom string, c color.NRGBA) layout.Dimensions {

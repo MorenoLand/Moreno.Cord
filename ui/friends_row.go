@@ -20,7 +20,7 @@ import (
 )
 
 var (
-	iconGame, iconDots   = icon(icons.HardwareVideogameAsset), icon(icons.NavigationMoreVert)
+	iconDots             = icon(icons.NavigationMoreVert)
 	iconPhone, iconGroup = icon(icons.HardwareSmartphone), icon(icons.CommunicationComment)
 	iconShop             = icon(icons.ActionStore)
 	iconQuest            = icon(icons.ActionExplore)
@@ -37,8 +37,8 @@ func (a *App) activityLine(gtx layout.Context, act client.Activity, fallback str
 				return layout.Dimensions{}
 			}
 			return layout.Inset{Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(14), gtx.Dp(14)))
-				return iconGame.Layout(gtx, statusColor(discord.OnlineStatus))
+				glyph(gtx, "GameControllerIcon", 14, statusColor(discord.OnlineStatus))
+				return layout.Dimensions{Size: image.Pt(gtx.Dp(14), gtx.Dp(14))}
 			})
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {

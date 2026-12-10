@@ -64,7 +64,7 @@ func closeFiles(files []client.File) {
 }
 
 func (a *App) submit() {
-	content := a.resolveMentions(strings.TrimSpace(a.composer.Text()))
+	content := strings.TrimSpace(a.resolveMentions(a.composer.Text()))
 	c, id := a.client, a.channel
 	switch {
 	case a.threading != 0:

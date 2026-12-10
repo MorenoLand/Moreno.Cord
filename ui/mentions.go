@@ -81,9 +81,20 @@ func (a *App) insertEmoji(text string) {
 		if a.emojiTags == nil {
 			a.emojiTags = map[string]string{}
 		}
-		short := ":" + parts[1] + ":"
-		a.emojiTags[short] = text
-		text = short + " "
+		short := ""
+		for known, tag := range a.emojiTags {
+			if tag == text {
+				short = known
+			}
+		}
+		if short == "" {
+			short = "\u2003\u2009"
+			for n, bit := len(a.emojiTags), 0; bit < 8; bit++ {
+				short += []string{"\u200c", "\u200d"}[n>>bit&1]
+			}
+			a.emojiTags[short] = text
+		}
+		text = short
 	}
 	a.composer.Insert(text)
 }

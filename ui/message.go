@@ -78,6 +78,9 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	if m.Type == 6 {
 		return a.systemRow(gtx, m, "PinIcon", " pinned a message to this channel.")
 	}
+	if m.Type == 7 {
+		return a.joinRow(gtx, m)
+	}
 	if isMembership(m) {
 		return a.membership(gtx, m)
 	}

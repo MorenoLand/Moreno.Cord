@@ -113,7 +113,21 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 	}
 	var parts []layout.FlexChild
 	if a.client != nil {
-		parts = append(parts, button(&a.backClick, iconBack, 36, 18, railColor), button(&a.forwardClick, iconForward, 36, 18, railColor))
+		arrow := func(c *widget.Clickable, i *widget.Icon, usable bool) layout.FlexChild {
+			if usable {
+				return button(c, i, 36, 18, railColor)
+			}
+			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				size, side := image.Pt(gtx.Dp(36), height), gtx.Dp(18)
+				defer op.Offset(image.Pt((size.X-side)/2, (size.Y-side)/2)).Push(gtx.Ops).Pop()
+				gtx.Constraints = layout.Exact(image.Pt(side, side))
+				dim := mutedColor
+				dim.A = 90
+				i.Layout(gtx, dim)
+				return layout.Dimensions{Size: size}
+			})
+		}
+		parts = append(parts, arrow(&a.backClick, iconBack, len(a.back) > 0), arrow(&a.forwardClick, iconForward, len(a.forward) > 0))
 	}
 	parts = append(parts, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max

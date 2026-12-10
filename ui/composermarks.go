@@ -45,6 +45,25 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 			box(r, shade, 0)
 		})
 	}
+	for short, tag := range a.emojiTags {
+		parts := strings.Split(strings.Trim(tag, "<>"), ":")
+		url := "https://cdn.discordapp.com/emojis/" + parts[2] + ".png?size=48"
+		if parts[0] == "a" {
+			url = "https://cdn.discordapp.com/emojis/" + parts[2] + ".gif?size=48"
+		}
+		for from := 0; ; {
+			i := strings.Index(text[from:], short)
+			if i < 0 {
+				break
+			}
+			from += i + len(short)
+			paintRange(from-len(short), from, func(r image.Rectangle) {
+				side := gtx.Dp(20)
+				defer op.Offset(image.Pt(r.Min.X+(r.Dx()-side)/2, r.Min.Y+(r.Dy()-side)/2)).Push(gtx.Ops).Pop()
+				a.avatar(gtx, url, "", 20, 0)
+			})
+		}
+	}
 	start := 0
 	for _, line := range strings.SplitAfter(text, "\n") {
 		if strings.HasPrefix(line, "> ") {

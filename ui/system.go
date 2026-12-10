@@ -97,6 +97,66 @@ func (a *App) systemRow(gtx layout.Context, m *message, name, text string) layou
 	})
 }
 
+var joinLines = [][2]string{{"", " joined the party."}, {"", " is here."}, {"Welcome, ", ". We hope you brought pizza."}, {"A wild ", " appeared."}, {"", " just landed."}, {"", " just slid into the server."}, {"", " just showed up!"}, {"Welcome ", ". Say hi!"}, {"", " hopped into the server."}, {"Everyone welcome ", "!"}, {"Glad you're here, ", "."}, {"Good to see you, ", "."}, {"Yay you made it, ", "!"}}
+
+const waveSticker = "749054660769218631"
+
+func (a *App) joinRow(gtx layout.Context, m *message) layout.Dimensions {
+	author, wave := a.part("system/"+m.ID.String()+"author"), a.part("system/"+m.ID.String()+"wave")
+	if author.Clicked(gtx) {
+		a.post(func() { a.showProfile(m.Author.ID) })
+	}
+	if wave.Clicked(gtx) {
+		c, channel, id := a.client, a.channel, m.ID
+		a.async(func() error { return c.Greet(channel, id, waveSticker) })
+	}
+	line := joinLines[m.ID.Time().UnixMilli()%int64(len(joinLines))]
+	words := func(size unit.Sp, s string) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Point{}
+			return a.label(gtx, size, mutedColor, font.Normal, 1, s)
+		})
+	}
+	return layout.Inset{Top: 17, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						defer op.Offset(image.Pt(gtx.Dp(28), gtx.Dp(2))).Push(gtx.Ops).Pop()
+						glyph(gtx, "ArrowSmallRightIcon", 18, statusColor(discord.OnlineStatus))
+						return layout.Dimensions{Size: image.Pt(gtx.Dp(72), gtx.Dp(22))}
+					}),
+					words(15, line[0]),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min = image.Point{}
+						return clickable(gtx, author, func(gtx layout.Context) layout.Dimensions {
+							return a.userName(gtx, m.Author.ID, a.client.AuthorName(m.GuildID, m.Author), 15, brightColor, false, true)
+						})
+					}),
+					words(15, line[1]),
+					words(12, "  "+m.Timestamp.Time().Local().Format("3:04 PM")),
+				)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: 72, Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min = image.Point{}
+					return clickable(gtx, wave, func(gtx layout.Context) layout.Dimensions {
+						bg := inputColor
+						if wave.Hovered() {
+							bg = activeColor
+						}
+						return background(gtx, bg, 8, func(gtx layout.Context) layout.Dimensions {
+							return layout.Inset{Top: 8, Bottom: 8, Left: 14, Right: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 14, brightColor, font.Medium, 1, "👋 Wave to say hi!")
+							})
+						})
+					})
+				})
+			}),
+		)
+	})
+}
+
 func isMembership(m *message) bool {
 	return (m.Type == 1 || m.Type == 2) && len(m.Mentions) > 0
 }
