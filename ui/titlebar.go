@@ -125,7 +125,7 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 		layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Point{}
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return logo(gtx, 18) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.titleIcon(gtx) }),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 13, textColor, font.Medium, 1, title) }),
 			)
@@ -143,4 +143,21 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 	}
 	parts = append(parts, button(&a.minClick, iconMin, 46, 16, hoverColor), button(&a.maxClick, maximize, 46, 13, hoverColor), button(&a.closeClick, iconClose, 46, 17, alertColor))
 	return layout.Flex{}.Layout(gtx, parts...)
+}
+
+func (a *App) titleIcon(gtx layout.Context) layout.Dimensions {
+	if a.client == nil {
+		return logo(gtx, 18)
+	}
+	if g, err := a.client.Cabinet.Guild(a.guild); a.guild.IsValid() && err == nil {
+		url := ""
+		if g.Icon != "" {
+			url = g.IconURLWithType(discord.PNGImage) + "?size=64"
+		}
+		return a.avatar(gtx, url, g.Name, 18, 5)
+	}
+	if a.guildName == "Direct Messages" {
+		return glyph(gtx, "FriendsIcon", 18, textColor)
+	}
+	return logo(gtx, 18)
 }
