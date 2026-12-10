@@ -248,3 +248,27 @@ func (c *Client) CustomEmojis(guildID discord.GuildID) []discord.Emoji {
 	}
 	return slices.Clone(g.Emojis)
 }
+
+func (c *Client) JoinThread(id discord.ChannelID, join bool) error {
+	method := "DELETE"
+	if join {
+		method = "PUT"
+	}
+	return c.FastRequest(method, api.EndpointChannels+id.String()+"/thread-members/@me")
+}
+
+func (c *Client) MuteThread(id discord.ChannelID, change map[string]any) error {
+	return c.FastRequest("PATCH", api.EndpointChannels+id.String()+"/thread-members/@me/settings", httputil.WithJSONBody(change))
+}
+
+func (c *Client) SetThread(id discord.ChannelID, change map[string]any) error {
+	return c.FastRequest("PATCH", api.EndpointChannels+id.String(), httputil.WithJSONBody(change))
+}
+
+func (c *Client) ThreadMembership(id discord.ChannelID) (joined, muted bool) {
+	var member struct {
+		Muted bool `json:"muted"`
+	}
+	err := c.RequestJSON(&member, "GET", api.EndpointChannels+id.String()+"/thread-members/@me")
+	return err == nil, member.Muted
+}

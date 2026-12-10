@@ -454,7 +454,7 @@ func (a *App) channelColumn(gtx layout.Context) layout.Dimensions {
 					if !a.guild.IsValid() {
 						return a.channelRow(gtx, ch)
 					}
-					return a.secondary(gtx, a.part("menu/"+ch.ID.String()), target{channel: ch.ID, name: ch.Name, category: ch.Category}, func(gtx layout.Context) layout.Dimensions { return a.channelRow(gtx, ch) })
+					return a.secondary(gtx, a.part("menu/"+ch.ID.String()), target{channel: ch.ID, name: ch.Name, category: ch.Category, thread: ch.Thread}, func(gtx layout.Context) layout.Dimensions { return a.channelRow(gtx, ch) })
 				})
 			}),
 		)

@@ -29,6 +29,7 @@ type target struct {
 	category bool
 	folder   int64
 	text     bool
+	thread   bool
 }
 
 type leaving struct {

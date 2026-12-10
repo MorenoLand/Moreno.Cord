@@ -19,6 +19,8 @@ type channelMenu struct {
 	channelSettings client.ChannelSettings
 	channelExpanded string
 	channelSide     widget.List
+	threadJoined    bool
+	threadMuted     bool
 }
 
 var muteChoices = []struct {
@@ -50,6 +52,16 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 	if a.channelFor != id {
 		a.channelFor, a.channelSettings, a.channelExpanded = id, client.ChannelSettings{Notifications: 3}, ""
 		a.setChannel(guild, id, nil)
+		if a.threadJoined, a.threadMuted = false, false; t.thread {
+			go func() {
+				joined, muted := c.ThreadMembership(id)
+				a.post(func() {
+					if a.channelFor == id {
+						a.threadJoined, a.threadMuted = joined, muted
+					}
+				})
+			}()
+		}
 	}
 	closeMenu := func() { a.menu, a.channelFor = nil, 0 }
 	if a.menuShade.Clicked(gtx) {
@@ -136,10 +148,20 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 		main.parts = nil
 		a.categoryRows(gtx, main, t, manage, done, expand, copyText)
 	}
+	if t.thread {
+		main.parts = nil
+		a.threadRows(gtx, main, t, done, copyText)
+	}
 	switch a.channelExpanded {
 	case "mute":
 		for _, m := range muteChoices {
-			side.row(gtx, m.label, m.label, "", "", false, done(func() { a.setChannel(guild, id, client.MuteFor(m.minutes)) }))
+			side.row(gtx, m.label, m.label, "", "", false, done(func() {
+				if t.thread {
+					a.async(func() error { return c.MuteThread(id, client.MuteFor(m.minutes)) })
+					return
+				}
+				a.setChannel(guild, id, client.MuteFor(m.minutes))
+			}))
 		}
 	case "notify":
 		for _, n := range channelNotifications {
