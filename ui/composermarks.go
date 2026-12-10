@@ -9,6 +9,7 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/rivo/uniseg"
@@ -82,10 +83,10 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 		cluster, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
 		if from := offset; isEmoji(cluster) {
 			paintRange(from, from+len(cluster), func(r image.Rectangle) {
-				side := gtx.Dp(20)
+				side := min(r.Dx(), gtx.Dp(20))
 				box(r, inputColor, 0)
 				defer op.Offset(image.Pt(r.Min.X+(r.Dx()-side)/2, r.Min.Y+(r.Dy()-side)/2)).Push(gtx.Ops).Pop()
-				a.avatar(gtx, twemoji(cluster), "", 20, 0)
+				a.avatar(gtx, twemoji(cluster), "", unit.Dp(float32(side)/gtx.Metric.PxPerDp), 0)
 			})
 		}
 		offset += len(cluster)
