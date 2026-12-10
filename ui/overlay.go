@@ -29,14 +29,19 @@ var statusNames = []string{"Online", "Idle", "Do Not Disturb", "Invisible"}
 const (
 	pageAccount = iota
 	pageProfile
+	pageApps
+	pageDevices
+	pageConnections
 	pageVoice
 	pageNotifications
+	pageChat
+	pageWindows
 	pageVencord
 )
 
 var (
-	pageNames = []string{"Account", "Profile", "Voice", "Notifications", "Vencord"}
-	pageWords = []string{"username email user id password", "display name pronouns about me status", "microphone speaker input output device", "sound desktop", "plugins typing reply deleted links emoji usernames"}
+	pageNames = []string{"My Account", "Profile", "Authorized Apps", "Devices", "Connections", "Voice & Video", "Notifications", "Chat", "Windows Settings", "Vencord"}
+	pageWords = []string{"username email user id password", "display name pronouns about me status", "oauth applications deauthorize", "sessions logged in", "linked accounts", "microphone speaker input output device", "sound desktop", "embeds link previews reactions attachments", "startup boot tray close", "plugins typing reply deleted links emoji usernames"}
 )
 
 type overlay struct {
@@ -52,7 +57,7 @@ type overlay struct {
 	editClick, statusClick, copyClick          widget.Clickable
 	saveClick, silentClick, markClick          widget.Clickable
 	trayClick                                  widget.Clickable
-	pageClicks                                 [5]widget.Clickable
+	pageClicks                                 [10]widget.Clickable
 	inboxTabs                                  [2]widget.Clickable
 	inboxClicks                                map[discord.ChannelID]*widget.Clickable
 	deviceClicks                               map[string]*widget.Clickable
@@ -65,6 +70,8 @@ type overlay struct {
 	note                                       string
 	profile                                    *client.Profile
 	profileMessage                             widget.Clickable
+	linked                                     []client.Linked
+	linkedPage                                 int
 }
 
 func (a *App) initOverlay() {
@@ -100,6 +107,7 @@ func (a *App) openSettings(page int) {
 	a.closeOverlay()
 	a.settings, a.page, a.note = true, page, ""
 	a.loadAccount()
+	a.loadLinked(page)
 	go func() {
 		inputs, outputs := voice.Devices()
 		a.post(func() { a.inputs, a.outputs = inputs, outputs })
@@ -507,6 +515,7 @@ func (a *App) settingsPage(gtx layout.Context) layout.Dimensions {
 	for i := range a.pageClicks {
 		if a.pageClicks[i].Clicked(gtx) {
 			a.page, a.note = i, ""
+			a.loadLinked(i)
 		}
 	}
 	if a.logoutClick.Clicked(gtx) {
@@ -588,7 +597,7 @@ func (a *App) settingsNav(gtx layout.Context) layout.Dimensions {
 				layout.Rigid(layout.Spacer{Height: 12}.Layout),
 			}
 			query := strings.ToLower(a.settingsSearch.Text())
-			glyphs := []*widget.Icon{iconFriend, iconEdit, icon(icons.AVMic), iconInbox, iconEdit}
+			glyphs := []*widget.Icon{iconFriend, iconEdit, iconFriend, iconInbox, iconCopy, icon(icons.AVMic), iconInbox, iconEdit, iconEdit, iconEdit}
 			for i, name := range pageNames {
 				if !strings.Contains(strings.ToLower(name+" "+pageWords[i]), query) {
 					continue
@@ -677,6 +686,37 @@ func (a *App) pageRows(gtx layout.Context) (rows []layout.Widget) {
 	switch a.page {
 	case pageAccount:
 		a.accountRows(gtx, title, add)
+	case pageApps, pageDevices, pageConnections:
+		a.linkedRows(gtx, add)
+	case pageChat:
+		flip := func(v *bool) func() { return func() { *v = !*v; a.prefs.save(); gtx.Execute(op.InvalidateCmd{}) } }
+		title("Link Previews")
+		add(a.toggleRow(gtx, "embeds", "Show website preview info from links pasted into chat", !a.prefs.HideEmbeds, flip(&a.prefs.HideEmbeds)))
+		title("Reactions")
+		add(a.toggleRow(gtx, "reactions", "Show emoji reactions on messages", !a.prefs.HideReactions, flip(&a.prefs.HideReactions)))
+		title("Attachments")
+		add(a.toggleRow(gtx, "files", "Display images and files uploaded to Discord", !a.prefs.HideAttachments, flip(&a.prefs.HideAttachments)))
+	case pageWindows:
+		if startupSupported {
+			title("System Startup Behavior")
+			on := startsOnLogin()
+			add(a.toggleRow(gtx, "startup", "Open Moreno.Cord when you log in", on, func() {
+				if err := setStartsOnLogin(!on); err != nil {
+					a.note = err.Error()
+				}
+				gtx.Execute(op.InvalidateCmd{})
+			}))
+		}
+		title("Close Button")
+		add(a.toggleRow(gtx, "tray", "Minimize to tray", !a.prefs.ExitOnClose, func() {
+			a.prefs.ExitOnClose = !a.prefs.ExitOnClose
+			a.exitOnClose.Store(a.prefs.ExitOnClose)
+			a.prefs.save()
+			gtx.Execute(op.InvalidateCmd{})
+		}))
+		add(func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 13, alertColor, font.Normal, 2, a.note)
+		})
 	case pageProfile:
 		for _, f := range []struct {
 			label  string

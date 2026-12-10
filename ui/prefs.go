@@ -9,20 +9,23 @@ import (
 )
 
 type prefs struct {
-	Input, Output string
-	InCut, OutCut int
-	InProfile     string
-	Silent        bool
-	ExitOnClose   bool
-	Recent        []choice
-	Favorites     []discord.ChannelID
-	Last          map[discord.GuildID]discord.ChannelID
-	HideFavorites bool
-	HideProfile   bool
-	Plugins       map[string]bool
-	SideWidth     int
-	Used          map[string]int
-	Visits        map[discord.ChannelID]int
+	Input, Output   string
+	InCut, OutCut   int
+	InProfile       string
+	Silent          bool
+	ExitOnClose     bool
+	Recent          []choice
+	Favorites       []discord.ChannelID
+	Last            map[discord.GuildID]discord.ChannelID
+	HideFavorites   bool
+	HideProfile     bool
+	HideEmbeds      bool
+	HideReactions   bool
+	HideAttachments bool
+	Plugins         map[string]bool
+	SideWidth       int
+	Used            map[string]int
+	Visits          map[discord.ChannelID]int
 }
 
 func prefsPath() string {

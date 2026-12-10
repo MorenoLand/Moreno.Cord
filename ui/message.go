@@ -271,6 +271,9 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 		add(func(gtx layout.Context) layout.Dimensions { return a.inviteCard(gtx, found[1]) })
 	}
 	for _, e := range m.Embeds {
+		if a.prefs.HideEmbeds {
+			break
+		}
 		if client.InviteLink.MatchString(string(e.URL)) {
 			continue
 		}
@@ -296,6 +299,9 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 		}
 	}
 	for _, file := range m.Attachments {
+		if a.prefs.HideAttachments {
+			break
+		}
 		add(func(gtx layout.Context) layout.Dimensions { return a.attachment(gtx, m, file) })
 	}
 	for _, s := range m.Stickers {
@@ -305,7 +311,7 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 	for i, c := range client.Components(m.Message) {
 		add(func(gtx layout.Context) layout.Dimensions { return a.component(gtx, m, c, "c"+strconv.Itoa(i)) })
 	}
-	if len(m.Reactions) > 0 {
+	if len(m.Reactions) > 0 && !a.prefs.HideReactions {
 		add(func(gtx layout.Context) layout.Dimensions { return a.reactions(gtx, m) })
 	}
 	extra := a.client.Extra(m.ID)
