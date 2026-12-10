@@ -3,8 +3,10 @@
 import (
 	"image"
 	"io"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"gioui.org/io/clipboard"
 	"gioui.org/layout"
@@ -56,6 +58,64 @@ func eventLabel(status int) string {
 		return "Canceled"
 	}
 	return "Scheduled"
+}
+
+func (a *App) editEvent(e client.Event) {
+	c, guild := a.client, a.guild
+	start := e.Start.Local().Format("2006-01-02 15:04")
+	end := e.Start.Local().Add(2 * time.Hour).Format("2006-01-02 15:04")
+	a.dialog("Edit Event", []client.Component{
+		input("name", "Event Name", e.Name),
+		input("description", "Description", e.Description),
+		input("start", "Start (YYYY-MM-DD HH:MM)", start),
+		input("end", "End (YYYY-MM-DD HH:MM)", end),
+	}, func(v map[string]string) {
+		begin, err := time.ParseInLocation("2006-01-02 15:04", strings.TrimSpace(v["start"]), time.Local)
+		if err != nil {
+			a.chatError = "Event start must be YYYY-MM-DD HH:MM"
+			return
+		}
+		finish, err := time.ParseInLocation("2006-01-02 15:04", strings.TrimSpace(v["end"]), time.Local)
+		if err != nil {
+			finish = begin.Add(2 * time.Hour)
+		}
+		name := strings.TrimSpace(v["name"])
+		a.async(func() error {
+			if err := c.UpdateEvent(guild, e.ID, name, v["description"], begin, finish, e.Type == 3); err != nil {
+				return err
+			}
+			a.loadEvents()
+			return nil
+		})
+	})
+	a.submitText = "Save Changes"
+}
+
+func calendarURL(kind string, e client.Event) string {
+	end := e.Start.Add(2 * time.Hour)
+	v := url.Values{}
+	switch kind {
+	case "google":
+		v.Set("action", "TEMPLATE")
+		v.Set("text", e.Name)
+		v.Set("dates", e.Start.UTC().Format("20060102T150405Z")+"/"+end.UTC().Format("20060102T150405Z"))
+		v.Set("details", e.Description)
+		return "https://calendar.google.com/calendar/render?" + v.Encode()
+	case "yahoo":
+		v.Set("v", "60")
+		v.Set("title", e.Name)
+		v.Set("st", e.Start.UTC().Format("20060102T150405Z"))
+		v.Set("et", end.UTC().Format("20060102T150405Z"))
+		v.Set("desc", e.Description)
+		return "https://calendar.yahoo.com/?" + v.Encode()
+	}
+	v.Set("path", "/calendar/action/compose")
+	v.Set("rru", "addevent")
+	v.Set("subject", e.Name)
+	v.Set("startdt", e.Start.UTC().Format("2006-01-02T15:04:05Z"))
+	v.Set("enddt", end.UTC().Format("2006-01-02T15:04:05Z"))
+	v.Set("body", e.Description)
+	return "https://outlook.live.com/calendar/0/deeplink/compose?" + v.Encode()
 }
 
 func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
@@ -123,8 +183,17 @@ func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
 				})
 			})
 		}
+		menu.row(gtx, "edit/"+event.ID, "Edit Event", "", "", false, func() { a.post(func() { a.editEvent(event) }) })
 		menu.row(gtx, "link/"+event.ID, "Copy Event Link", "", "", false, copyText("https://discord.com/events/"+guild.String()+"/"+event.ID))
 		menu.row(gtx, "id/"+event.ID, "Copy Event ID", "", "", false, copyText(event.ID))
+		menu.parts = append(menu.parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: 10, Right: 10, Top: 6, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return a.label(gtx, 12, mutedColor, 600, 1, "Add to Calendar")
+			})
+		}))
+		menu.row(gtx, "google/"+event.ID, "Add to Google Calendar", "", "", false, func() { openURL(calendarURL("google", event)) })
+		menu.row(gtx, "yahoo/"+event.ID, "Add to Yahoo", "", "", false, func() { openURL(calendarURL("yahoo", event)) })
+		menu.row(gtx, "outlook/"+event.ID, "Add to Outlook", "", "", false, func() { openURL(calendarURL("outlook", event)) })
 		if event.Status == 1 {
 			menu.row(gtx, "cancel/"+event.ID, "Cancel Event", "", "", true, func() {
 				a.async(func() error {
