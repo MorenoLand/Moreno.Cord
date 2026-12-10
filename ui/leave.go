@@ -27,6 +27,7 @@ type target struct {
 	header   bool
 	bell     bool
 	category bool
+	folder   int64
 }
 
 type leaving struct {
@@ -112,6 +113,9 @@ func (a *App) contextView(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{}
 	}
 	t := *a.menu
+	if t.folder != 0 {
+		return a.folderMenuView(gtx, t)
+	}
 	if t.guild.IsValid() {
 		return a.guildMenuView(gtx, t)
 	}

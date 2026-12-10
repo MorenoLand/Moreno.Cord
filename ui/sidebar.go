@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/op/clip"
@@ -276,7 +277,8 @@ func (a *App) guildRail(gtx layout.Context) layout.Dimensions {
 				return a.railSlot(gtx, c, 8, b.Count, b.Name, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, b.Icon, b.Name, 40, 20) })
 			}
 			if items[i].folder != nil {
-				return a.folderIcon(gtx, items[i].folder)
+				f := items[i].folder
+				return a.secondary(gtx, a.part(fmt.Sprint("folder/", f.ID)), target{folder: f.ID}, func(gtx layout.Context) layout.Dimensions { return a.folderIcon(gtx, f) })
 			}
 			g := items[i].guild
 			c := click(a.guildClicks, g.ID)
