@@ -132,6 +132,10 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 	}
 	main.line()
 	main.row(gtx, "id", "Copy Channel ID", "", "", false, copyText(id.String()))
+	if t.category {
+		main.parts = nil
+		a.categoryRows(gtx, main, t, manage, done, expand, copyText)
+	}
 	switch a.channelExpanded {
 	case "mute":
 		for _, m := range muteChoices {
@@ -139,7 +143,11 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 		}
 	case "notify":
 		for _, n := range channelNotifications {
-			side.row(gtx, n.label, n.label, "", radioMark(n.value == s.Notifications), false, func() { a.setChannel(guild, id, map[string]any{"message_notifications": n.value}) })
+			label := n.label
+			if t.category && n.value == 3 {
+				label = "Use Server Default"
+			}
+			side.row(gtx, n.label, label, "", radioMark(n.value == s.Notifications), false, func() { a.setChannel(guild, id, map[string]any{"message_notifications": n.value}) })
 		}
 	}
 	if t.bell {
@@ -159,4 +167,64 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 	}
 	a.flyout(gtx, size, main.parts, side.parts, &a.channelSide, 0.4)
 	return layout.Dimensions{Size: size}
+}
+
+func (a *App) categoryRows(gtx layout.Context, main *menuList, t target, manage bool, done func(func()) func(), expand func(string) func(), copyText func(string) func()) {
+	c, guild, id, s := a.client, a.guild, t.channel, a.channelSettings
+	main.row(gtx, "read", "Mark As Read", "", "", false, done(func() {
+		parent := discord.ChannelID(0)
+		for _, ch := range a.channels {
+			if ch.Category {
+				parent = ch.ID
+			} else if parent == id {
+				c.MarkRead(ch.ID)
+			}
+		}
+		a.post(a.refresh)
+	}))
+	main.line()
+	check := "☐"
+	if a.collapsed[id] {
+		check = "☑"
+	}
+	main.row(gtx, "collapse", "Collapse Category", "", check, false, func() { a.collapsed[id] = !a.collapsed[id] })
+	main.row(gtx, "collapseall", "Collapse All Categories", "", "", false, done(func() {
+		for _, ch := range a.channels {
+			if ch.Category {
+				a.collapsed[ch.ID] = true
+			}
+		}
+	}))
+	main.line()
+	if s.Muted {
+		main.row(gtx, "unmute", "Unmute Category", "", "", false, done(func() { a.setChannel(guild, id, map[string]any{"muted": false}) }))
+	} else {
+		main.row(gtx, "mute", "Mute Category", "", "›", false, expand("mute"))
+	}
+	current := "Use Server Default"
+	for _, n := range channelNotifications {
+		if n.value == s.Notifications && n.value != 3 {
+			current = n.label
+		}
+	}
+	main.row(gtx, "notify", "Notification Settings", current, "›", false, expand("notify"))
+	if manage {
+		main.line()
+		main.row(gtx, "edit", "Edit Category", "", "", false, done(func() {
+			a.post(func() {
+				name := input("name", "Category Name", "")
+				name.Value = t.name
+				a.dialog("Edit Category", []client.Component{name}, func(v map[string]string) { a.async(func() error { return c.EditChannel(id, v["name"], "") }) })
+				a.submitText = "Save Changes"
+			})
+		}))
+		main.row(gtx, "delete", "Delete Category", "", "", true, done(func() {
+			a.post(func() {
+				a.dialog("Delete Category", []client.Component{{Type: 10, Content: "Are you sure you want to delete " + t.name + "? This cannot be undone."}}, func(map[string]string) { a.async(func() error { return c.DeleteChannelNow(id) }) })
+				a.submitText = "Delete Category"
+			})
+		}))
+	}
+	main.line()
+	main.row(gtx, "id", "Copy Category ID", "", "", false, copyText(id.String()))
 }

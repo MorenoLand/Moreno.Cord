@@ -20,12 +20,13 @@ import (
 )
 
 type target struct {
-	guild   discord.GuildID
-	channel discord.ChannelID
-	name    string
-	group   bool
-	header  bool
-	bell    bool
+	guild    discord.GuildID
+	channel  discord.ChannelID
+	name     string
+	group    bool
+	header   bool
+	bell     bool
+	category bool
 }
 
 type leaving struct {
