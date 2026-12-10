@@ -3,7 +3,6 @@ package ui
 import (
 	"image"
 	"io"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -93,7 +92,21 @@ func (a *App) forumView(gtx layout.Context) layout.Dimensions {
 	}
 	var shown []client.Post
 	for _, p := range a.posts {
-		if strings.Contains(strings.ToLower(p.Name+" "+p.Preview), query) && (a.tagFilter == 0 || slices.ContainsFunc(p.Tags, func(t client.Tag) bool { return t.ID == a.tagFilter })) {
+		tagged := len(a.tagFilters) == 0
+		if !tagged {
+			found := 0
+			for _, t := range p.Tags {
+				if a.tagFilters[t.ID] {
+					found++
+				}
+			}
+			if a.matchAll {
+				tagged = found == len(a.tagFilters)
+			} else {
+				tagged = found > 0
+			}
+		}
+		if strings.Contains(strings.ToLower(p.Name+" "+p.Preview), query) && tagged {
 			shown = append(shown, p)
 		}
 	}
@@ -142,16 +155,34 @@ func (a *App) forumView(gtx layout.Context) layout.Dimensions {
 		return a.label(gtx, 13, alertColor, font.Normal, 2, a.chatError)
 	})
 	older := false
-	for _, p := range shown {
-		if p.Old && !older {
-			older = true
+	if a.gallery {
+		columns := max((gtx.Constraints.Max.X-gtx.Dp(32))/gtx.Dp(250), 1)
+		for i := 0; i < len(shown); i += columns {
+			chunk := shown[i:min(i+columns, len(shown))]
 			rows = append(rows, func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return a.label(gtx, 13, mutedColor, font.Medium, 1, "Older Posts")
-				})
+				var line []layout.FlexChild
+				for _, p := range chunk {
+					p := p
+					line = append(line, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.postCard(gtx, p) }))
+				}
+				for len(line) < columns {
+					line = append(line, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{} }))
+				}
+				return layout.Flex{}.Layout(gtx, line...)
 			})
 		}
-		rows = append(rows, func(gtx layout.Context) layout.Dimensions { return a.postRow(gtx, p) })
+	} else {
+		for _, p := range shown {
+			if p.Old && !older {
+				older = true
+				rows = append(rows, func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 13, mutedColor, font.Medium, 1, "Older Posts")
+					})
+				})
+			}
+			rows = append(rows, func(gtx layout.Context) layout.Dimensions { return a.postRow(gtx, p) })
+		}
 	}
 	return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return material.List(a.theme, &a.postList).Layout(gtx, len(rows), func(gtx layout.Context, i int) layout.Dimensions { return rows[i](gtx) })
@@ -168,35 +199,69 @@ func (a *App) forumFilters(gtx layout.Context) layout.Dimensions {
 		a.allTags = !a.allTags
 		gtx.Execute(op.InvalidateCmd{})
 	}
+	header := func(text string) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: 4, Right: 8, Top: 8, Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return a.label(gtx, 12, mutedColor, font.Bold, 1, text)
+			})
+		}
+	}
+	toggle := func(key, label string, on bool, run func()) layout.Widget {
+		click := a.part("sort/" + key)
+		if click.Clicked(gtx) {
+			run()
+			a.sortOpen = false
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		return func(gtx layout.Context) layout.Dimensions { return a.chip(gtx, click, label, on) }
+	}
 	chips := []layout.Widget{func(gtx layout.Context) layout.Dimensions {
 		return a.chip(gtx, &a.postSort, "Sort & View ▾", a.sortOpen)
 	}}
 	if a.sortOpen {
-		for i, label := range []string{"Recent Activity", "Date Posted"} {
-			click := a.part("sort/" + label)
-			if click.Clicked(gtx) {
-				a.byCreate, a.sortOpen = i == 1, false
-				a.post(a.loadPosts)
-			}
-			chips = append(chips, func(gtx layout.Context) layout.Dimensions { return a.chip(gtx, click, label, a.byCreate == (i == 1)) })
+		chips = append(chips,
+			header("Sort By"),
+			toggle("recent", "Recently Active", !a.byCreate, func() { a.byCreate = false; a.post(a.loadPosts) }),
+			toggle("posted", "Date Posted", a.byCreate, func() { a.byCreate = true; a.post(a.loadPosts) }),
+			header("View as"),
+			toggle("list", "List", !a.gallery, func() { a.gallery = false }),
+			toggle("gallery", "Gallery", a.gallery, func() { a.gallery = true }),
+		)
+		if len(a.tags) > 0 {
+			chips = append(chips,
+				header("Tag Matching"),
+				toggle("some", "Match Some", !a.matchAll, func() { a.matchAll = false }),
+				toggle("allmatch", "Match All", a.matchAll, func() { a.matchAll = true }),
+			)
 		}
+		reset := a.part("sort/reset")
+		if reset.Clicked(gtx) {
+			a.byCreate, a.gallery, a.matchAll, a.allTags, a.sortOpen = false, false, false, false, false
+			a.tagFilters = nil
+			a.post(a.loadPosts)
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		chips = append(chips, func(gtx layout.Context) layout.Dimensions { return a.chip(gtx, reset, "Reset to default", false) })
 	}
 	var tags []layout.Widget
 	width := gtx.Dp(190)
 	for _, t := range a.tags {
 		click := a.part("tag/" + t.ID.String())
 		if click.Clicked(gtx) {
-			if a.tagFilter == t.ID {
-				a.tagFilter = 0
+			if a.tagFilters == nil {
+				a.tagFilters = map[discord.TagID]bool{}
+			}
+			if a.tagFilters[t.ID] {
+				delete(a.tagFilters, t.ID)
 			} else {
-				a.tagFilter = t.ID
+				a.tagFilters[t.ID] = true
 			}
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		width += gtx.Dp(unit.Dp(36 + 7*len([]rune(t.Name))))
-		if a.allTags || width < gtx.Constraints.Max.X || a.tagFilter == t.ID {
+		if a.allTags || width < gtx.Constraints.Max.X || a.tagFilters[t.ID] {
 			tags = append(tags, func(gtx layout.Context) layout.Dimensions {
-				return a.chip(gtx, click, strings.TrimSpace(t.Emoji+" "+t.Name), a.tagFilter == t.ID)
+				return a.chip(gtx, click, strings.TrimSpace(t.Emoji+" "+t.Name), a.tagFilters[t.ID])
 			})
 		}
 	}
@@ -309,6 +374,74 @@ func (a *App) postRow(gtx layout.Context, p client.Post) layout.Dimensions {
 									}),
 								)
 							})
+						})
+					})
+				})
+			})
+		})
+	})
+}
+
+func (a *App) postCard(gtx layout.Context, p client.Post) layout.Dimensions {
+	c := click(a.postClicks, p.ID)
+	if c.Clicked(gtx) {
+		p.Unread = false
+		a.post(func() { a.openChannel(p.ID) })
+	}
+	bg, edge, title := rgb(0x222327), rgb(0x37383f), mutedColor
+	if p.Unread {
+		title = brightColor
+	}
+	if c.Hovered() || p.ID == a.channel {
+		bg, edge = rgb(0x2a2b30), rgb(0x50515a)
+	}
+	body := func(gtx layout.Context) layout.Dimensions {
+		var parts []layout.FlexChild
+		if p.Image != "" {
+			parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, p.Image, "", 96, 8) })
+			}))
+		}
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 15, title, font.SemiBold, 2, p.Name)
+		}))
+		if len(p.Tags) > 0 {
+			parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				var chips []layout.Widget
+				for _, t := range p.Tags {
+					chips = append(chips, func(gtx layout.Context) layout.Dimensions {
+						return a.chip(gtx, nil, strings.TrimSpace(t.Emoji+" "+t.Name), false)
+					})
+				}
+				return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return wrapWidgets(gtx, chips) })
+			}))
+		}
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			count := layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ChatIcon", 14, mutedColor) }),
+				layout.Rigid(layout.Spacer{Width: 5}.Layout),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 12, mutedColor, font.Medium, 1, strconv.Itoa(p.Count))
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{} }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 12, mutedColor, font.Normal, 1, age(discord.Snowflake(p.ID).Time()))
+				}),
+			)
+			return layout.Inset{Top: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return count })
+		}))
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+	}
+	open := target{channel: p.ID, name: p.Name, thread: true, post: true}
+	return a.secondary(gtx, a.part("post/menu/"+p.ID.String()), open, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Right: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
+				return background(gtx, edge, 16, func(gtx layout.Context) layout.Dimensions {
+					return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return background(gtx, bg, 15, func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min.X = gtx.Constraints.Max.X
+							return layout.UniformInset(12).Layout(gtx, body)
 						})
 					})
 				})
