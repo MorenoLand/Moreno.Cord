@@ -39,6 +39,7 @@ const (
 	menuDelete
 	menuSpeak
 	menuClear
+	menuBookmark
 	menuItems
 )
 
@@ -47,6 +48,7 @@ type popups struct {
 	popupAt               image.Point
 	popupShade, popupCard widget.Clickable
 	items                 [menuItems]widget.Clickable
+	bookmarks             map[discord.MessageID]bool
 	quick                 [4]widget.Clickable
 	submenuClicks         [10]widget.Clickable
 	submenu               bool
@@ -55,6 +57,17 @@ type popups struct {
 
 func (a *App) openMessageMenu(m *message) {
 	a.message, a.reactor, a.popupAt, a.deleting = m, nil, a.mouse, 0
+	if a.bookmarks == nil {
+		c, session := a.client, a.session
+		go func() {
+			found, err := c.Bookmarks()
+			a.post(func() {
+				if err == nil && session == a.session && a.bookmarks == nil {
+					a.bookmarks = found
+				}
+			})
+		}()
+	}
 	a.submenu = false
 	a.loadFrequent()
 }
@@ -153,6 +166,13 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			a.info("Reactions", func() (string, error) { return c.Reactors(msg) })
 		case menuPin:
 			done(func() error { return c.PinMessage(channel, id, "") })
+		case menuBookmark:
+			on := !a.bookmarks[id]
+			if a.bookmarks == nil {
+				a.bookmarks = map[discord.MessageID]bool{}
+			}
+			a.bookmarks[id] = on
+			done(func() error { return c.SetBookmark(channel, id, on) })
 		case menuUnread:
 			done(func() error { return c.MarkUnread(channel, id) })
 		case menuLink:
@@ -261,7 +281,12 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			if !guild || manage {
 				item(menuPin, "Pin Message", "PinIcon")
 			}
-			item(menuUnread, "Mark Unread", "FlagIcon")
+			bookmark := "Bookmark Message"
+			if a.bookmarks[id] {
+				bookmark = "Remove Bookmark"
+			}
+			item(menuBookmark, bookmark, "BookmarkOutlineIcon")
+			item(menuUnread, "Mark Unread", "ChatMarkUnreadIcon")
 			item(menuLink, "Copy Message Link", "LinkIcon")
 			if m.Content != "" {
 				item(menuSpeak, "Speak Message", "VoiceNormalIcon")

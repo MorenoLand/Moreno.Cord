@@ -45,3 +45,21 @@ func (a *App) glyphButton(gtx layout.Context, c *widget.Clickable, name, text st
 	a.tip(gtx, c, size, text, false)
 	return dims
 }
+
+func (a *App) railTip(gtx layout.Context, c *widget.Clickable, size image.Point, text string) {
+	if !c.Hovered() || text == "" {
+		return
+	}
+	local := gtx
+	local.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(240), gtx.Dp(60))}
+	record := op.Record(gtx.Ops)
+	dims := framed(local, menuEdge, menuColor, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Left: 12, Right: 12, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, brightColor, font.Bold, 1, text) })
+	})
+	call := record.Stop()
+	deferred := op.Record(gtx.Ops)
+	offset := op.Offset(image.Pt(size.X+gtx.Dp(20), (size.Y-dims.Size.Y)/2)).Push(gtx.Ops)
+	call.Add(gtx.Ops)
+	offset.Pop()
+	op.Defer(gtx.Ops, deferred.Stop())
+}

@@ -207,7 +207,9 @@ func (a *App) guildRail(gtx layout.Context) layout.Dimensions {
 					a.post(a.joinDialog)
 				}
 				return layout.Inset{Left: 16, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return railButton(gtx, &a.joinClick, iconPlus, false)
+					dims := railButton(gtx, &a.joinClick, iconPlus, false)
+					a.railTip(gtx, &a.joinClick, dims.Size, "Add a Server")
+					return dims
 				})
 			}
 			if i == len(items)+1 {
@@ -218,7 +220,7 @@ func (a *App) guildRail(gtx layout.Context) layout.Dimensions {
 				if a.discoverOpen {
 					marker = 36
 				}
-				return a.railSlot(gtx, &a.discoverClick, marker, 0, func(gtx layout.Context) layout.Dimensions {
+				return a.railSlot(gtx, &a.discoverClick, marker, 0, "Discover", func(gtx layout.Context) layout.Dimensions {
 					return railTile(gtx, iconQuest, a.discoverOpen || a.discoverClick.Hovered())
 				})
 			}
@@ -250,7 +252,7 @@ func (a *App) guildRail(gtx layout.Context) layout.Dimensions {
 				defer clip.Rect{Max: image.Pt(gtx.Dp(72), gtx.Dp(48))}.Push(gtx.Ops).Pop()
 				defer pointer.PassOp{}.Push(gtx.Ops).Pop()
 				event.Op(gtx.Ops, &a.favoriteContext)
-				return a.railSlot(gtx, &a.favoriteClick, marker, 0, func(gtx layout.Context) layout.Dimensions {
+				return a.railSlot(gtx, &a.favoriteClick, marker, 0, "Favorites", func(gtx layout.Context) layout.Dimensions {
 					size := image.Pt(gtx.Dp(40), gtx.Dp(40))
 					fill(gtx, bg, size, gtx.Dp(12))
 					defer op.Offset(image.Pt(gtx.Dp(9), gtx.Dp(9))).Push(gtx.Ops).Pop()
@@ -271,7 +273,7 @@ func (a *App) guildRail(gtx layout.Context) layout.Dimensions {
 						a.visit(from)
 					})
 				}
-				return a.railSlot(gtx, c, 8, b.Count, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, b.Icon, b.Name, 40, 20) })
+				return a.railSlot(gtx, c, 8, b.Count, b.Name, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, b.Icon, b.Name, 40, 20) })
 			}
 			if items[i].folder != nil {
 				return a.folderIcon(gtx, items[i].folder)
@@ -303,7 +305,7 @@ func (a *App) guildRail(gtx layout.Context) layout.Dimensions {
 				marker = 8
 			}
 			slot := func(gtx layout.Context) layout.Dimensions {
-				return a.railSlot(gtx, c, marker, g.Count, func(gtx layout.Context) layout.Dimensions {
+				return a.railSlot(gtx, c, marker, g.Count, g.Name, func(gtx layout.Context) layout.Dimensions {
 					if !g.ID.IsValid() {
 						return logo(gtx, 40)
 					}
@@ -339,7 +341,18 @@ func (a *App) folderIcon(gtx layout.Context, f *client.Folder) layout.Dimensions
 	if a.openFolders[f.ID] {
 		count = 0
 	}
-	return a.railSlot(gtx, c, marker, count, func(gtx layout.Context) layout.Dimensions {
+	name := f.Name
+	if name == "" {
+		var names []string
+		for _, g := range f.Guilds {
+			names = append(names, g.Name)
+		}
+		name = strings.Join(names, ", ")
+	}
+	if a.openFolders[f.ID] && f.Name == "" {
+		name = "Server Folder"
+	}
+	return a.railSlot(gtx, c, marker, count, name, func(gtx layout.Context) layout.Dimensions {
 		size := image.Pt(gtx.Dp(40), gtx.Dp(40))
 		if a.openFolders[f.ID] {
 			defer op.Offset(image.Pt(gtx.Dp(9), gtx.Dp(9))).Push(gtx.Ops).Pop()
@@ -374,7 +387,7 @@ func railButton(gtx layout.Context, c *widget.Clickable, i *widget.Icon, active 
 	return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions { return railTile(gtx, i, active || c.Hovered()) })
 }
 
-func (a *App) railSlot(gtx layout.Context, c *widget.Clickable, marker unit.Dp, count int, w layout.Widget) layout.Dimensions {
+func (a *App) railSlot(gtx layout.Context, c *widget.Clickable, marker unit.Dp, count int, name string, w layout.Widget) layout.Dimensions {
 	return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		if marker > 0 {
 			offset := op.Offset(image.Pt(-gtx.Dp(4), (gtx.Dp(40)-gtx.Dp(marker))/2)).Push(gtx.Ops)
@@ -383,6 +396,7 @@ func (a *App) railSlot(gtx layout.Context, c *widget.Clickable, marker unit.Dp, 
 		}
 		defer op.Offset(image.Pt(gtx.Dp(16), 0)).Push(gtx.Ops).Pop()
 		dims := clickable(gtx, c, w)
+		a.railTip(gtx, c, dims.Size, name)
 		if count > 0 {
 			label := strconv.Itoa(min(count, 99))
 			width := gtx.Dp(unit.Dp(12 + 6*len(label)))
