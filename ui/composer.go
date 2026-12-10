@@ -109,6 +109,9 @@ func (a *App) send(content string) {
 	a.composer.SetText("")
 	a.chatError, a.sentTyping, a.reply, a.files = "", time.Time{}, nil, nil
 	a.list.Position.BeforeEnd = false
+	if a.detached {
+		a.post(func() { a.openChannel(a.channel) })
+	}
 	var progress *upload
 	sending := files
 	if len(files) > 0 {

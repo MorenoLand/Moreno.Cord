@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 
+	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
@@ -73,8 +74,8 @@ func (a *App) pinsView(gtx layout.Context) layout.Dimensions {
 				list.AnchorStrategy = material.Overlay
 				return list.Layout(gtx, len(a.pins), func(gtx layout.Context, i int) layout.Dimensions {
 					m := a.pins[i]
-					card := a.part("pins/jump/" + m.ID.String())
-					if card.Clicked(gtx) {
+					card, button := a.part("pins/jump/"+m.ID.String()), a.part("pins/button/"+m.ID.String())
+					if pressed, chosen := card.Clicked(gtx), button.Clicked(gtx); pressed || chosen {
 						a.pinsOpen = false
 						a.post(func() { a.seek(m.ID) })
 						gtx.Execute(op.InvalidateCmd{})
@@ -82,7 +83,7 @@ func (a *App) pinsView(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Left: 8, Right: 8, Top: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						return clickable(gtx, card, func(gtx layout.Context) layout.Dimensions {
 							return framed(gtx, menuEdge, chatColor, func(gtx layout.Context) layout.Dimensions {
-								return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								dims := layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 									gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
 									return layout.Flex{}.Layout(gtx,
 										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -92,6 +93,17 @@ func (a *App) pinsView(gtx layout.Context) layout.Dimensions {
 										layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.messageBody(gtx, m, false) }),
 									)
 								})
+								defer op.Offset(image.Pt(dims.Size.X-gtx.Dp(60), gtx.Dp(8))).Push(gtx.Ops).Pop()
+								local := gtx
+								local.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(52), gtx.Dp(28))}
+								clickable(local, button, func(gtx layout.Context) layout.Dimensions {
+									return background(gtx, menuColor, 6, func(gtx layout.Context) layout.Dimensions {
+										return layout.Inset{Left: 10, Right: 10, Top: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+											return a.label(gtx, 12, textColor, font.Medium, 1, "Jump")
+										})
+									})
+								})
+								return dims
 							})
 						})
 					})

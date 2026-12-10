@@ -12,32 +12,71 @@ import (
 type replyJump struct {
 	seeking, flash discord.MessageID
 	flashUntil     time.Time
-	seekPages      int
+	detached       bool
 }
 
 func (a *App) seek(id discord.MessageID) {
-	a.seeking, a.seekPages = id, 0
-	a.seekStep()
+	a.seeking = id
+	if a.index(id) >= 0 {
+		a.seekStep()
+		return
+	}
+	c, channel, session := a.client, a.channel, a.session
+	a.fetching = true
+	go func() {
+		found, err := c.Around(channel, id)
+		a.post(func() {
+			if session != a.session || channel != a.channel || a.seeking != id {
+				return
+			}
+			a.fetching = false
+			if err != nil {
+				a.chatError, a.seeking = err.Error(), 0
+				return
+			}
+			a.messages, a.firstNew, a.complete, a.detached = nil, 0, false, true
+			for _, m := range found {
+				a.messages = append(a.messages, a.wrap(m))
+			}
+			a.seekStep()
+		})
+	}()
 }
 
 func (a *App) seekStep() {
-	if !a.seeking.IsValid() {
-		return
-	}
-	if i := a.index(a.seeking); i >= 0 {
+	if i := a.index(a.seeking); a.seeking.IsValid() && i >= 0 {
 		a.list.ScrollTo(max(i-2, 0))
 		a.list.Position.BeforeEnd = true
-		a.flash, a.flashUntil, a.seeking = a.seeking, time.Now().Add(2*time.Second), 0
+		a.flash, a.flashUntil = a.seeking, time.Now().Add(2*time.Second)
+	}
+	a.seeking = 0
+}
+
+func (a *App) fetchNewer() {
+	if !a.detached || a.fetching || len(a.messages) == 0 {
 		return
 	}
-	if a.complete || a.seekPages >= 40 || len(a.messages) == 0 || a.messages[0].ID < a.seeking {
-		a.seeking = 0
-		return
-	}
-	if !a.fetching {
-		a.seekPages++
-		a.fetch(a.messages[0].ID)
-	}
+	c, channel, session, last := a.client, a.channel, a.session, a.messages[len(a.messages)-1].ID
+	a.fetching = true
+	go func() {
+		found, err := c.After(channel, last)
+		a.post(func() {
+			if session != a.session || channel != a.channel || !a.detached {
+				return
+			}
+			a.fetching = false
+			if err != nil {
+				a.chatError = err.Error()
+				return
+			}
+			for _, m := range found {
+				if a.index(m.ID) < 0 {
+					a.messages = append(a.messages, a.wrap(m))
+				}
+			}
+			a.detached = len(found) >= 50
+		})
+	}()
 }
 
 func (a *App) flashed(gtx layout.Context, m *message, w layout.Widget) layout.Dimensions {

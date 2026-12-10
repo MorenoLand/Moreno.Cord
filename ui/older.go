@@ -11,10 +11,16 @@ import (
 func (a *App) olderBar(gtx layout.Context) {
 	jump := a.part("older/jump")
 	if jump.Clicked(gtx) {
+		if a.detached {
+			a.post(func() { a.openChannel(a.channel) })
+		}
 		a.list.Position = layout.Position{}
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	if p := a.list.Position; !p.BeforeEnd || len(a.messages)-p.First-p.Count < 15 {
+	if p := a.list.Position; p.First+p.Count >= len(a.messages)-1 {
+		a.fetchNewer()
+	}
+	if p := a.list.Position; !a.detached && (!p.BeforeEnd || len(a.messages)-p.First-p.Count < 15) {
 		return
 	}
 	size := gtx.Constraints.Max

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"slices"
@@ -441,3 +442,15 @@ func (c *Client) ChannelThreads(guildID discord.GuildID, id discord.ChannelID) (
 }
 
 func (c *Client) Muted(id discord.ChannelID) bool { return c.MutedState.Channel(id) }
+
+func (c *Client) Around(channelID discord.ChannelID, id discord.MessageID) ([]discord.Message, error) {
+	msgs, err := c.MessagesAround(channelID, id, 50)
+	slices.SortFunc(msgs, func(a, b discord.Message) int { return cmp.Compare(a.ID, b.ID) })
+	return msgs, err
+}
+
+func (c *Client) After(channelID discord.ChannelID, id discord.MessageID) ([]discord.Message, error) {
+	msgs, err := c.MessagesAfter(channelID, id, 50)
+	slices.SortFunc(msgs, func(a, b discord.Message) int { return cmp.Compare(a.ID, b.ID) })
+	return msgs, err
+}

@@ -26,9 +26,16 @@ func rasterSVG(data []byte) ([]paint.ImageOp, []time.Duration, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	const edge = 96
-	out := image.NewRGBA(image.Rect(0, 0, edge, edge))
-	icon.SetTarget(0, 0, edge, edge)
-	icon.Draw(rasterx.NewDasher(edge, edge, rasterx.NewScannerGV(edge, edge, out, out.Bounds())), 1)
+	w, h := 96, 96
+	if box := icon.ViewBox; box.W > 0 && box.H > 0 {
+		if box.W > box.H {
+			h = max(int(96*box.H/box.W), 1)
+		} else {
+			w = max(int(96*box.W/box.H), 1)
+		}
+	}
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	icon.SetTarget(0, 0, float64(w), float64(h))
+	icon.Draw(rasterx.NewDasher(w, h, rasterx.NewScannerGV(w, h, out, out.Bounds())), 1)
 	return []paint.ImageOp{paint.NewImageOp(out)}, nil, nil
 }
