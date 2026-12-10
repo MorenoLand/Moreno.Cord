@@ -29,6 +29,7 @@ var (
 	textColor, mutedColor, brightColor  = rgb(0xdfe0e2), rgb(0x94959c), rgb(0xf2f3f5)
 	accentColor, linkColor, alertColor  = rgb(0x5865f2), rgb(0x479fe0), rgb(0xda3e44)
 	borderColor                         = rgb(0x29292d)
+	savedColor                          = rgb(0x1f3a2c)
 )
 
 func fill(gtx layout.Context, c color.NRGBA, size image.Point, radius int) {

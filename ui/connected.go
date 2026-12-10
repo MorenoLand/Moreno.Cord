@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"gioui.org/font"
 	"gioui.org/layout"
 
 	"morenocord/client"
@@ -9,16 +8,20 @@ import (
 
 func (a *App) loadLinked(page int) {
 	c, session := a.client, a.session
-	fetch := map[int]func() ([]client.Linked, error){pageApps: c.AuthorizedApps, pageDevices: c.Sessions, pageConnections: c.Connections}[page]
+	fetch := map[int]func() ([]client.Linked, error){pageAccount: c.Sessions, pageDevices: c.Sessions, pageApps: c.Connections}[page]
 	if fetch == nil {
 		return
 	}
-	a.linked, a.linkedPage = nil, page
+	a.linked, a.authorized, a.linkedPage = nil, nil, page
 	a.async(func() error {
 		list, err := fetch()
+		var apps []client.Linked
+		if page == pageApps && err == nil {
+			apps, err = c.AuthorizedApps()
+		}
 		a.post(func() {
 			if session == a.session && a.linkedPage == page {
-				a.linked = list
+				a.linked, a.authorized = list, apps
 				if err != nil {
 					a.note = err.Error()
 				}
@@ -28,13 +31,14 @@ func (a *App) loadLinked(page int) {
 	})
 }
 
-func (a *App) linkedRows(gtx layout.Context, add func(layout.Widget)) {
-	action := map[int]string{pageApps: "Deauthorize", pageConnections: "Disconnect"}[a.page]
-	for _, item := range a.linked {
+func (a *App) linkedRows(gtx layout.Context, add func(layout.Widget), kind int, list []client.Linked) {
+	action := map[int]string{pageApps: "Deauthorize", pageConnections: "Disconnect"}[kind]
+	for _, item := range list {
 		click := a.part("linked/" + item.ID)
 		if action != "" && click.Clicked(gtx) {
 			c, id, page := a.client, item.ID, a.page
-			remove := map[int]func(string) error{pageApps: c.Deauthorize, pageConnections: c.Disconnect}[page]
+			from := kind
+			remove := map[int]func(string) error{pageApps: c.Deauthorize, pageConnections: c.Disconnect}[from]
 			name := item.Name
 			a.post(func() {
 				a.dialog(action+" "+name, []client.Component{{Type: 10, Content: action + " " + name + "?"}}, func(map[string]string) {
@@ -46,7 +50,7 @@ func (a *App) linkedRows(gtx layout.Context, add func(layout.Widget)) {
 				})
 			})
 		}
-		add(func(gtx layout.Context) layout.Dimensions {
+		add(a.card2(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.twoLines(gtx, item.Name, item.Detail, textColor) }),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -56,21 +60,6 @@ func (a *App) linkedRows(gtx layout.Context, add func(layout.Widget)) {
 					return a.button(gtx, click, action)
 				}),
 			)
-		})
+		}))
 	}
-	add(func(gtx layout.Context) layout.Dimensions {
-		return a.label(gtx, 13, mutedColor, font.Normal, 2, a.note)
-	})
-}
-
-func (a *App) toggleRow(gtx layout.Context, key, label string, on bool, flip func()) layout.Widget {
-	click := a.part("toggle/" + key)
-	if click.Clicked(gtx) {
-		flip()
-	}
-	state := "Off"
-	if on {
-		state = "On"
-	}
-	return a.settingRow(label, "", click, state)
 }

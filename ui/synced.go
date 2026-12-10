@@ -66,7 +66,7 @@ var syncedPages = map[int][]syncedRow{
 		{label: "Tip Emails", desc: "Receive emails with helpful advice on how to use Discord and information on lesser known features.", email: "tips"},
 		{label: "Recommendations Emails", desc: "Receive emails with recommended servers and suggested events.", email: "recommendations_and_events"},
 	},
-	pageChat: {
+	pageAppearance: {
 		{head: "Messages", label: "When uploaded directly to Discord", desc: "Show images, videos, and lolcats", setting: uploadsSetting, def: 1},
 		{label: "Show embeds and link previews", setting: embedsSetting, def: 1},
 		{label: "Show emoji reactions", setting: reactionsSetting, def: 1},
@@ -94,6 +94,7 @@ func (a *App) applySynced() {
 		a.prefs.NoDeveloper = value == 0
 	}
 	a.prefs.save()
+	a.syncGames()
 }
 
 func (a *App) change(work func(*client.Client) error) {
@@ -135,13 +136,16 @@ func (a *App) loadSynced() {
 	}()
 }
 
-func (a *App) syncedRows(gtx layout.Context, add func(layout.Widget)) {
+func (a *App) syncedRows(gtx layout.Context, v *settingsView) {
+	add := v.add
 	for _, row := range syncedPages[a.page] {
 		if row.head == "Activity Joining" {
-			a.activityServers(gtx, add)
+			a.activityServers(gtx, v)
 		}
-		if row.head != "" {
-			add(a.heading(row.head))
+		if row.head == "Notify me when..." {
+			add(a.subheading(row.head))
+		} else if row.head != "" {
+			a.section(v, row.head)
 		}
 		switch {
 		case row.options != nil:
@@ -195,12 +199,6 @@ func (a *App) syncedRows(gtx layout.Context, add func(layout.Widget)) {
 				a.change(func(c *client.Client) error { return c.SetSetting(setting, value) })
 			}))
 		}
-	}
-}
-
-func (a *App) heading(text string) layout.Widget {
-	return func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 20, brightColor, font.Bold, 1, text) })
 	}
 }
 
@@ -273,7 +271,8 @@ func (a *App) radioRow(click *widget.Clickable, label, desc string, on bool) lay
 	}
 }
 
-func (a *App) activityServers(gtx layout.Context, add func(layout.Widget)) {
+func (a *App) activityServers(gtx layout.Context, v *settingsView) {
+	add := v.add
 	restricted := a.client.SettingIDs(8, 13)
 	var guilds []client.Guild
 	for _, folder := range a.client.Folders() {
@@ -308,14 +307,15 @@ func (a *App) activityServers(gtx layout.Context, add func(layout.Widget)) {
 	}
 }
 
-func (a *App) blockedRows(gtx layout.Context, add func(layout.Widget)) {
+func (a *App) blockedRows(gtx layout.Context, v *settingsView) {
+	add := v.add
 	var blocked []client.Friend
 	for _, f := range a.client.Friends() {
 		if f.Type == discord.BlockedRelationship {
 			blocked = append(blocked, f)
 		}
 	}
-	add(a.heading("Ignore & Block"))
+	a.section(v, "Ignore & Block")
 	add(a.described("Blocked accounts", plural(len(blocked), "account")))
 	for _, f := range blocked {
 		click := a.part("unblock/" + f.ID.String())

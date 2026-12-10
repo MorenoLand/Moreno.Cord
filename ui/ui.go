@@ -52,6 +52,8 @@ type App struct {
 	frame
 	calls
 	presenceServer *rpc.Server
+	activity       presence
+	stopScan       chan struct{}
 	prefs          prefs
 	picker
 	popups
@@ -313,12 +315,14 @@ func (a *App) layout(gtx layout.Context) {
 	gtx.Metric.PxPerSp = gtx.Metric.PxPerSp * 16 / 15
 	fill(gtx, chatColor, gtx.Constraints.Max, 0)
 	for a.client != nil {
-		e, ok := gtx.Event(key.Filter{Name: "K", Required: key.ModShortcut}, key.Filter{Name: "F", Required: key.ModShortcut}, key.Filter{Name: key.NameEscape})
+		e, ok := gtx.Event(key.Filter{Name: "K", Required: key.ModShortcut}, key.Filter{Name: "F", Required: key.ModShortcut}, key.Filter{Name: "/", Required: key.ModShortcut}, key.Filter{Name: key.NameEscape})
 		if !ok {
 			break
 		}
 		if e, ok := e.(key.Event); ok && e.State == key.Press {
-			if e.Name == "F" {
+			if e.Name == "/" {
+				a.post(func() { a.openSettings(pageSystem) })
+			} else if e.Name == "F" {
 				a.searching = true
 				gtx.Execute(key.FocusCmd{Tag: &a.search})
 			} else if e.Name == key.NameEscape {

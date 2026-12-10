@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"context"
 	"time"
 
 	"morenocord/rpc"
@@ -12,10 +11,19 @@ func (a *App) startPresence() {
 		return
 	}
 	c := a.client
+	a.activity.mu.Lock()
+	a.activity.client, a.activity.sent = c, ""
+	a.activity.mu.Unlock()
+	a.startScan()
 	server, err := rpc.Listen(c.RPCUser(), c.ResolveActivity, func(list []map[string]any) {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		c.SetActivities(ctx, list)
+		a.activity.mu.Lock()
+		ended := len(a.activity.rpc) > 0 && len(list) == 0
+		a.activity.rpc = list
+		if ended {
+			a.activity.sent = "rpc"
+		}
+		a.activity.mu.Unlock()
+		a.activity.publish()
 	})
 	if err != nil {
 		session := a.session
@@ -31,7 +39,35 @@ func (a *App) startPresence() {
 	a.presenceServer = server
 }
 
+func (a *App) startScan() {
+	if a.stopScan != nil {
+		return
+	}
+	stop := make(chan struct{})
+	a.stopScan = stop
+	a.syncGames()
+	go func() {
+		tick := time.NewTicker(5 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				a.activity.scan()
+			}
+		}
+	}()
+}
+
 func (a *App) stopPresence() {
+	if a.stopScan != nil {
+		close(a.stopScan)
+		a.stopScan = nil
+	}
+	a.activity.mu.Lock()
+	a.activity.client, a.activity.rpc = nil, nil
+	a.activity.mu.Unlock()
 	if server := a.presenceServer; server != nil {
 		a.presenceServer = nil
 		go server.Close()

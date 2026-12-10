@@ -96,6 +96,14 @@ func (a *App) dmProfile(gtx layout.Context, ch *discord.Channel) layout.Dimensio
 			add(6, func(gtx layout.Context) layout.Dimensions {
 				return a.label(gtx, 14, textColor, font.Normal, 1, discord.Snowflake(user.ID).Time().Format("Jan 2, 2006"))
 			})
+			if act, ok := a.client.Playing(user.ID); ok {
+				add(16, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
+						return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.playingCard(gtx, act) })
+					})
+				})
+			}
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					a.sideList.Axis = layout.Vertical

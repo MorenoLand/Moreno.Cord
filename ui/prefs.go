@@ -26,6 +26,7 @@ type prefs struct {
 	HideReactions   bool
 	HideAttachments bool
 	Plugins         map[string]bool
+	Games           []game
 	SideWidth       int
 	Used            map[string]int
 	Visits          map[discord.ChannelID]int

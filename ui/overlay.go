@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"golang.org/x/exp/shiny/materialdesign/icons"
 	"image"
 	"image/color"
 	"io"
@@ -28,26 +27,26 @@ var statusNames = []string{"Online", "Idle", "Do Not Disturb", "Invisible"}
 
 const (
 	pageAccount = iota
-	pageProfile
 	pagePrivacy
 	pageMessaging
-	pageApps
-	pageDevices
-	pageConnections
-	pageVoice
 	pageNotifications
+	pageVencord
+	pageVoice
 	pageAppearance
 	pageAccessibility
-	pageChat
+	pageSystem
+	pageGames
 	pageActivity
-	pageWindows
-	pageAdvanced
-	pageVencord
+	pageApps
+	pageDeveloper
+	pageProfile
+	pageDevices
+	pageConnections
 )
 
 var (
-	pageNames = []string{"My Account", "Profile", "Data & Privacy", "Messaging Permissions", "Authorized Apps", "Devices", "Connections", "Voice & Video", "Notifications", "Appearance", "Accessibility", "Chat", "Activity Privacy", "Windows Settings", "Advanced", "Vencord"}
-	pageWords = []string{"username email user id password", "display name pronouns about me status", "data usage personalize sponsored profile visibility", "spam dm friend requests blocked age restricted", "oauth applications deauthorize", "sessions logged in", "linked accounts", "microphone speaker input output device", "sound desktop", "zoom scaling", "gif animation motion", "embeds link previews reactions attachments", "activity share streaming join servers", "startup boot tray close", "developer mode id", "plugins typing reply deleted links emoji usernames"}
+	pageNames = []string{"Account", "Data & Privacy", "Messaging Permissions", "Notifications", "Vencord", "Voice & Video", "Appearance", "Accessibility", "System", "Registered Games", "Activity Privacy", "Connected Apps", "Developer", "Profiles", "Devices"}
+	pageWords = []string{"username email password devices id", "data usage personalize sponsored profile visibility", "spam dm friend requests blocked age restricted", "desktop email sound", "plugins typing reply deleted links emoji usernames", "microphone speaker input output volume noise", "messages embeds link previews reactions attachments favorites", "gif animation motion zoom scaling", "keybinds shortcuts startup boot tray close", "game playing add detected", "activity share streaming join servers", "oauth applications deauthorize linked connections", "developer mode id", "display name pronouns about me status", "sessions logged in"}
 )
 
 type overlay struct {
@@ -63,7 +62,7 @@ type overlay struct {
 	editClick, statusClick, copyClick          widget.Clickable
 	saveClick, silentClick, markClick          widget.Clickable
 	trayClick                                  widget.Clickable
-	pageClicks                                 [16]widget.Clickable
+	pageClicks                                 [15]widget.Clickable
 	inboxTabs                                  [2]widget.Clickable
 	inboxClicks                                map[discord.ChannelID]*widget.Clickable
 	deviceClicks                               map[string]*widget.Clickable
@@ -79,6 +78,10 @@ type overlay struct {
 	linked                                     []client.Linked
 	linkedPage                                 int
 	consents, emails                           map[string]bool
+	gameEdit                                   gameEdit
+	authorized                                 []client.Linked
+	dropdown                                   string
+	micLevel, speakerLevel                     widget.Float
 	navList                                    widget.List
 }
 
@@ -115,6 +118,7 @@ func (a *App) openSettings(page int) {
 	a.closeOverlay()
 	a.settings, a.page, a.note = true, page, ""
 	a.loadAccount()
+	a.dropdown, a.pageList.Position = "", layout.Position{}
 	a.loadLinked(page)
 	a.loadSynced()
 	go func() {
@@ -512,159 +516,6 @@ func (a *App) openUnread(id discord.ChannelID) {
 	a.visit(from)
 }
 
-func (a *App) settingsPage(gtx layout.Context) layout.Dimensions {
-	screen := gtx.Constraints.Max
-	if a.shade.Clicked(gtx) || a.closeSet.Clicked(gtx) {
-		a.post(a.closeOverlay)
-	}
-	a.shade.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		fill(gtx, color.NRGBA{A: 180}, screen, 0)
-		return layout.Dimensions{Size: screen}
-	})
-	for i := range a.pageClicks {
-		if a.pageClicks[i].Clicked(gtx) {
-			a.page, a.note = i, ""
-			a.loadLinked(i)
-			a.loadSynced()
-		}
-	}
-	if a.logoutClick.Clicked(gtx) {
-		a.post(func() { a.logout("") })
-	}
-	size := image.Pt(min(gtx.Dp(940), screen.X-gtx.Dp(48)), min(gtx.Dp(680), screen.Y-gtx.Dp(32)))
-	defer op.Offset(screen.Sub(size).Div(2)).Push(gtx.Ops).Pop()
-	gtx.Constraints = layout.Exact(size)
-	a.card.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		defer clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(12)).Push(gtx.Ops).Pop()
-		fill(gtx, chatColor, size, 0)
-		return layout.Flex{}.Layout(gtx,
-			layout.Rigid(a.settingsNav),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return a.header(gtx, func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Left: 24, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-									layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-										return a.label(gtx, 16, brightColor, font.Bold, 1, pageNames[a.page])
-									}),
-									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-										return iconButton(gtx, &a.closeSet, iconClose, image.Pt(gtx.Dp(32), gtx.Dp(32)), 20, activeColor, false)
-									}),
-								)
-							})
-						})
-					}),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Top: 24, Left: 40, Right: 24, Bottom: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							rows := a.pageRows(gtx)
-							gtx.Constraints.Min = gtx.Constraints.Max
-							list := material.List(a.theme, &a.pageList)
-							list.AnchorStrategy = material.Overlay
-							return list.Layout(gtx, len(rows), func(gtx layout.Context, i int) layout.Dimensions {
-								gtx.Constraints.Min.X = gtx.Constraints.Max.X
-								return layout.Inset{Bottom: 14, Right: 16}.Layout(gtx, rows[i])
-							})
-						})
-					}),
-				)
-			}),
-		)
-	})
-	return layout.Dimensions{Size: screen}
-}
-
-func (a *App) settingsNav(gtx layout.Context) layout.Dimensions {
-	edit := a.part("settings/profile")
-	if edit.Clicked(gtx) {
-		a.page, a.note = pageProfile, ""
-	}
-	return column(gtx, 250, railColor, func(gtx layout.Context) layout.Dimensions {
-		return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			parts := []layout.FlexChild{
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return clickable(gtx, edit, func(gtx layout.Context) layout.Dimensions {
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, a.selfAvatar, a.selfName, 48, 24) }),
-							layout.Rigid(layout.Spacer{Width: 12}.Layout),
-							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-								return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-										return a.label(gtx, 15, brightColor, font.Medium, 1, a.selfName)
-									}),
-									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-										return a.label(gtx, 12, mutedColor, font.Normal, 1, "Edit Profiles ✎")
-									}),
-								)
-							}),
-						)
-					})
-				}),
-				layout.Rigid(layout.Spacer{Height: 12}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return a.field(gtx, material.Editor(a.theme, &a.settingsSearch, "Search"))
-				}),
-				layout.Rigid(layout.Spacer{Height: 12}.Layout),
-			}
-			query := strings.ToLower(a.settingsSearch.Text())
-			glyphs := []*widget.Icon{iconFriend, iconEdit, iconCopy, iconInbox, iconFriend, iconInbox, iconCopy, icon(icons.AVMic), iconInbox, iconEdit, iconFriend, iconEdit, iconFriend, iconEdit, iconCopy, iconEdit}
-			for i, name := range pageNames {
-				if !strings.Contains(strings.ToLower(name+" "+pageWords[i]), query) {
-					continue
-				}
-				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return a.row(gtx, &a.pageClicks[i], a.page == i, func(gtx layout.Context) layout.Dimensions {
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(18), gtx.Dp(18)))
-								return glyphs[i].Layout(gtx, textColor)
-							}),
-							layout.Rigid(layout.Spacer{Width: 12}.Layout),
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 15, textColor, font.Medium, 1, name) }),
-						)
-					})
-				}))
-			}
-			parts = append(parts, layout.Rigid(layout.Spacer{Height: 16}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.menuRow(gtx, &a.logoutClick, "Log Out", "") }))
-			a.navList.Axis = layout.Vertical
-			list := material.List(a.theme, &a.navList)
-			list.AnchorStrategy = material.Overlay
-			return list.Layout(gtx, len(parts), func(gtx layout.Context, i int) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts[i])
-			})
-		})
-	})
-}
-
-func (a *App) accountRows(gtx layout.Context, title func(string), add func(layout.Widget)) {
-	name, user, mail, reveal, id := a.part("account/name"), a.part("account/user"), a.part("account/email"), a.part("account/reveal"), a.part("account/id")
-	if name.Clicked(gtx) {
-		a.page = pageProfile
-		gtx.Execute(op.InvalidateCmd{})
-	}
-	if user.Clicked(gtx) || mail.Clicked(gtx) {
-		openURL("https://discord.com/channels/@me")
-	}
-	if reveal.Clicked(gtx) {
-		a.revealEmail = !a.revealEmail
-		gtx.Execute(op.InvalidateCmd{})
-	}
-	if id.Clicked(gtx) {
-		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(a.account.User.ID.String()))})
-	}
-	email, toggle := a.account.Email, "Hide"
-	if _, domain, ok := strings.Cut(email, "@"); ok && !a.revealEmail {
-		email, toggle = "*********@"+domain, "Reveal"
-	}
-	title("Account Info")
-	add(a.settingRow("Display Name", a.account.User.Name, name, "Edit"))
-	add(a.settingRow("Username", a.account.User.Username, user, "Edit"))
-	add(a.settingRow("Email", email, mail, "Edit"))
-	add(a.settingRow("", "", reveal, toggle))
-	add(a.settingRow("User ID", a.account.User.ID.String(), id, "Copy"))
-}
-
 func (a *App) settingRow(label, value string, c *widget.Clickable, button string) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -687,186 +538,4 @@ func (a *App) settingRow(label, value string, c *widget.Clickable, button string
 			}),
 		)
 	}
-}
-
-func (a *App) pageRows(gtx layout.Context) (rows []layout.Widget) {
-	add := func(w layout.Widget) { rows = append(rows, w) }
-	title := func(s string) {
-		add(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, mutedColor, font.Bold, 1, s) })
-	}
-	if a.page == pageVencord {
-		a.pluginRows(gtx, title, add)
-		return rows
-	}
-	switch a.page {
-	case pageAccount:
-		a.accountRows(gtx, title, add)
-	case pageApps, pageDevices, pageConnections:
-		a.linkedRows(gtx, add)
-	case pageAppearance:
-		title("Zoom Level")
-		current := a.prefs.Zoom
-		if current == 0 {
-			current = 100
-		}
-		for _, zoom := range []int{80, 90, 100, 110, 125, 150} {
-			click := a.part("zoom/" + strconv.Itoa(zoom))
-			if click.Clicked(gtx) {
-				a.prefs.Zoom = zoom
-				a.prefs.save()
-				gtx.Execute(op.InvalidateCmd{})
-			}
-			add(func(gtx layout.Context) layout.Dimensions {
-				return a.row(gtx, click, zoom == current, func(gtx layout.Context) layout.Dimensions {
-					return a.label(gtx, 15, textColor, font.Medium, 1, strconv.Itoa(zoom)+"%  "+radioMark(zoom == current))
-				})
-			})
-		}
-	case pageAccessibility:
-		title("Reduced Motion")
-		add(a.toggleRow(gtx, "animate", "Automatically play animated images, emoji and stickers", !a.prefs.NoAnimate, func() {
-			a.prefs.NoAnimate = !a.prefs.NoAnimate
-			a.prefs.save()
-			gtx.Execute(op.InvalidateCmd{})
-		}))
-	case pageAdvanced:
-		add(a.toggleRow(gtx, "developer", "Developer Mode", !a.prefs.NoDeveloper, func() {
-			a.prefs.NoDeveloper = !a.prefs.NoDeveloper
-			a.prefs.save()
-			value := uint64(1)
-			if a.prefs.NoDeveloper {
-				value = 0
-			}
-			a.change(func(c *client.Client) error { return c.SetSetting(developerSetting, value) })
-		}))
-		add(func(gtx layout.Context) layout.Dimensions {
-			return a.label(gtx, 13, mutedColor, font.Normal, 3, "Shows Copy ID entries in context menus.")
-		})
-	case pageWindows:
-		if startupSupported {
-			title("System Startup Behavior")
-			on := startsOnLogin()
-			add(a.toggleRow(gtx, "startup", "Open Moreno.Cord when you log in", on, func() {
-				if err := setStartsOnLogin(!on); err != nil {
-					a.note = err.Error()
-				}
-				gtx.Execute(op.InvalidateCmd{})
-			}))
-		}
-		title("Close Button")
-		add(a.toggleRow(gtx, "tray", "Minimize to tray", !a.prefs.ExitOnClose, func() {
-			a.prefs.ExitOnClose = !a.prefs.ExitOnClose
-			a.exitOnClose.Store(a.prefs.ExitOnClose)
-			a.prefs.save()
-			gtx.Execute(op.InvalidateCmd{})
-		}))
-		add(func(gtx layout.Context) layout.Dimensions {
-			return a.label(gtx, 13, alertColor, font.Normal, 2, a.note)
-		})
-	case pageProfile:
-		for _, f := range []struct {
-			label  string
-			editor *widget.Editor
-		}{{"DISPLAY NAME", &a.nameEdit}, {"PRONOUNS", &a.pronounEdit}, {"ABOUT ME", &a.bioEdit}, {"CUSTOM STATUS", &a.statusEdit}} {
-			title(f.label)
-			add(func(gtx layout.Context) layout.Dimensions {
-				return a.field(gtx, material.Editor(a.theme, f.editor, ""))
-			})
-		}
-		if a.saveClick.Clicked(gtx) {
-			c, old, session := a.client, a.account, a.session
-			name, pronouns, bio, custom := a.nameEdit.Text(), a.pronounEdit.Text(), a.bioEdit.Text(), a.statusEdit.Text()
-			a.note = ""
-			a.async(func() error {
-				err := c.SaveAccount(old, name, pronouns, bio, custom)
-				a.post(func() {
-					if session == a.session {
-						if a.note = "Saved"; err != nil {
-							a.note = err.Error()
-						}
-						a.loadAccount()
-					}
-				})
-				return nil
-			})
-		}
-		add(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &a.saveClick, "Save Changes") })
-		add(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, textColor, font.Normal, 3, a.note) })
-	case pageVoice:
-		devices := func(label, key string, names []string, chosen *string) {
-			title(label)
-			for _, name := range append([]string{""}, names...) {
-				c := a.deviceClicks[key+name]
-				if c == nil {
-					c = new(widget.Clickable)
-					a.deviceClicks[key+name] = c
-				}
-				if c.Clicked(gtx) {
-					*chosen = name
-					a.prefs.save()
-					gtx.Execute(op.InvalidateCmd{})
-				}
-				shown := name
-				if name == "" {
-					shown = "Default"
-				}
-				add(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return a.row(gtx, c, *chosen == name, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, textColor, font.Normal, 1, shown) })
-				})
-			}
-		}
-		devices("INPUT DEVICE", "in:", a.inputs, &a.prefs.Input)
-		devices("OUTPUT DEVICE", "out:", a.outputs, &a.prefs.Output)
-		title("Device changes apply the next time you join a call.")
-	case pageNotifications:
-		if a.silentClick.Clicked(gtx) {
-			a.prefs.Silent = !a.prefs.Silent
-			a.prefs.save()
-			gtx.Execute(op.InvalidateCmd{})
-		}
-		state := "On"
-		if a.prefs.Silent {
-			state = "Off"
-		}
-		add(func(gtx layout.Context) layout.Dimensions {
-			return a.menuRow(gtx, &a.silentClick, "Desktop notifications: "+state, "")
-		})
-		if a.trayClick.Clicked(gtx) {
-			a.prefs.ExitOnClose = !a.prefs.ExitOnClose
-			a.exitOnClose.Store(a.prefs.ExitOnClose)
-			a.prefs.save()
-			gtx.Execute(op.InvalidateCmd{})
-		}
-		behaviour := "Minimize to tray"
-		if a.prefs.ExitOnClose {
-			behaviour = "Exit"
-		}
-		add(func(gtx layout.Context) layout.Dimensions {
-			return a.menuRow(gtx, &a.trayClick, "Close button: "+behaviour, "")
-		})
-	}
-	a.syncedRows(gtx, add)
-	switch a.page {
-	case pagePrivacy:
-		request := a.part("privacy/harvest")
-		if request.Clicked(gtx) {
-			a.change(func(c *client.Client) error {
-				err := c.RequestData()
-				if err == nil {
-					a.post(func() { a.note = "Data requested" })
-				}
-				return err
-			})
-		}
-		add(a.settingRow("Request my data", "", request, "Request Data"))
-	case pageMessaging:
-		a.blockedRows(gtx, add)
-	}
-	if a.page == pagePrivacy || a.page == pageMessaging || a.page == pageActivity {
-		add(func(gtx layout.Context) layout.Dimensions {
-			return a.label(gtx, 13, alertColor, font.Normal, 3, a.note)
-		})
-	}
-	return rows
 }
