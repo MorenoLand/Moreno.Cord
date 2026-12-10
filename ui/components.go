@@ -354,9 +354,18 @@ func (a *App) replyLine(gtx layout.Context, m *message) layout.Dimensions {
 	path.QuadTo(f32.Pt(-x, y), f32.Pt(-x+float32(gtx.Dp(6)), y))
 	path.LineTo(f32.Pt(-float32(gtx.Dp(4)), y))
 	paint.FillShape(gtx.Ops, spoilerColor, clip.Stroke{Path: path.End(), Width: float32(gtx.Dp(2))}.Op())
-	text := r.Content
-	if text == "" {
-		text = "Click to see attachment"
+	spans := []span{{text: "Click to see attachment", color: mutedColor}}
+	if r.Content != "" {
+		quoted := *r
+		quoted.GuildID = m.GuildID
+		spans = markdown(a.client, quoted, "", map[string]bool{})
+		for i := range spans {
+			spans[i].block, spans[i].url = false, ""
+			if spans[i].bg.A == 0 {
+				spans[i].color = mutedColor
+			}
+			spans[i].text = strings.ReplaceAll(spans[i].text, "\n", " ")
+		}
 	}
 	return layout.Inset{Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -375,10 +384,14 @@ func (a *App) replyLine(gtx layout.Context, m *message) layout.Dimensions {
 						color = rgb(role.Color)
 					}
 				}
-				return a.label(gtx, 13, color, font.Medium, 1, name)
+				gtx.Constraints.Min = image.Point{}
+				return a.userName(gtx, r.Author.ID, name, 14, color, true, true)
 			}),
 			layout.Rigid(layout.Spacer{Width: 6}.Layout),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 13, mutedColor, font.Normal, 1, text) }),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				defer clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, gtx.Sp(22))}.Push(gtx.Ops).Pop()
+				return a.flow(gtx, 14, 16, 1, spans, nil, nil)
+			}),
 		)
 	})
 }

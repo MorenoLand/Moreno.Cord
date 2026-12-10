@@ -278,9 +278,10 @@ func (a *App) timeline(gtx layout.Context, hint string) layout.Dimensions {
 			material.List(a.theme, &a.list).Layout(gtx, len(a.messages), a.messageRow)
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		}),
+		layout.Rigid(a.uploadRows),
 		layout.Rigid(a.statusLine),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.composerView(gtx, hint) }),
-		layout.Rigid(layout.Spacer{Height: 12}.Layout),
+		layout.Rigid(layout.Spacer{Height: 8}.Layout),
 	)
 }
 

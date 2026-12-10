@@ -62,6 +62,7 @@ type App struct {
 	memberMenu
 	memberPage
 	channelMenu
+	uploads []*upload
 	imageViewer
 	serverSettings
 	activityFeed
@@ -296,6 +297,7 @@ func (a *App) alert(ev *gateway.MessageCreateEvent) {
 }
 
 func (a *App) layout(gtx layout.Context) {
+	gtx.Metric.PxPerSp = gtx.Metric.PxPerSp * 16 / 15
 	fill(gtx, chatColor, gtx.Constraints.Max, 0)
 	for a.client != nil {
 		e, ok := gtx.Event(key.Filter{Name: "K", Required: key.ModShortcut}, key.Filter{Name: key.NameEscape})

@@ -108,13 +108,20 @@ func (a *App) send(content string) {
 	a.composer.SetText("")
 	a.chatError, a.sentTyping, a.reply, a.files = "", time.Time{}, nil, nil
 	a.list.Position.BeforeEnd = false
+	var progress *upload
+	sending := files
+	if len(files) > 0 {
+		progress, sending = newUpload(id, content, files)
+		a.uploads = append(a.uploads, progress)
+	}
 	go func() {
-		err := c.Send(id, content, reply, files)
-		if err == nil {
-			closeFiles(files)
-			return
-		}
+		err := c.Send(id, content, reply, sending)
 		a.post(func() {
+			a.uploads = slices.DeleteFunc(a.uploads, func(o *upload) bool { return o == progress })
+			if err == nil || progress != nil && progress.cancelled.Load() {
+				closeFiles(files)
+				return
+			}
 			if session == a.session && id == a.channel {
 				a.chatError, a.files = err.Error(), files
 				a.composer.SetText(content)
@@ -150,6 +157,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
+	a.formatKeys(gtx)
 	for {
 		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: "V", Required: key.ModShortcut})
 		if !ok {
@@ -205,8 +213,6 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 		context = append(context, "Name the new thread")
 	case a.editing != 0:
 		context = append(context, "Editing message")
-	case a.reply != nil:
-		context = append(context, "Replying to "+a.client.AuthorName(a.guild, a.reply.Author))
 	}
 	if len(context) > 0 {
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -218,7 +224,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			)
 		}))
 	}
-	parts = append(parts, layout.Rigid(a.commandView), layout.Rigid(a.mentionView))
+	parts = append(parts, layout.Rigid(a.commandView), layout.Rigid(a.mentionView), layout.Rigid(a.attachedBar))
 	if len(a.files) > 0 {
 		parts = append(parts, layout.Rigid(a.attachments))
 	}

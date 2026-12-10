@@ -37,6 +37,17 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 	for _, m := range codeMarks.FindAllStringIndex(text, -1) {
 		paintRange(m[0], m[1], func(r image.Rectangle) { box(r, railColor, gtx.Dp(3)) })
 	}
+	if a.typedCommand() {
+		for _, o := range a.command.Options {
+			if i := strings.LastIndex(text, " "+o.Name+":"); i >= 0 {
+				paintRange(i+1, i+len(o.Name)+2, func(r image.Rectangle) {
+					edge := r.Inset(-gtx.Dp(3))
+					box(edge, accentColor, gtx.Dp(4))
+					box(edge.Inset(gtx.Dp(1)), railColor, gtx.Dp(3))
+				})
+			}
+		}
+	}
 	call.Add(gtx.Ops)
 	for _, m := range styleMark.FindAllStringIndex(text, -1) {
 		paintRange(m[0], m[1], func(r image.Rectangle) {

@@ -64,7 +64,11 @@ func (a *App) matches() (found []client.Command) {
 
 func (a *App) chooseCommand(cmd client.Command) {
 	a.command, a.focus = &cmd, true
-	a.composer.SetText("/" + cmd.Name + " ")
+	text := "/" + cmd.Name + " "
+	if len(cmd.Options) > 0 && cmd.Options[0].Required {
+		text += cmd.Options[0].Name + ":"
+	}
+	a.composer.SetText(text)
 	end := a.composer.Len()
 	a.composer.SetCaret(end, end)
 }
@@ -90,10 +94,17 @@ func (a *App) runCommand() bool {
 	return true
 }
 
+func (a *App) hasChoices() bool {
+	a.autocomplete()
+	return len(a.suggestions) > 0 || slices.ContainsFunc(a.command.Options, func(o client.Option) bool {
+		return len(o.Choices) > 0 && !strings.Contains(a.composer.Text(), " "+o.Name+":")
+	})
+}
+
 func (a *App) commandView(gtx layout.Context) layout.Dimensions {
 	found := a.matches()
 	hint := a.typedCommand() && len(a.command.Options) > 0
-	if len(found) == 0 && !hint {
+	if len(found) == 0 && (!hint || !a.hasChoices()) {
 		return layout.Dimensions{}
 	}
 	a.commandList.Axis = layout.Vertical
@@ -173,17 +184,7 @@ func (a *App) fillOption(name string, value any) {
 func (a *App) optionHints(gtx layout.Context) layout.Dimensions {
 	a.autocomplete()
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	var options []string
-	for _, o := range a.command.Options {
-		text := o.Name + ": " + o.Info
-		if o.Required {
-			text += " (required)"
-		}
-		options = append(options, text)
-	}
-	parts := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return a.label(gtx, 13, mutedColor, font.Normal, 12, strings.Join(options, "\n"))
-	})}
+	var parts []layout.FlexChild
 	add := func(option, label string, value any) {
 		click := a.part("choice/" + option + "/" + label)
 		if click.Clicked(gtx) {
