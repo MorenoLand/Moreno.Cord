@@ -119,6 +119,10 @@ func (a *App) applyMute() {
 func (a *App) voiceEvent(ev gateway.Event) {
 	if state, ok := ev.(*gateway.VoiceStateUpdateEvent); ok {
 		a.trackVoice(state.UserID, state.ChannelID)
+		if a.hushed == nil {
+			a.hushed = map[discord.UserID]bool{}
+		}
+		a.hushed[state.UserID] = state.SelfMute || state.SelfDeaf || state.Mute
 	}
 	if a.call == nil {
 		return
@@ -188,6 +192,24 @@ func (a *App) callBar(gtx layout.Context) layout.Dimensions {
 				title, tint = "RTC Connecting", statusColor(discord.IdleStatus)
 			}
 			return a.twoLines(gtx, title, line, tint)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			noise := a.part("callbar/noise")
+			if noise.Clicked(gtx) {
+				if a.prefs.InProfile == "" || a.prefs.InProfile == profileIsolation {
+					a.prefs.InProfile = "Studio"
+				} else {
+					a.prefs.InProfile = profileIsolation
+				}
+				a.prefs.save()
+				a.call.SetIsolation(a.prefs.InProfile == profileIsolation)
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			name := "WaveformSlashIcon"
+			if a.prefs.InProfile == "" || a.prefs.InProfile == profileIsolation {
+				name = "WaveformIcon"
+			}
+			return a.glyphButton(gtx, noise, name, "Noise Suppression", false)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return iconButton(gtx, &a.hangClick, iconHangUp, image.Pt(gtx.Dp(32), gtx.Dp(32)), 20, activeColor, false)

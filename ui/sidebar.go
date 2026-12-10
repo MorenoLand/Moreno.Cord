@@ -766,6 +766,17 @@ func (a *App) userPanel(gtx layout.Context) layout.Dimensions {
 									return a.userName(gtx, me, a.selfName, 15, brightColor, false, true)
 								}),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									if a.call != nil && !a.client.InGuild(discord.ChannelID(a.call.Channel())) {
+										return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+											layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+												return glyph(gtx, "PhoneCallIcon", 12, statusColor(discord.OnlineStatus))
+											}),
+											layout.Rigid(layout.Spacer{Width: 4}.Layout),
+											layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+												return a.label(gtx, 12, mutedColor, font.Normal, 1, "In a call")
+											}),
+										)
+									}
 									return a.activityLine(gtx, a.client.Activity(0, me), name, 12)
 								}),
 							)

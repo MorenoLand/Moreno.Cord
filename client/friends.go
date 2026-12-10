@@ -128,3 +128,12 @@ func (c *Client) RemoveRecipient(channelID discord.ChannelID, id discord.UserID)
 func (c *Client) GroupOwner(channelID discord.ChannelID, id discord.UserID) error {
 	return c.FastRequest("PATCH", api.EndpointChannels+channelID.String(), httputil.WithJSONBody(map[string]any{"owner": id}))
 }
+
+func (c *Client) Presence(id discord.UserID) discord.Status { return c.status(0, id) }
+
+func (c *Client) InGuild(id discord.ChannelID) bool {
+	ch, err := c.Cabinet.Channel(id)
+	return err == nil && ch.GuildID.IsValid()
+}
+
+func (c *Client) IsBot(id discord.UserID) bool { return c.User(id).Bot }

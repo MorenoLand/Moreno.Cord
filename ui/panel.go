@@ -167,7 +167,8 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 		}), layout.Rigid(layout.Spacer{Width: 10}.Layout), layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 15, brightColor, font.Bold, 1, name)
 		})}
-		if private {
+		bot := ch != nil && ch.Type == discord.DirectMessage && len(ch.DMRecipients) > 0 && ch.DMRecipients[0].Bot
+		if private && !bot {
 			if a.callClick.Clicked(gtx) {
 				a.post(func() { a.joinCall(id, name, true) })
 			}
@@ -217,6 +218,27 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 				defer a.invitePicker(gtx, ch)
 				return a.glyphButton(gtx, add, "GroupPlusIcon", "Invite to Group DM", a.inviting == id)
 			}))
+		}
+		if ch != nil && ch.Type == discord.DirectMessage && len(ch.DMRecipients) > 0 {
+			user := ch.DMRecipients[0].ID
+			add, show := a.part("header/adddm"), a.part("header/profile")
+			if add.Clicked(gtx) && !bot {
+				a.openNewMessage()
+				a.dmPicked = []discord.UserID{user}
+			}
+			if show.Clicked(gtx) {
+				a.prefs.HideProfile = !a.prefs.HideProfile
+				a.prefs.save()
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			if !bot {
+				parts = append(parts, button(add, "GroupPlusIcon", "Add to DM", false))
+			}
+			text := "Hide User Profile"
+			if a.prefs.HideProfile {
+				text = "Show User Profile"
+			}
+			parts = append(parts, button(show, "UserCircleStatusIcon", text, !a.prefs.HideProfile))
 		}
 		if a.hasMembers() {
 			active, text := a.tab == panelMembers && a.shown, "Show Member List"

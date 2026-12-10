@@ -156,15 +156,17 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 	}
 	if other {
 		item("Message", false, func(layout.Context) { a.post(func() { a.direct(id) }) })
-		item("Start a Call", false, func(layout.Context) {
-			a.async(func() error {
-				channel, err := c.DirectMessage(id)
-				if err == nil {
-					a.post(func() { a.direct(id); a.joinCall(channel, name, true) })
-				}
-				return err
+		if !c.IsBot(id) {
+			item("Start a Call", false, func(layout.Context) {
+				a.async(func() error {
+					channel, err := c.DirectMessage(id)
+					if err == nil {
+						a.post(func() { a.direct(id); a.joinCall(channel, name, true) })
+					}
+					return err
+				})
 			})
-		})
+		}
 		row("note", "Add Note", "Only visible to you", "", false, false, form("Add Note", input("note", "Note", ""), func(v string) error { return c.SetNote(id, v) }))
 		if c.IsFriend(id) {
 			item("Add Friend Nickname", false, form("Add Friend Nickname", input("friend", "Friend Nickname", ""), func(v string) error { return c.FriendNickname(id, v) }))

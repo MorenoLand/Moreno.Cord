@@ -44,6 +44,9 @@ type chat struct {
 	canSend, focus          bool
 	forumID, split          discord.ChannelID
 	allTags, sortOpen       bool
+	profiles                map[discord.UserID]*client.Profile
+	sideList                widget.List
+	hushed                  map[discord.UserID]bool
 	textMenu                byte
 	keepPicking             bool
 	sentTyping              time.Time
@@ -290,7 +293,9 @@ func (a *App) mainView(gtx layout.Context) layout.Dimensions {
 			if a.split.IsValid() {
 				return layout.Flex{}.Layout(gtx,
 					layout.Flexed(1, a.forumView),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.threadSide(gtx, "Send a message in \""+a.channelName+"\"") }),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.threadSide(gtx, "Send a message in \""+a.channelName+"\"")
+					}),
 				)
 			}
 			if a.forum {
@@ -304,6 +309,7 @@ func (a *App) mainView(gtx layout.Context) layout.Dimensions {
 					return a.timeline(gtx, hint)
 				}),
 				layout.Rigid(a.panelView),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.dmProfile(gtx, ch) }),
 			)
 		}),
 	)

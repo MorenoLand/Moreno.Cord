@@ -18,6 +18,7 @@ type prefs struct {
 	Favorites     []discord.ChannelID
 	Last          map[discord.GuildID]discord.ChannelID
 	HideFavorites bool
+	HideProfile   bool
 	Plugins       map[string]bool
 	SideWidth     int
 	Used          map[string]int
