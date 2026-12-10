@@ -22,7 +22,7 @@ type serverPage struct{ title, icon, group string }
 
 var serverPages = []serverPage{{"Server Profile", "", ""}, {"Server Tag", "", ""}, {"Engagement", "", ""}, {"Boost Perks", "", ""}, {"Emoji", "", "Expression"}, {"Stickers", "", ""}, {"Soundboard", "", ""}, {"Members", "", "People"}, {"Roles", "", ""}, {"Invites", "", ""}, {"Access", "", ""}, {"Integrations", "", "Apps"}, {"App Directory", "", ""}, {"Safety Setup", "", "Moderation"}, {"Audit Log", "", ""}, {"Bans", "", ""}, {"Community Settings", "", "-"}, {"Onboarding", "", ""}, {"Server Insights", "", ""}, {"Server Template", "", "-"}}
 
-var builtPages = map[string]bool{"Server Profile": true, "Boost Perks": true, "Emoji": true, "Stickers": true, "Members": true, "Roles": true, "Invites": true, "App Directory": true, "Bans": true}
+var builtPages = map[string]bool{"Server Profile": true, "Engagement": true, "Boost Perks": true, "Emoji": true, "Stickers": true, "Members": true, "Roles": true, "Invites": true, "App Directory": true, "Bans": true}
 
 type serverSettings struct {
 	settingsGuild                      discord.GuildID
@@ -167,7 +167,9 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 	}
 	add(a.text(20, true, a.serverTab))
 	gap(8)
-	if a.serverTab == "Server Profile" {
+	if a.serverTab == "Engagement" {
+		a.engagementPage(gtx, guild, g, add, gap)
+	} else if a.serverTab == "Server Profile" {
 		add(func(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 14, textColor, font.Normal, 3, "Customize how your server appears in invite links and, if enabled, in Server Discovery and Announcement Channel messages")
 		})
