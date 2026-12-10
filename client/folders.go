@@ -1,0 +1,150 @@
+package client
+
+import (
+	"github.com/diamondburned/arikawa/v3/discord"
+	"google.golang.org/protobuf/encoding/protowire"
+)
+
+const guildFoldersSection protowire.Number = 14
+
+func walkFields(b []byte, each func(num protowire.Number, raw, value []byte, number uint64)) {
+	for len(b) > 0 {
+		num, kind, tagLen := protowire.ConsumeTag(b)
+		if tagLen < 0 {
+			return
+		}
+		start, rest := b, b[tagLen:]
+		var value []byte
+		var number uint64
+		var n int
+		switch kind {
+		case protowire.BytesType:
+			value, n = protowire.ConsumeBytes(rest)
+		case protowire.VarintType:
+			number, n = protowire.ConsumeVarint(rest)
+		case protowire.Fixed64Type:
+			number, n = protowire.ConsumeFixed64(rest)
+		default:
+			n = protowire.ConsumeFieldValue(num, kind, rest)
+		}
+		if n < 0 {
+			return
+		}
+		b = rest[n:]
+		each(num, start[:len(start)-len(b)], value, number)
+	}
+}
+
+func fixedIDs(b []byte) (ids []uint64) {
+	walkFields(b, func(num protowire.Number, _ []byte, value []byte, number uint64) {
+		if num != 1 {
+			return
+		}
+		if value == nil {
+			ids = append(ids, number)
+			return
+		}
+		for len(value) > 0 {
+			id, n := protowire.ConsumeFixed64(value)
+			if n < 0 {
+				return
+			}
+			ids, value = append(ids, id), value[n:]
+		}
+	})
+	return
+}
+
+func folderID(b []byte) (id int64) {
+	walkFields(b, func(num protowire.Number, _ []byte, value []byte, _ uint64) {
+		if num != 2 {
+			return
+		}
+		walkFields(value, func(inner protowire.Number, _ []byte, _ []byte, number uint64) {
+			if inner == 1 {
+				id = int64(number)
+			}
+		})
+	})
+	return
+}
+
+func folderMessage(raw []byte, ids []uint64) (out []byte) {
+	walkFields(raw, func(num protowire.Number, field, _ []byte, _ uint64) {
+		if num != 1 {
+			out = append(out, field...)
+		}
+	})
+	if len(ids) == 0 {
+		return
+	}
+	var packed []byte
+	for _, id := range ids {
+		packed = protowire.AppendFixed64(packed, id)
+	}
+	return append(out, protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), packed)...)
+}
+
+// MoveGuild puts a guild into the given folder, or out of every folder when folder is zero, and updates the local ready settings.
+func (c *Client) MoveGuild(guild discord.GuildID, folder int64) error {
+	c.settingsWrite.Lock()
+	defer c.settingsWrite.Unlock()
+	c.settingsLock.Lock()
+	loaded := c.settings != nil
+	c.settingsLock.Unlock()
+	if !loaded {
+		if err := c.LoadSettings(); err != nil {
+			return err
+		}
+	}
+	var folders [][]byte
+	var positions [][]byte
+	walkFields(c.section(guildFoldersSection), func(num protowire.Number, raw, value []byte, _ uint64) {
+		switch num {
+		case 1:
+			folders = append(folders, append([]byte(nil), value...))
+		case 2:
+			positions = append(positions, append([]byte(nil), raw...))
+		}
+	})
+	var out []byte
+	for _, f := range folders {
+		ids := fixedIDs(f)
+		kept := ids[:0]
+		for _, id := range ids {
+			if id != uint64(guild) {
+				kept = append(kept, id)
+			}
+		}
+		if folder != 0 && folderID(f) == folder {
+			kept = append(kept, uint64(guild))
+		}
+		if msg := folderMessage(f, kept); len(msg) > 0 {
+			out = append(out, protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), msg)...)
+		}
+	}
+	for _, p := range positions {
+		out = append(out, p...)
+	}
+	if err := c.patchSection(guildFoldersSection, out); err != nil {
+		return err
+	}
+	c.folderLock.Lock()
+	defer c.folderLock.Unlock()
+	if settings := c.Ready().UserSettings; settings != nil {
+		for i := range settings.GuildFolders {
+			f := &settings.GuildFolders[i]
+			kept := f.GuildIDs[:0]
+			for _, id := range f.GuildIDs {
+				if id != guild {
+					kept = append(kept, id)
+				}
+			}
+			f.GuildIDs = kept
+			if folder != 0 && int64(f.ID) == folder {
+				f.GuildIDs = append(f.GuildIDs, guild)
+			}
+		}
+	}
+	return nil
+}

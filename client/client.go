@@ -27,6 +27,7 @@ var channelTypes = []discord.ChannelType{discord.GuildText, discord.GuildAnnounc
 
 type Client struct {
 	joined, joinedGuilds sync.Map
+	folderLock           sync.Mutex
 	QuietReplies         atomic.Bool
 	hidden               sync.Map
 	*ningen.State
@@ -148,13 +149,16 @@ func (c *Client) guild(g discord.Guild) Guild {
 }
 
 func (c *Client) Folders() []Folder {
+	c.folderLock.Lock()
+	defer c.folderLock.Unlock()
 	all, _ := c.Cabinet.Guilds()
 	byID := map[discord.GuildID]discord.Guild{}
 	for _, g := range all {
 		byID[g.ID] = g
 	}
 	var folders []Folder
-	if settings := c.Ready().UserSettings; settings != nil {
+	settings := c.Ready().UserSettings
+	if settings != nil {
 		for _, f := range settings.GuildFolders {
 			folder := Folder{ID: int64(f.ID), Name: f.Name, Color: uint32(f.Color)}
 			for _, id := range f.GuildIDs {

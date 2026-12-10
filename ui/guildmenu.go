@@ -150,6 +150,7 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	row("all", "Show All Channels", "", checkMark(s.ShowAll()), false, true, func() {
 		a.changeSettings(guild, func() (client.GuildSettings, error) { return c.ShowAllChannels(guild, s, !s.ShowAll()) })
 	})
+	row("move", "Move to...", "", "❯", false, true, expand("move"))
 	line()
 	if can.Has(discord.PermissionManageGuild) {
 		row("settings", "Server Settings", "", "›", false, true, expand("settings"))
@@ -225,6 +226,37 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 		row("events", "Mute New Events", "", checkMark(s.Events), false, true, change("mute_scheduled_events", !s.Events))
 		line()
 		row("push", "Mobile Push Notifications", "", checkMark(s.Push), false, true, change("mobile_push", !s.Push))
+	case "move":
+		current := int64(-1)
+		for _, f := range a.folders {
+			for _, g := range f.Guilds {
+				if g.ID == guild {
+					current = f.ID
+				}
+			}
+		}
+		move := func(folder int64) func() {
+			return func() {
+				a.async(func() error {
+					if err := c.MoveGuild(guild, folder); err != nil {
+						return err
+					}
+					a.post(a.refresh)
+					return nil
+				})
+			}
+		}
+		row("move/none", "No Folder", "", radioMark(current == 0), false, false, move(0))
+		for _, f := range a.folders {
+			if f.ID == 0 {
+				continue
+			}
+			name := f.Name
+			if name == "" {
+				name = "Folder"
+			}
+			row("move/"+strconv.FormatInt(f.ID, 10), name, "", radioMark(current == f.ID), false, false, move(f.ID))
+		}
 	case "copy":
 		row("copy/id", "Copy Server ID", "", "", false, false, copyText(guild.String()))
 		if g, err := c.Cabinet.Guild(guild); err == nil && g.Icon != "" {
