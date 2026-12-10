@@ -2,6 +2,7 @@ package client
 
 import (
 	"encoding/json"
+	"errors"
 	"strconv"
 
 	"github.com/diamondburned/arikawa/v3/api"
@@ -66,6 +67,26 @@ func (c *Client) LoadJoined(guildID discord.GuildID) (changed bool) {
 		}
 	}
 	return changed
+}
+
+// MessageThread returns the thread started by a message (the message's
+// "thread" field) and registers the thread channel so it can be opened.
+func (c *Client) MessageThread(channelID discord.ChannelID, messageID discord.MessageID) (discord.ChannelID, error) {
+	var raw json.RawMessage
+	if err := c.RequestJSON(&raw, "GET", api.EndpointChannels+channelID.String()+"/messages/"+messageID.String()); err != nil {
+		return 0, err
+	}
+	var m struct {
+		Thread *discord.Channel `json:"thread"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return 0, err
+	}
+	if m.Thread == nil || !m.Thread.ID.IsValid() {
+		return 0, errors.New("message has no thread")
+	}
+	c.Cabinet.ChannelSet(m.Thread, false)
+	return m.Thread.ID, nil
 }
 
 func (c *Client) ForumOf(id discord.ChannelID) discord.ChannelID {

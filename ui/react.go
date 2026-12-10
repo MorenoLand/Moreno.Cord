@@ -46,6 +46,7 @@ const (
 	menuRemind
 	menuApps
 	menuReport
+	menuViewThread
 	menuItems
 )
 
@@ -187,6 +188,16 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 		case menuThread:
 			a.cancelCompose()
 			a.threading, a.focus, a.message = id, true, nil
+		case menuViewThread:
+			a.message = nil
+			done(func() error {
+				tid, err := c.MessageThread(channel, id)
+				if err != nil {
+					return err
+				}
+				a.post(func() { a.openChannel(tid) })
+				return nil
+			})
 		case menuEdit:
 			a.cancelCompose()
 			a.editing, a.focus, a.message = id, true, nil
@@ -312,7 +323,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			}
 			item(menuReply, "Reply", "ArrowAngleLeftUpIcon")
 			item(menuForward, "Forward", "ArrowAngleRightUpIcon")
-			if guild && c.Offline().HasPermissions(channel, discord.PermissionCreatePublicThreads) {
+			if m.Flags&discord.MessageHasThread != 0 {
+				item(menuViewThread, "View Thread", "ThreadIcon")
+			} else if guild && c.Offline().HasPermissions(channel, discord.PermissionCreatePublicThreads) {
 				item(menuThread, "Create Thread", "ThreadIcon")
 			}
 			line()
