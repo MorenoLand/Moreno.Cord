@@ -150,11 +150,9 @@ func (a *App) titleIcon(gtx layout.Context) layout.Dimensions {
 		return logo(gtx, 18)
 	}
 	if g, err := a.client.Cabinet.Guild(a.guild); a.guild.IsValid() && err == nil {
-		url := ""
 		if g.Icon != "" {
-			url = g.IconURLWithType(discord.PNGImage) + "?size=64"
+			return a.avatar(gtx, g.IconURLWithType(discord.PNGImage)+"?size=64", g.Name, 18, 5)
 		}
-		return a.avatar(gtx, url, g.Name, 18, 5)
 	}
 	if a.guildName == "Direct Messages" {
 		return glyph(gtx, "FriendsIcon", 18, textColor)
