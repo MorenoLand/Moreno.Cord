@@ -299,14 +299,7 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 		add(func(gtx layout.Context) layout.Dimensions { return a.attachment(gtx, m, file) })
 	}
 	for _, s := range m.Stickers {
-		if s.FormatType == discord.StickerFormatLottie {
-			line(13, "Sticker: "+s.Name)
-			continue
-		}
-		url := "https://media.discordapp.net/stickers/" + s.ID.String() + ".png?size=160"
-		if s.FormatType == stickerGIF {
-			url = "https://media.discordapp.net/stickers/" + s.ID.String() + ".gif?size=160"
-		}
+		url := stickerURL(s.ID, s.FormatType)
 		add(func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, url, "", 160, 0) })
 	}
 	for i, c := range client.Components(m.Message) {

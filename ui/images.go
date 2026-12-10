@@ -99,6 +99,9 @@ func fetch(url string) ([]paint.ImageOp, []time.Duration, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if strings.HasSuffix(url, ".json") {
+		return lottie(url, data)
+	}
 	if strings.HasSuffix(url, ".svg") {
 		return rasterSVG(data)
 	}

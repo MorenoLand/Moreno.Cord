@@ -102,11 +102,6 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Left: 16, Right: 16, Top: 6}.Layout(gtx, w)
 		})
 	}
-	text := func(size int, bold font.Weight, s string, lines int) {
-		pad(func(gtx layout.Context) layout.Dimensions {
-			return a.label(gtx, spOf(float32(size)), textColor, bold, lines, s)
-		})
-	}
 	add(func(gtx layout.Context) layout.Dimensions {
 		banner := image.Pt(gtx.Constraints.Max.X, gtx.Dp(105))
 		tint := rgb(0x404249)
@@ -157,6 +152,17 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 				round(banner.X-gtx.Dp(80), friend, icon)
 			}
 			round(banner.X-gtx.Dp(40), more, "MoreHorizontalIcon")
+			if a.guild.IsValid() && c.GuildPermissions(a.guild)&(discord.PermissionKickMembers|discord.PermissionBanMembers|discord.PermissionModerateMembers) != 0 {
+				mod := a.part("card/mod")
+				if mod.Clicked(gtx) {
+					a.post(func() { a.profile = nil; a.moderate(id, who) })
+				}
+				x := banner.X - gtx.Dp(120)
+				if p.User.Bot {
+					x = banner.X - gtx.Dp(80)
+				}
+				round(x, mod, "ModerationIcon")
+			}
 		}
 		offset := op.Offset(image.Pt(gtx.Dp(16), banner.Y-gtx.Dp(40))).Push(gtx.Ops)
 		status := a.client.Status()
@@ -170,7 +176,7 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 	pad(func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return a.userName(gtx, p.User.ID, name, 20, brightColor, true, true)
+				return a.userName(gtx, p.User.ID, name, 20, brightColor, false, true)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, p.User.Bot) }),
 		)
@@ -199,6 +205,8 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 						return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, client.BadgeURL(b.Icon), "", 18, 0) })
 					})
 				}
+				gtx.Constraints.Min = image.Point{}
+				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, len(icons)*gtx.Dp(20)+gtx.Dp(4))
 				return background(gtx, activeColor, 6, func(gtx layout.Context) layout.Dimensions {
 					return layout.UniformInset(2).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints.Min = image.Point{}
@@ -289,13 +297,27 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 			})
 		})
 	}
-	if p.Member != nil && len(p.Member.RoleIDs) > 0 {
-		text(12, font.Bold, "Roles", 1)
+	manage := a.guild.IsValid() && a.client.GuildPermissions(a.guild).Has(discord.PermissionManageRoles)
+	if p.Member != nil && (len(p.Member.RoleIDs) > 0 || manage) {
 		var chips []layout.Widget
 		for _, id := range p.Member.RoleIDs {
 			if r, err := a.client.Cabinet.Role(a.guild, id); err == nil {
 				chips = append(chips, func(gtx layout.Context) layout.Dimensions { return a.roleChip(gtx, r.Name, int(r.Color)) })
 			}
+		}
+		if manage {
+			add, id, who := a.part("card/addrole"), p.User.ID, name
+			if add.Clicked(gtx) {
+				a.menuMember, a.menuName, a.memberAt, a.menuRoles, a.menuInvite, a.menuInfo, a.menuCard = id, who, a.mouse, true, false, false, true
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			chips = append(chips, func(gtx layout.Context) layout.Dimensions {
+				return clickable(gtx, add, func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: 3, Bottom: 3, Right: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 12, textColor, font.Medium, 1, "+  Add role")
+					})
+				})
+			})
 		}
 		pad(func(gtx layout.Context) layout.Dimensions { return wrapWidgets(gtx, chips) })
 	}

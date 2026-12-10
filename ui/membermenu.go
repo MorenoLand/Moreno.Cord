@@ -4,6 +4,7 @@ import (
 	"image"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gioui.org/font"
@@ -104,6 +105,7 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 			return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Top: 3, Bottom: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return menuIcon(gtx, label, color) }),
 						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 							if sub != "" {
 								return a.twoLines(gtx, label, sub, color)
@@ -168,8 +170,26 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 			row("copy/id", "Copy User ID", "", "", false, false, copyText(id.String()))
 			row("copy/name", "Copy Username", "", "", false, false, copyText(c.User(id).Username))
 		}
+		if member, err := c.Cabinet.Member(guild, id); a.menuRoles && err == nil {
+			roles, _ := c.Cabinet.Roles(guild)
+			slices.SortFunc(roles, func(x, y discord.Role) int { return y.Position - x.Position })
+			for _, r := range roles {
+				if r.ID == discord.RoleID(guild) || r.Managed {
+					continue
+				}
+				has, click := slices.Contains(member.RoleIDs, r.ID), a.part("member/role/"+r.ID.String())
+				if click.Clicked(gtx) {
+					a.async(func() error { return c.SetRole(guild, id, r.ID, !has) })
+				}
+				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.roleRow(gtx, click, r, has) }))
+			}
+		}
 		a.menuAt = a.memberAt.Add(image.Pt(0, gtx.Dp(32)))
 		a.flyout(gtx, size, main, parts, &a.inviteList, 0.5)
+	}
+	if a.menuCard && a.menuRoles {
+		flyout()
+		return layout.Dimensions{Size: size}
 	}
 	if a.menuCard {
 		item("View Full Profile", false, func(layout.Context) { a.post(func() { a.showProfile(id) }) })
@@ -207,13 +227,9 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 			})
 		}
 		row("note", "Add Note", "Only visible to you", "", false, false, form("Add Note", input("note", "Note", ""), func(v string) error { return c.SetNote(id, v) }))
+		line()
 		if c.IsFriend(id) {
 			item("Add Friend Nickname", false, form("Add Friend Nickname", input("friend", "Friend Nickname", ""), func(v string) error { return c.FriendNickname(id, v) }))
-		}
-		line()
-		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite, a.menuInfo = !a.menuInvite, false })
-		if c.IsFriend(id) {
-			item("Remove Friend", false, confirm("Remove "+name, "Are you sure you want to remove "+name+" from your friends?", func() error { return c.RemoveFriend(id) }))
 		}
 	}
 	if guild.IsValid() && (other && can.Has(discord.PermissionManageNicknames) || !other && can.Has(discord.PermissionChangeNickname)) {
@@ -225,6 +241,13 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		}))
 	}
 	if other {
+		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite, a.menuInfo, a.menuRoles = !a.menuInvite, false, false })
+		if c.IsFriend(id) {
+			item("Remove Friend", false, confirm("Remove "+name, "Are you sure you want to remove "+name+" from your friends?", func() error { return c.RemoveFriend(id) }))
+		} else if !c.IsBot(id) {
+			username := c.User(id).Username
+			item("Add Friend", false, func(layout.Context) { a.async(func() error { return c.AddFriend(username, "") }) })
+		}
 		ignore()
 	}
 	if ch, err := c.Cabinet.Channel(a.channel); other && !guild.IsValid() && err == nil && ch.Type == discord.GroupDM && ch.OwnerID == me.ID && slices.ContainsFunc(ch.DMRecipients, func(u discord.User) bool { return u.ID == id }) {
@@ -234,29 +257,22 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 	}
 	if can.Has(discord.PermissionManageRoles) {
 		line()
-		row("roles", "Roles", "", "›", false, true, func(layout.Context) { a.menuRoles = !a.menuRoles })
-		if member, err := c.Cabinet.Member(guild, id); a.menuRoles && err == nil {
-			roles, _ := c.Cabinet.Roles(guild)
-			slices.SortFunc(roles, func(x, y discord.Role) int { return y.Position - x.Position })
-			shown := 0
-			for _, r := range roles {
-				if r.ID == discord.RoleID(guild) || r.Managed || shown == 12 {
-					continue
-				}
-				shown++
-				has, mark := slices.Contains(member.RoleIDs, r.ID), "☐"
-				if has {
-					mark = "☑"
-				}
-				row("role/"+r.ID.String(), "    "+r.Name, "", mark, false, false, func(layout.Context) {
-					a.async(func() error { return c.SetRole(guild, id, r.ID, !has) })
-				})
-			}
-		}
+		row("roles", "Roles", "", "›", false, true, func(layout.Context) { a.menuRoles, a.menuInvite, a.menuInfo = !a.menuRoles, false, false })
 	}
 	if other && can&(discord.PermissionKickMembers|discord.PermissionBanMembers|discord.PermissionModerateMembers) != 0 {
 		line()
 		item("Open in Mod View", false, func(layout.Context) { a.post(func() { a.moderate(id, name) }) })
+		if can.Has(discord.PermissionModerateMembers) {
+			item("Timeout "+name, true, func(layout.Context) {
+				a.post(func() {
+					a.dialog("Timeout "+name, []client.Component{input("minutes", "Timeout minutes", "10")}, func(v map[string]string) {
+						if minutes, err := strconv.Atoi(v["minutes"]); err == nil {
+							a.async(func() error { return c.Timeout(guild, id, minutes) })
+						}
+					})
+				})
+			})
+		}
 		if can.Has(discord.PermissionKickMembers) {
 			item("Kick "+name, true, confirm("Kick "+name, "Remove "+name+" from the server? They can rejoin with a new invite.", func() error { return c.Kick(guild, id) }))
 		}
@@ -269,4 +285,39 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 	a.menuInfo = false
 	flyout()
 	return layout.Dimensions{Size: size}
+}
+
+func (a *App) roleRow(gtx layout.Context, click *widget.Clickable, r discord.Role, has bool) layout.Dimensions {
+	dot := mutedColor
+	if r.Color != 0 {
+		dot = rgb(uint32(r.Color))
+	}
+	gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: 3, Bottom: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					size := image.Pt(gtx.Dp(12), gtx.Dp(12))
+					fill(gtx, dot, size, size.X/2)
+					return layout.Dimensions{Size: size}
+				}),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, textColor, font.Medium, 1, r.Name) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					size := image.Pt(gtx.Dp(18), gtx.Dp(18))
+					edge, bg := menuLine, menuColor
+					if has {
+						edge, bg = accentColor, accentColor
+					}
+					gtx.Constraints = layout.Exact(size)
+					return framed(gtx, edge, bg, func(gtx layout.Context) layout.Dimensions {
+						if has {
+							return a.label(gtx, 12, brightColor, font.Bold, 1, "✓")
+						}
+						return layout.Dimensions{Size: gtx.Constraints.Min}
+					})
+				}),
+			)
+		})
+	})
 }

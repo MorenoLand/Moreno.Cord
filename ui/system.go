@@ -99,18 +99,30 @@ func (a *App) systemRow(gtx layout.Context, m *message, name, text string) layou
 
 var joinLines = [][2]string{{"", " joined the party."}, {"", " is here."}, {"Welcome, ", ". We hope you brought pizza."}, {"A wild ", " appeared."}, {"", " just landed."}, {"", " just slid into the server."}, {"", " just showed up!"}, {"Welcome ", ". Say hi!"}, {"", " hopped into the server."}, {"Everyone welcome ", "!"}, {"Glad you're here, ", "."}, {"Good to see you, ", "."}, {"Yay you made it, ", "!"}}
 
-const waveSticker = "749054660769218631"
+var waveStickers = []struct {
+	id     discord.StickerID
+	format discord.StickerFormatType
+}{{749054660769218631, discord.StickerFormatLottie}, {751606379340365864, discord.StickerFormatLottie}, {754108890559283200, discord.StickerFormatLottie}, {781291131828699156, discord.StickerFormatAPNG}, {816087792291282944, discord.StickerFormatLottie}, {819128604311027752, discord.StickerFormatLottie}}
+
+func joinLine(id discord.MessageID) [2]string {
+	return joinLines[id.Time().UnixMilli()%int64(len(joinLines))]
+}
 
 func (a *App) joinRow(gtx layout.Context, m *message) layout.Dimensions {
 	author, wave := a.part("system/"+m.ID.String()+"author"), a.part("system/"+m.ID.String()+"wave")
 	if author.Clicked(gtx) {
 		a.post(func() { a.showProfile(m.Author.ID) })
 	}
+	var mine int64
+	if me, err := a.client.Cabinet.Me(); err == nil {
+		mine = me.ID.Time().UnixMilli()
+	}
+	sticker := waveStickers[(mine+m.ID.Time().UnixMilli())%int64(len(waveStickers))]
 	if wave.Clicked(gtx) {
 		c, channel, id := a.client, a.channel, m.ID
-		a.async(func() error { return c.Greet(channel, id, waveSticker) })
+		a.async(func() error { return c.Greet(channel, id, sticker.id.String()) })
 	}
-	line := joinLines[m.ID.Time().UnixMilli()%int64(len(joinLines))]
+	line := joinLine(m.ID)
 	words := func(size unit.Sp, s string) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Point{}
@@ -129,8 +141,11 @@ func (a *App) joinRow(gtx layout.Context, m *message) layout.Dimensions {
 					words(15, line[0]),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints.Min = image.Point{}
-						return clickable(gtx, author, func(gtx layout.Context) layout.Dimensions {
-							return a.userName(gtx, m.Author.ID, a.client.AuthorName(m.GuildID, m.Author), 15, brightColor, false, true)
+						name := a.client.AuthorName(m.GuildID, m.Author)
+						return a.memberContext(gtx, m.Author.ID, name, func(gtx layout.Context) layout.Dimensions {
+							return clickable(gtx, author, func(gtx layout.Context) layout.Dimensions {
+								return a.userName(gtx, m.Author.ID, name, 15, brightColor, false, true)
+							})
 						})
 					}),
 					words(15, line[1]),
@@ -147,7 +162,16 @@ func (a *App) joinRow(gtx layout.Context, m *message) layout.Dimensions {
 						}
 						return background(gtx, bg, 8, func(gtx layout.Context) layout.Dimensions {
 							return layout.Inset{Top: 8, Bottom: 8, Left: 14, Right: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return a.label(gtx, 14, brightColor, font.Medium, 1, "👋 Wave to say hi!")
+								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										return a.avatar(gtx, stickerURL(sticker.id, sticker.format), "", 22, 0)
+									}),
+									layout.Rigid(layout.Spacer{Width: 8}.Layout),
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										gtx.Constraints.Min = image.Point{}
+										return a.label(gtx, 14, brightColor, font.Medium, 1, "Wave to say hi!")
+									}),
+								)
 							})
 						})
 					})

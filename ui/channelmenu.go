@@ -150,7 +150,7 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 	}
 	if t.thread {
 		main.parts = nil
-		a.threadRows(gtx, main, t, done, copyText)
+		a.threadRows(gtx, main, side, t, done, copyText)
 	}
 	switch a.channelExpanded {
 	case "mute":

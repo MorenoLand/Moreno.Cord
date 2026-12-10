@@ -74,7 +74,7 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						if !t.header || guildMenuIcons[key] == "" {
-							return layout.Dimensions{}
+							return menuIcon(gtx, label, color)
 						}
 						return layout.Inset{Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, guildMenuIcons[key], 18, color) })
 					}),

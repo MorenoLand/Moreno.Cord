@@ -16,7 +16,7 @@ func main() {
 		if err := weblogin.Run(os.Args[2:]); err != nil {
 			log.Fatal(err)
 		}
-		return
+		quit()
 	}
 	go func() {
 		w := new(app.Window)
@@ -25,7 +25,7 @@ func main() {
 		if err := ui.Run(w); err != nil {
 			log.Fatal(err)
 		}
-		os.Exit(0)
+		quit()
 	}()
 	app.Main()
 }

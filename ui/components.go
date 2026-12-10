@@ -355,7 +355,13 @@ func (a *App) replyLine(gtx layout.Context, m *message) layout.Dimensions {
 	path.LineTo(f32.Pt(-float32(gtx.Dp(4)), y))
 	paint.FillShape(gtx.Ops, spoilerColor, clip.Stroke{Path: path.End(), Width: float32(gtx.Dp(2))}.Op())
 	spans := []span{{text: "Click to see attachment", color: mutedColor}}
-	if r.Content != "" {
+	if r.Type == discord.GuildMemberJoinMessage {
+		line := joinLine(r.ID)
+		spans = []span{{text: "→ " + line[0] + a.client.AuthorName(m.GuildID, r.Author) + line[1], color: mutedColor}}
+	} else if len(r.Stickers) > 0 && r.Content == "" {
+		spans = []span{{text: "Click to see sticker", color: mutedColor}}
+	}
+	if r.Content != "" && r.Type != discord.GuildMemberJoinMessage {
 		quoted := *r
 		quoted.GuildID = m.GuildID
 		spans = markdown(a.client, quoted, "", map[string]bool{})

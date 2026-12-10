@@ -6,6 +6,7 @@ require (
 	fyne.io/systray v1.12.2
 	gioui.org v0.10.3
 	gioui.org/x v0.10.3
+	github.com/Benau/go_rlottie v0.0.0-20210807002906-98c1b2421989
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/diamondburned/arikawa/v3 v3.6.1-0.20260306005901-b24e0a8447e1
 	github.com/diamondburned/ningen/v3 v3.0.1-0.20260306213430-5a08d3a709b4

@@ -3,36 +3,44 @@ package ui
 import (
 	"gioui.org/layout"
 	"github.com/diamondburned/arikawa/v3/discord"
+	"slices"
 
 	"morenocord/client"
 )
 
-func (a *App) threadRows(gtx layout.Context, main *menuList, t target, done func(func()) func(), copyText func(string) func()) {
+func (a *App) threadRows(gtx layout.Context, main, side *menuList, t target, done func(func()) func(), copyText func(string) func()) {
 	c, guild, id := a.client, a.guild, t.channel
 	noun, joining, leaving := "Thread", "Join Thread", "Leave Thread"
 	if t.post {
 		noun, joining, leaving = "Post", "Follow Post", "Unfollow Post"
 	}
 	act := func(work func() error) func() { return done(func() { a.async(work) }) }
-	main.row(gtx, "read", "Mark As Read", "", "", false, done(func() { c.MarkRead(id); a.post(a.refresh) }))
-	main.line()
-	if !a.threadJoined {
-		main.row(gtx, "join", joining, "", "", false, act(func() error { return c.JoinThread(id, true) }))
-	} else {
-		main.row(gtx, "leave", leaving, "", "", false, act(func() error { return c.JoinThread(id, false) }))
-		if a.threadMuted {
-			main.row(gtx, "unmute", "Unmute "+noun, "", "", false, act(func() error { return c.MuteThread(id, map[string]any{"muted": false}) }))
-		} else {
-			main.row(gtx, "mute", "Mute "+noun, "", "›", false, func() { a.channelExpanded = "mute" })
+	expand := func(key string) func() {
+		return func() {
+			if a.channelExpanded == key {
+				key = ""
+			}
+			a.channelExpanded = key
 		}
 	}
-	main.line()
-	main.row(gtx, "link", "Copy Link", "", "", false, copyText("https://discord.com/channels/"+guild.String()+"/"+id.String()))
 	ch, err := c.Cabinet.Channel(id)
 	manage := c.GuildPermissions(guild).Has(discord.PermissionManageThreads)
 	me, meErr := c.Cabinet.Me()
-	if manage || err == nil && meErr == nil && ch.OwnerID == me.ID {
-		main.line()
+	own := manage || err == nil && meErr == nil && ch.OwnerID == me.ID
+	forum := err == nil && c.IsForum(ch.ParentID)
+	main.row(gtx, "read", "Mark As Read", "", "", false, done(func() { c.MarkRead(id); a.post(a.refresh) }))
+	main.line()
+	favorite := "Add to Favorites"
+	if slices.Contains(a.prefs.Favorites, id) {
+		favorite = "Remove from Favorites"
+	}
+	main.row(gtx, "favorite", favorite, "", "", false, done(func() { a.toggleFavorite(id) }))
+	main.line()
+	if own {
+		main.row(gtx, "close", "Close "+noun, "", "", false, act(func() error { return c.SetThread(id, map[string]any{"archived": true}) }))
+		if manage {
+			main.row(gtx, "lock", "Lock "+noun, "", "", false, act(func() error { return c.SetThread(id, map[string]any{"archived": true, "locked": true}) }))
+		}
 		main.row(gtx, "edit", "Edit "+noun, "", "", false, done(func() {
 			a.post(func() {
 				name := input("name", noun+" Name", "")
@@ -43,10 +51,29 @@ func (a *App) threadRows(gtx layout.Context, main *menuList, t target, done func
 				a.submitText = "Save Changes"
 			})
 		}))
-		main.row(gtx, "close", "Close "+noun, "", "", false, act(func() error { return c.SetThread(id, map[string]any{"archived": true}) }))
+		if forum {
+			main.row(gtx, "tags", "Edit Tags", "", "›", false, expand("tags"))
+		}
+	}
+	main.row(gtx, "link", "Copy Link", "", "", false, copyText("https://discord.com/channels/"+guild.String()+"/"+id.String()))
+	if a.threadJoined {
+		main.line()
+		if a.threadMuted {
+			main.row(gtx, "unmute", "Unmute "+noun, "", "", false, act(func() error { return c.MuteThread(id, map[string]any{"muted": false}) }))
+		} else {
+			main.row(gtx, "mute", "Mute "+noun, "", "›", false, expand("mute"))
+		}
+		main.row(gtx, "notify", "Notification Settings", "", "›", false, expand("threadnotify"))
 	}
 	if manage {
-		main.row(gtx, "lock", "Lock "+noun, "", "", false, act(func() error { return c.SetThread(id, map[string]any{"archived": true, "locked": true}) }))
+		main.line()
+		if forum {
+			pin, flags := "Pin "+noun, 2
+			if ch.Flags&2 != 0 {
+				pin, flags = "Unpin "+noun, 0
+			}
+			main.row(gtx, "pin", pin, "", "", false, act(func() error { return c.SetThread(id, map[string]any{"flags": flags}) }))
+		}
 		main.row(gtx, "delete", "Delete "+noun, "", "", true, done(func() {
 			a.post(func() {
 				a.dialog("Delete "+noun, []client.Component{{Type: 10, Content: "Are you sure you want to delete " + t.name + "? This cannot be undone."}}, func(map[string]string) { a.async(func() error { return c.DeleteChannelNow(id) }) })
@@ -55,5 +82,38 @@ func (a *App) threadRows(gtx layout.Context, main *menuList, t target, done func
 		}))
 	}
 	main.line()
-	main.row(gtx, "id", "Copy "+noun+" ID", "", "", false, copyText(id.String()))
+	if a.threadJoined {
+		main.row(gtx, "leave", leaving, "", "", false, act(func() error { return c.JoinThread(id, false) }))
+	} else {
+		main.row(gtx, "join", joining, "", "", false, act(func() error { return c.JoinThread(id, true) }))
+	}
+	main.line()
+	main.row(gtx, "id", "Copy Thread ID", "", "", false, copyText(id.String()))
+	switch a.channelExpanded {
+	case "threadnotify":
+		for _, n := range []struct {
+			label string
+			flags int
+		}{{"All Messages", 2}, {"Only @mentions", 4}, {"Nothing", 8}} {
+			side.row(gtx, n.label, n.label, "", "", false, act(func() error { return c.MuteThread(id, map[string]any{"flags": n.flags}) }))
+		}
+	case "tags":
+		parent, parentErr := c.Cabinet.Channel(ch.ParentID)
+		if parentErr != nil {
+			return
+		}
+		for _, tag := range parent.AvailableTags {
+			on := slices.Contains(ch.AppliedTags, tag.ID)
+			if tag.Moderated && !manage {
+				continue
+			}
+			side.row(gtx, "tag/"+tag.ID.String(), tag.Name, "", checkMark(on), false, act(func() error {
+				applied := slices.DeleteFunc(slices.Clone(ch.AppliedTags), func(t discord.TagID) bool { return t == tag.ID })
+				if !on {
+					applied = append(applied, tag.ID)
+				}
+				return c.SetThread(id, map[string]any{"applied_tags": applied})
+			}))
+		}
+	}
 }

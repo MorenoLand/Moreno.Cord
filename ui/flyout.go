@@ -2,6 +2,8 @@ package ui
 
 import (
 	"image"
+	"image/color"
+	"strings"
 
 	"gioui.org/font"
 	"gioui.org/layout"
@@ -31,6 +33,7 @@ func (m *menuList) row(gtx layout.Context, key, label, sub, mark string, danger 
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return menuIcon(gtx, label, color) }),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					if sub != "" {
 						return a.twoLines(gtx, label, sub, color)
@@ -44,6 +47,19 @@ func (m *menuList) row(gtx layout.Context, key, label, sub, mark string, danger 
 			)
 		})
 	}))
+}
+
+func menuIcon(gtx layout.Context, label string, color color.NRGBA) layout.Dimensions {
+	name := ""
+	switch {
+	case strings.HasPrefix(label, "Copy ") && strings.HasSuffix(label, " ID"):
+		name = "IdIcon"
+	case label == "Add to Favorites" || label == "Remove from Favorites":
+		name = "StarIcon"
+	default:
+		return layout.Dimensions{}
+	}
+	return layout.Inset{Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 18, color) })
 }
 
 func (m *menuList) line() {
@@ -82,9 +98,13 @@ func (a *App) flyout(gtx layout.Context, size image.Point, main, side []layout.F
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, main...)
 	})
 	at := image.Pt(min(a.menuAt.X, size.X-dims.Size.X), max(min(a.menuAt.Y-gtx.Dp(32), size.Y-dims.Size.Y-gtx.Dp(4)), 0))
-	offset := op.Offset(at).Push(gtx.Ops)
-	call.Add(gtx.Ops)
-	offset.Pop()
+	if len(main) > 0 {
+		offset := op.Offset(at).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		offset.Pop()
+	} else {
+		dims.Size = image.Pt(-gtx.Dp(4), 0)
+	}
 	if len(side) == 0 {
 		return
 	}
