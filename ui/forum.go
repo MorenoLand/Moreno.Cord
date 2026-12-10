@@ -10,6 +10,7 @@ import (
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -18,13 +19,15 @@ import (
 )
 
 func (a *App) loadPosts() {
-	c, id, session, byCreate := a.client, a.channel, a.session, a.byCreate
+	c, id, session, byCreate := a.client, a.forumID, a.session, a.byCreate
 	a.async(func() error {
 		posts, tags, err := c.Posts(id, byCreate)
 		canSend := c.CanSend(id)
 		a.post(func() {
-			if session == a.session && id == a.channel {
-				a.posts, a.tags, a.canSend = posts, tags, canSend
+			if session == a.session && id == a.forumID {
+				if a.posts, a.tags = posts, tags; a.forum {
+					a.canSend = canSend
+				}
 			}
 		})
 		return err
@@ -74,7 +77,7 @@ func (a *App) forumView(gtx layout.Context) layout.Dimensions {
 	if a.postClick.Clicked(gtx) && a.canSend {
 		title, body := strings.TrimSpace(a.postTitle.Text()), strings.TrimSpace(a.postBody.Text())
 		if title != "" && body != "" {
-			c, id := a.client, a.channel
+			c, id := a.client, a.forumID
 			a.postTitle.SetText("")
 			a.postBody.SetText("")
 			a.composingPost = false
@@ -93,24 +96,33 @@ func (a *App) forumView(gtx layout.Context) layout.Dimensions {
 	}
 	rows := []layout.Widget{
 		func(gtx layout.Context) layout.Dimensions {
-			hint := "Search or create a post…"
+			hint := "Search or create a post..."
 			if a.composingPost {
 				hint = "Post title"
 			}
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return a.field(gtx, material.Editor(a.theme, &a.postTitle, hint))
-				}),
-				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					label := "New Post"
-					if a.composingPost {
-						label = "Cancel"
-					}
-					gtx.Constraints.Min.X = 0
-					return a.button(gtx, &a.postNew, label)
-				}),
-			)
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return framed(gtx, rgb(0x2e2f34), rgb(0x1c1d21), func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: 14, Right: 10, Top: 10, Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "MagnifyingGlassIcon", 22, mutedColor) }),
+						layout.Rigid(layout.Spacer{Width: 10}.Layout),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							editor := material.Editor(a.theme, &a.postTitle, hint)
+							editor.HintColor, editor.TextSize = mutedColor, 16
+							return editor.Layout(gtx)
+						}),
+						layout.Rigid(layout.Spacer{Width: 8}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							label := "New Post"
+							if a.composingPost {
+								label = "Cancel"
+							}
+							gtx.Constraints.Min.X = 0
+							return a.button(gtx, &a.postNew, label)
+						}),
+					)
+				})
+			})
 		},
 	}
 	if a.composingPost {
@@ -123,28 +135,7 @@ func (a *App) forumView(gtx layout.Context) layout.Dimensions {
 			func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &a.postClick, "Post") },
 		)
 	}
-	rows = append(rows, func(gtx layout.Context) layout.Dimensions {
-		sort := "↕ Recent Activity"
-		if a.byCreate {
-			sort = "↕ Date Posted"
-		}
-		chips := []layout.Widget{func(gtx layout.Context) layout.Dimensions { return a.chip(gtx, &a.postSort, sort, false) }}
-		for _, t := range a.tags {
-			click := a.part("tag/" + t.ID.String())
-			if click.Clicked(gtx) {
-				if a.tagFilter == t.ID {
-					a.tagFilter = 0
-				} else {
-					a.tagFilter = t.ID
-				}
-				gtx.Execute(op.InvalidateCmd{})
-			}
-			chips = append(chips, func(gtx layout.Context) layout.Dimensions {
-				return a.chip(gtx, click, strings.TrimSpace(t.Emoji+" "+t.Name), a.tagFilter == t.ID)
-			})
-		}
-		return layout.Inset{Top: 12, Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return wrapWidgets(gtx, chips) })
-	}, func(gtx layout.Context) layout.Dimensions {
+	rows = append(rows, a.forumFilters, func(gtx layout.Context) layout.Dimensions {
 		return a.label(gtx, 13, alertColor, font.Normal, 2, a.chatError)
 	})
 	older := false
@@ -164,14 +155,66 @@ func (a *App) forumView(gtx layout.Context) layout.Dimensions {
 	})
 }
 
+func (a *App) forumFilters(gtx layout.Context) layout.Dimensions {
+	all := a.part("tags/all")
+	if a.postSort.Clicked(gtx) {
+		a.sortOpen = !a.sortOpen
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if all.Clicked(gtx) {
+		a.allTags = !a.allTags
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	chips := []layout.Widget{func(gtx layout.Context) layout.Dimensions {
+		return a.chip(gtx, &a.postSort, "Sort & View ▾", a.sortOpen)
+	}}
+	if a.sortOpen {
+		for i, label := range []string{"Recent Activity", "Date Posted"} {
+			click := a.part("sort/" + label)
+			if click.Clicked(gtx) {
+				a.byCreate, a.sortOpen = i == 1, false
+				a.post(a.loadPosts)
+			}
+			chips = append(chips, func(gtx layout.Context) layout.Dimensions { return a.chip(gtx, click, label, a.byCreate == (i == 1)) })
+		}
+	}
+	var tags []layout.Widget
+	width := gtx.Dp(190)
+	for _, t := range a.tags {
+		click := a.part("tag/" + t.ID.String())
+		if click.Clicked(gtx) {
+			if a.tagFilter == t.ID {
+				a.tagFilter = 0
+			} else {
+				a.tagFilter = t.ID
+			}
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		width += gtx.Dp(unit.Dp(36 + 7*len([]rune(t.Name))))
+		if a.allTags || width < gtx.Constraints.Max.X || a.tagFilter == t.ID {
+			tags = append(tags, func(gtx layout.Context) layout.Dimensions {
+				return a.chip(gtx, click, strings.TrimSpace(t.Emoji+" "+t.Name), a.tagFilter == t.ID)
+			})
+		}
+	}
+	if len(a.tags) > 0 {
+		tags = append(tags, func(gtx layout.Context) layout.Dimensions { return a.chip(gtx, all, "All ▾", a.allTags) })
+	}
+	return layout.Inset{Top: 12, Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return wrapWidgets(gtx, append(chips, tags...)) })
+}
+
 func (a *App) postRow(gtx layout.Context, p client.Post) layout.Dimensions {
 	c := click(a.postClicks, p.ID)
 	if c.Clicked(gtx) {
+		p.Unread = false
 		a.post(func() { a.openChannel(p.ID) })
 	}
-	bg := sideColor
-	if c.Hovered() {
-		bg = hoverColor
+	bg, edge, title := rgb(0x1c1d21), rgb(0x2e2f34), mutedColor
+	if p.Unread {
+		title = brightColor
+	}
+	if c.Hovered() || p.ID == a.channel {
+		bg, edge = rgb(0x28292e), rgb(0x45464d)
 	}
 	body := func(gtx layout.Context) layout.Dimensions {
 		var parts []layout.FlexChild
@@ -189,7 +232,7 @@ func (a *App) postRow(gtx layout.Context, p client.Post) layout.Dimensions {
 				return wrapWidgets(gtx, chips)
 			})
 		}
-		add(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 18, brightColor, font.Bold, 2, p.Name) })
+		add(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 17, title, font.SemiBold, 2, p.Name) })
 		if p.Author != "" {
 			add(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{}.Layout(gtx,
@@ -204,31 +247,85 @@ func (a *App) postRow(gtx layout.Context, p client.Post) layout.Dimensions {
 			})
 		}
 		add(func(gtx layout.Context) layout.Dimensions {
-			line := "💬 " + strconv.Itoa(p.Count) + "  ·  " + age(discord.Snowflake(p.ID).Time())
-			if p.Reaction != "" {
-				line = p.Reaction + " " + strconv.Itoa(p.Reactions) + "   " + line
-			}
-			return a.label(gtx, 12, mutedColor, font.Medium, 1, line)
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if p.Reaction == "" {
+						return layout.Dimensions{}
+					}
+					return layout.Inset{Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
+							return layout.Inset{Left: 8, Right: 8, Top: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								gtx.Constraints.Min = image.Point{}
+								return a.label(gtx, 12, textColor, font.Medium, 1, p.Reaction+" "+strconv.Itoa(p.Reactions))
+							})
+						})
+					})
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ChatIcon", 15, textColor) }),
+				layout.Rigid(layout.Spacer{Width: 5}.Layout),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 12, textColor, font.Medium, 1, strconv.Itoa(p.Count))
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 12, mutedColor, font.Normal, 1, "  ·  "+age(discord.Snowflake(p.ID).Time()))
+				}),
+			)
 		})
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 	}
 	return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
-			return background(gtx, bg, 10, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{}.Layout(gtx,
-						layout.Flexed(1, body),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							if p.Image == "" {
-								return layout.Dimensions{}
-							}
-							return layout.Inset{Left: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, p.Image, "", 72, 8) })
-						}),
-					)
+			return background(gtx, edge, 16, func(gtx layout.Context) layout.Dimensions {
+				return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return background(gtx, bg, 15, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min.X = gtx.Constraints.Max.X
+						return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{}.Layout(gtx,
+								layout.Flexed(1, body),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									if p.Image == "" {
+										return layout.Dimensions{}
+									}
+									return layout.Inset{Left: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, p.Image, "", 72, 8) })
+								}),
+							)
+						})
+					})
 				})
 			})
 		})
 	})
+}
+
+func (a *App) threadSide(gtx layout.Context, hint string) layout.Dimensions {
+	closing := a.part("thread/close")
+	if closing.Clicked(gtx) {
+		parent := a.split
+		a.post(func() { a.openChannel(parent) })
+	}
+	width := gtx.Constraints.Max.X * 45 / 100
+	gtx.Constraints = layout.Exact(image.Pt(width, gtx.Constraints.Max.Y))
+	fill(gtx, chatColor, gtx.Constraints.Max, 0)
+	fill(gtx, borderColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: 16, Right: 8, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 15, brightColor, font.Bold, 1, a.channelName)
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.glyphButton(gtx, closing, "XSmallIcon", "Close", false)
+					}),
+				)
+			})
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			size := image.Pt(gtx.Constraints.Max.X, 1)
+			fill(gtx, borderColor, size, 0)
+			return layout.Dimensions{Size: size}
+		}),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.timeline(gtx, hint) }),
+	)
 }

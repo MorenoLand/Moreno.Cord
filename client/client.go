@@ -26,8 +26,9 @@ const buildNumber = 649389
 var channelTypes = []discord.ChannelType{discord.GuildText, discord.GuildAnnouncement, discord.GuildVoice, discord.GuildForum, discord.GuildCategory}
 
 type Client struct {
-	QuietReplies atomic.Bool
-	hidden       sync.Map
+	joined, joinedGuilds sync.Map
+	QuietReplies         atomic.Bool
+	hidden               sync.Map
 	*ningen.State
 	users, looks, stickers, nicks sync.Map
 	indexes                       sync.Map
@@ -86,6 +87,9 @@ func Connect(token string, handle func(gateway.Event)) (*Client, error) {
 			}
 			if strings.HasPrefix(string(raw.OriginalType), "CALL_") {
 				out.showRing(raw.Raw)
+			}
+			if raw.OriginalType == "THREAD_LIST_SYNC" {
+				out.learnThreads(raw.Raw)
 			}
 			if raw.OriginalType != "READY" {
 				out.learn(raw.Raw)
@@ -235,7 +239,7 @@ func (c *Client) GuildChannels(guildID discord.GuildID) ([]Channel, error) {
 			}
 			list = append(list, entry)
 			for _, t := range threads[ch.ID] {
-				if ch.Type != discord.GuildForum || t.ThreadMember != nil {
+				if ch.Type != discord.GuildForum || t.ThreadMember != nil || c.Joined(t.ID) {
 					entry := c.entry(t, t.Name)
 					entry.Thread = true
 					list = append(list, entry)

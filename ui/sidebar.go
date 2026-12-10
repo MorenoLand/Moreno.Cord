@@ -72,6 +72,18 @@ func (a *App) selectGuild(id discord.GuildID) {
 	}
 	a.openChannel(a.last[id])
 	a.refresh()
+	if id.IsValid() {
+		c, session := a.client, a.session
+		go func() {
+			if c.LoadJoined(id) {
+				a.post(func() {
+					if session == a.session && a.guild == id {
+						a.refresh()
+					}
+				})
+			}
+		}()
+	}
 }
 
 func (a *App) refresh() {

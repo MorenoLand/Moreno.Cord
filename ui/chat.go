@@ -42,6 +42,8 @@ type chat struct {
 	typing                  map[discord.UserID]time.Time
 	fetching, complete      bool
 	canSend, focus          bool
+	forumID, split          discord.ChannelID
+	allTags, sortOpen       bool
 	textMenu                byte
 	keepPicking             bool
 	sentTyping              time.Time
@@ -85,6 +87,13 @@ func (a *App) openChannel(id discord.ChannelID) {
 	}
 	closeFiles(a.files)
 	a.channel, a.messages, a.fetching, a.complete, a.canSend, a.chatError = id, nil, false, false, false, ""
+	parent := discord.ChannelID(0)
+	if id.IsValid() {
+		parent = a.client.ForumOf(id)
+	}
+	keep := parent.IsValid() && (parent == a.split || a.forum && parent == a.forumID)
+	posts, tags, tagFilter, position := a.posts, a.tags, a.tagFilter, a.postList.Position
+	a.split, a.forumID = parent, 0
 	a.tags, a.tagFilter, a.composingPost = nil, 0, false
 	a.lastRead, a.firstNew, a.newCount, a.boostsGuild, a.recentGuild = 0, 0, 0, 0, 0
 	if id.IsValid() {
@@ -95,6 +104,9 @@ func (a *App) openChannel(id discord.ChannelID) {
 	a.files, a.posts, a.forum, a.deleting, a.composing, a.message, a.reactor = nil, nil, false, 0, false, nil, nil
 	a.list.Position, a.postList.Position = layout.Position{}, layout.Position{}
 	a.seeking, a.detached = 0, false
+	if keep {
+		a.posts, a.tags, a.tagFilter, a.postList.Position = posts, tags, tagFilter, position
+	}
 	clear(a.typing)
 	a.composer.SetText(a.drafts[id])
 	a.resetPanel()
@@ -116,8 +128,13 @@ func (a *App) openChannel(id discord.ChannelID) {
 	a.prefs.save()
 	a.loadMembers()
 	if a.forum = a.client.IsForum(id); a.forum {
+		a.forumID = id
 		a.loadPosts()
 	} else {
+		a.forumID = parent
+		if parent.IsValid() && !keep {
+			a.loadPosts()
+		}
 		a.fetch(0)
 	}
 }
@@ -259,10 +276,26 @@ func (a *App) mainView(gtx layout.Context) layout.Dimensions {
 		return r
 	}, a.channelName)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.chatHeader(gtx, a.channelName, ch) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if a.split.IsValid() {
+				if forum, err := a.client.Cabinet.Channel(a.split); err == nil {
+					return a.chatHeader(gtx, forum.Name, forum)
+				}
+			}
+			return a.chatHeader(gtx, a.channelName, ch)
+		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.callStage(gtx, ch) }),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = gtx.Constraints.Max
+			if a.split.IsValid() {
+				return layout.Flex{}.Layout(gtx,
+					layout.Flexed(1, a.forumView),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.threadSide(gtx, "Send a message in \""+a.channelName+"\"") }),
+				)
+			}
+			if a.forum {
+				return a.forumView(gtx)
+			}
 			return layout.Flex{}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					if a.forum {

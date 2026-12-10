@@ -117,6 +117,10 @@ func (a *App) panelView(gtx layout.Context) layout.Dimensions {
 
 func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) layout.Dimensions {
 	id := a.channel
+	if a.split.IsValid() {
+		id = a.split
+	}
+	forum := ch != nil && ch.Type == discord.GuildForum
 	if a.pinClick.Clicked(gtx) {
 		if a.pinsOpen {
 			a.pinsOpen = false
@@ -156,6 +160,9 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 				}
 				return a.avatar(gtx, icon, name, 24, 12)
 			}
+			if forum {
+				return glyph(gtx, "ChatIcon", 22, mutedColor)
+			}
 			return a.label(gtx, 18, mutedColor, font.Normal, 1, "#")
 		}), layout.Rigid(layout.Spacer{Width: 10}.Layout), layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 15, brightColor, font.Bold, 1, name)
@@ -188,9 +195,14 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 			if a.client.Muted(id) {
 				muted = "BellSlashIcon"
 			}
-			parts = append(parts, button(threads, "ThreadIcon", "Threads", false), button(bell, muted, "Notification Settings", a.menu != nil && a.menu.bell))
+			if !forum {
+				parts = append(parts, button(threads, "ThreadIcon", "Threads", false))
+			}
+			parts = append(parts, button(bell, muted, "Notification Settings", a.menu != nil && a.menu.bell))
 		}
-		parts = append(parts, button(&a.pinClick, "PinIcon", "Pinned Messages", a.pinsOpen))
+		if !forum {
+			parts = append(parts, button(&a.pinClick, "PinIcon", "Pinned Messages", a.pinsOpen))
+		}
 		if ch != nil && ch.Type == discord.GroupDM {
 			add := a.part("header/invite")
 			if add.Clicked(gtx) {

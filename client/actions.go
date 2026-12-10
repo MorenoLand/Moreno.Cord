@@ -11,6 +11,7 @@ import (
 	"github.com/diamondburned/arikawa/v3/discord"
 	"github.com/diamondburned/arikawa/v3/utils/httputil"
 	"github.com/diamondburned/arikawa/v3/utils/sendpart"
+	"github.com/diamondburned/ningen/v3"
 	"github.com/diamondburned/ningen/v3/states/member"
 )
 
@@ -31,7 +32,7 @@ type Post struct {
 	AuthorID                               discord.UserID
 	Count, Reactions                       int
 	Tags                                   []Tag
-	Old                                    bool
+	Old, Unread                            bool
 }
 
 type Member struct {
@@ -95,6 +96,7 @@ func (c *Client) Find(channelID discord.ChannelID, query string) ([]discord.Mess
 func (c *Client) Posts(forumID discord.ChannelID, byCreation bool) ([]Post, []Tag, error) {
 	var res struct {
 		Threads []discord.Channel `json:"threads"`
+		Members []threadMember    `json:"members"`
 	}
 	order := "last_message_time"
 	if byCreation {
@@ -128,11 +130,12 @@ func (c *Client) Posts(forumID discord.ChannelID, byCreation bool) ([]Post, []Ta
 	if len(ids) > 0 {
 		c.RequestJSON(&data, "POST", api.EndpointChannels+forumID.String()+"/post-data", httputil.WithJSONBody(map[string]any{"thread_ids": ids}))
 	}
+	c.join(res.Members)
 	posts := make([]Post, len(res.Threads))
 	for i, t := range res.Threads {
 		t.GuildID = forum.GuildID
 		c.Cabinet.ChannelSet(&t, false)
-		p := Post{ID: t.ID, Name: t.Name, Count: t.MessageCount, Old: t.ThreadMetadata != nil && t.ThreadMetadata.Archived}
+		p := Post{ID: t.ID, Name: t.Name, Count: t.MessageCount, Old: t.ThreadMetadata != nil && t.ThreadMetadata.Archived, Unread: c.ChannelIsUnread(t.ID, ningen.UnreadOpts{}) != ningen.ChannelRead}
 		for _, id := range t.AppliedTags {
 			p.Tags = append(p.Tags, byID[id])
 		}
@@ -254,6 +257,7 @@ func (c *Client) JoinThread(id discord.ChannelID, join bool) error {
 	if join {
 		method = "PUT"
 	}
+	c.joined.Store(id, join)
 	return c.FastRequest(method, api.EndpointChannels+id.String()+"/thread-members/@me")
 }
 
