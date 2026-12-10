@@ -32,6 +32,7 @@ const (
 	menuReact = iota
 	menuReply
 	menuThread
+	menuEndPoll
 	menuEdit
 	menuCopy
 	menuForward
@@ -192,6 +193,8 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 		case menuThread:
 			a.cancelCompose()
 			a.threading, a.focus, a.message = id, true, nil
+		case menuEndPoll:
+			done(func() error { return c.EndPoll(channel, id) })
 		case menuViewThread:
 			a.message = nil
 			done(func() error {
@@ -343,6 +346,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				item(menuViewThread, "View Thread", "ThreadIcon")
 			} else if guild && c.Offline().HasPermissions(channel, discord.PermissionCreatePublicThreads) {
 				item(menuThread, "Create Thread", "ThreadIcon")
+			}
+			if e := c.Extra(id); e.HasPoll && !e.PollEnded && (mine || manage) {
+				item(menuEndPoll, "End Poll Now", "ChatIcon")
 			}
 			line()
 			item(menuCopy, "Copy Text", "CopyIcon")

@@ -6,12 +6,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
 )
 
 type Extra struct {
 	Forwarded *discord.Message
 	Poll      string
+	HasPoll   bool
+	PollEnded bool
 	Lasted    string
 }
 
@@ -20,6 +23,18 @@ func (c *Client) Extra(id discord.MessageID) Extra {
 		return e.(Extra)
 	}
 	return Extra{}
+}
+
+func (c *Client) EndPoll(channelID discord.ChannelID, messageID discord.MessageID) error {
+	if err := c.FastRequest("POST", api.EndpointChannels+channelID.String()+"/polls/"+messageID.String()+"/expire"); err != nil {
+		return err
+	}
+	if e, ok := c.extras.Load(messageID); ok {
+		extra := e.(Extra)
+		extra.PollEnded = true
+		c.extras.Store(messageID, extra)
+	}
+	return nil
 }
 
 func (c *Client) recordExtra(message map[string]any) {
@@ -41,6 +56,10 @@ func (c *Client) recordExtra(message map[string]any) {
 					Text string `json:"text"`
 				} `json:"poll_media"`
 			} `json:"answers"`
+			Results struct {
+				Finalized bool `json:"is_finalized"`
+			} `json:"results"`
+			Expiry *time.Time `json:"expiry"`
 		} `json:"poll"`
 		Timestamp time.Time `json:"timestamp"`
 		Call      *struct {
@@ -59,7 +78,8 @@ func (c *Client) recordExtra(message map[string]any) {
 		for _, a := range m.Poll.Answers {
 			lines = append(lines, "• "+a.Media.Text)
 		}
-		e.Poll = strings.Join(lines, "\n")
+		e.Poll, e.HasPoll = strings.Join(lines, "\n"), true
+		e.PollEnded = m.Poll.Results.Finalized || m.Poll.Expiry != nil && m.Poll.Expiry.Before(time.Now())
 	}
 	if m.Call != nil && m.Call.Ended != nil {
 		e.Lasted = lasted(m.Call.Ended.Sub(m.Timestamp))
