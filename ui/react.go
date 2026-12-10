@@ -33,6 +33,7 @@ const (
 	menuReply
 	menuThread
 	menuEndPoll
+	menuOfficial
 	menuEdit
 	menuCopy
 	menuForward
@@ -195,6 +196,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			a.threading, a.focus, a.message = id, true, nil
 		case menuEndPoll:
 			done(func() error { return c.EndPoll(channel, id) })
+		case menuOfficial:
+			official := m.Flags&discord.MessageFlags(1<<19) == 0
+			done(func() error { return c.SetOfficial(channel, id, m.Flags, official) })
 		case menuViewThread:
 			a.message = nil
 			done(func() error {
@@ -349,6 +353,13 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			}
 			if e := c.Extra(id); e.HasPoll && !e.PollEnded && (mine || manage) {
 				item(menuEndPoll, "End Poll Now", "ChatIcon")
+			}
+			if ch, err := c.Cabinet.Channel(channel); err == nil && ch.Type == discord.GuildAnnouncement && m.GuildID.IsValid() && c.GuildPermissions(m.GuildID)&discord.Permissions(1<<53) != 0 {
+				label := "Mark as Official"
+				if m.Flags&discord.MessageFlags(1<<19) != 0 {
+					label = "Unmark as Official"
+				}
+				item(menuOfficial, label, "FlagIcon")
 			}
 			line()
 			item(menuCopy, "Copy Text", "CopyIcon")

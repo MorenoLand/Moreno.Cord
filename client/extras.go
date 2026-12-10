@@ -8,6 +8,7 @@ import (
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/utils/httputil"
 )
 
 type Extra struct {
@@ -35,6 +36,17 @@ func (c *Client) EndPoll(channelID discord.ChannelID, messageID discord.MessageI
 		c.extras.Store(messageID, extra)
 	}
 	return nil
+}
+
+const guildOfficialFlag discord.MessageFlags = 1 << 19
+
+func (c *Client) SetOfficial(channelID discord.ChannelID, messageID discord.MessageID, flags discord.MessageFlags, official bool) error {
+	if official {
+		flags |= guildOfficialFlag
+	} else {
+		flags &^= guildOfficialFlag
+	}
+	return c.FastRequest("PATCH", api.EndpointChannels+channelID.String()+"/messages/"+messageID.String(), httputil.WithJSONBody(map[string]any{"flags": flags}))
 }
 
 func (c *Client) recordExtra(message map[string]any) {
