@@ -27,10 +27,23 @@ type memberMenu struct {
 	menuInvite     bool
 	menuCard       bool
 	menuInfo       bool
+	menuApps       bool
 	inviteList     widget.List
 	memberAt       image.Point
 	memberShade    widget.Clickable
 	memberContexts map[discord.UserID]*discord.UserID
+}
+
+func (a *App) loadUserApps(channel discord.ChannelID) {
+	c, session, guild := a.client, a.session, a.guild
+	go func() {
+		list := c.UserCommands(channel, guild)
+		a.post(func() {
+			if session == a.session && channel == a.channel {
+				a.userApps = list
+			}
+		})
+	}()
 }
 
 func (a *App) memberContext(gtx layout.Context, id discord.UserID, name string, w layout.Widget) layout.Dimensions {
@@ -53,7 +66,7 @@ func (a *App) userContext(gtx layout.Context, tag *discord.UserID, id discord.Us
 		}
 		if e, ok := e.(pointer.Event); ok && e.Buttons.Contain(pointer.ButtonSecondary) {
 			a.menuMember, a.menuName, a.memberAt, a.menuRoles, a.menuCard = id, name, a.mouse, false, false
-			a.menuInvite = false
+			a.menuInvite, a.menuApps = false, false
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
@@ -169,6 +182,14 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 				}
 			}
 		}
+		if a.menuApps {
+			for i, cmd := range a.userApps {
+				cmd, key := cmd, "app/"+strconv.Itoa(i)
+				row(key, cmd.Name, cmd.App, "", false, false, func(layout.Context) {
+					a.async(func() error { return c.RunUserCommand(cmd, a.channel, a.guild, id) })
+				})
+			}
+		}
 		if a.menuInfo {
 			row("copy/id", "Copy User ID", "", "", false, false, copyText(id.String()))
 			row("copy/name", "Copy Username", "", "", false, false, copyText(c.User(id).Username))
@@ -217,7 +238,10 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 	if a.menuCard {
 		item("View Full Profile", false, func(layout.Context) { a.post(func() { a.openFullProfile(id) }) })
 		item("Share Profile", false, copyText("https://discord.com/users/"+id.String()))
-		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite, a.menuInfo = !a.menuInvite, false })
+		if len(a.userApps) > 0 {
+			row("apps", "Apps", "", "›", false, true, func(layout.Context) { a.menuApps, a.menuInvite, a.menuInfo = !a.menuApps, false, false })
+		}
+		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite, a.menuInfo, a.menuApps = !a.menuInvite, false, false })
 		line()
 		ignore()
 		if c.User(id).Bot {
@@ -248,6 +272,9 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		line()
 	}
 	item("Profile", false, func(layout.Context) { a.post(func() { a.openFullProfile(id) }) })
+	if len(a.userApps) > 0 {
+		row("apps", "Apps", "", "›", false, true, func(layout.Context) { a.menuApps, a.menuInvite, a.menuInfo = !a.menuApps, false, false })
+	}
 	if a.channel.IsValid() && a.canSend {
 		item("Mention", false, func(layout.Context) {
 			if a.mentioned == nil {

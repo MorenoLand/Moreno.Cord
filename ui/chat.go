@@ -64,6 +64,7 @@ type chat struct {
 	membersClick            widget.Clickable
 	inviting                discord.ChannelID
 	channelName             string
+	userApps                []client.Command
 	emojiClicks             []widget.Clickable
 	emojiList               widget.List
 	forum                   bool
@@ -113,6 +114,7 @@ func (a *App) openChannel(id discord.ChannelID) {
 		}
 	}
 	a.files, a.posts, a.forum, a.deleting, a.composing, a.message, a.reactor = nil, nil, false, 0, false, nil, nil
+	a.userApps = nil
 	a.list.Position, a.postList.Position = layout.Position{}, layout.Position{}
 	a.seeking, a.detached = 0, false
 	if keep {
@@ -124,6 +126,7 @@ func (a *App) openChannel(id discord.ChannelID) {
 	if !id.IsValid() {
 		return
 	}
+	a.loadUserApps(id)
 	a.last[a.guild], a.focus = id, true
 	if a.guild.IsValid() && id.IsValid() && a.prefs.Last[a.guild] != id {
 		if a.prefs.Last == nil {

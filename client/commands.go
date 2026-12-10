@@ -29,7 +29,7 @@ type Option struct {
 type Command struct {
 	Name, Info, App, Icon string
 	Options               []Option
-	message               bool
+	message, user         bool
 	path                  []Option
 	raw                   map[string]any
 }
@@ -60,10 +60,10 @@ func (c *Client) commandIndex(url string) []Command {
 			Options       []Option `json:"options"`
 		}
 		var full map[string]any
-		if json.Unmarshal(raw, &head) != nil || json.Unmarshal(raw, &full) != nil || head.Type != 1 && head.Type != 3 {
+		if json.Unmarshal(raw, &head) != nil || json.Unmarshal(raw, &full) != nil || head.Type != 1 && head.Type != 2 && head.Type != 3 {
 			continue
 		}
-		base := Command{Name: head.Name, Info: head.Info, Options: head.Options, raw: full}
+		base := Command{Name: head.Name, Info: head.Info, Options: head.Options, user: head.Type == 2, raw: full}
 		for _, app := range index.Applications {
 			if app.ID == head.ApplicationID {
 				base.App = app.Name
@@ -72,7 +72,7 @@ func (c *Client) commandIndex(url string) []Command {
 				}
 			}
 		}
-		if base.message = head.Type == 3; base.message {
+		if base.message = head.Type == 3; base.message || base.user {
 			list = append(list, base)
 			continue
 		}
@@ -99,7 +99,11 @@ func flatten(base Command) (list []Command) {
 }
 
 func (c *Client) Commands(channelID discord.ChannelID, guildID discord.GuildID) []Command {
-	return slices.DeleteFunc(slices.Clone(c.allCommands(channelID, guildID)), func(cmd Command) bool { return cmd.message })
+	return slices.DeleteFunc(slices.Clone(c.allCommands(channelID, guildID)), func(cmd Command) bool { return cmd.message || cmd.user })
+}
+
+func (c *Client) UserCommands(channelID discord.ChannelID, guildID discord.GuildID) []Command {
+	return slices.DeleteFunc(slices.Clone(c.allCommands(channelID, guildID)), func(cmd Command) bool { return !cmd.user })
 }
 
 func (c *Client) MessageCommands(channelID discord.ChannelID, guildID discord.GuildID) []Command {
@@ -112,6 +116,19 @@ func (c *Client) RunMessageCommand(cmd Command, channelID discord.ChannelID, gui
 		"type": 2, "application_id": cmd.raw["application_id"], "channel_id": channelID.String(), "session_id": session,
 		"nonce": strconv.FormatInt((time.Now().UnixMilli()-1420070400000)<<22, 10),
 		"data":  map[string]any{"version": cmd.raw["version"], "id": cmd.raw["id"], "name": cmd.raw["name"], "type": 3, "target_id": target.String(), "options": []any{}, "application_command": cmd.raw, "attachments": []any{}},
+	}
+	if guildID.IsValid() {
+		body["guild_id"] = guildID.String()
+	}
+	return c.FastRequest("POST", api.Endpoint+"interactions", httputil.WithJSONBody(body))
+}
+
+func (c *Client) RunUserCommand(cmd Command, channelID discord.ChannelID, guildID discord.GuildID, target discord.UserID) error {
+	session, _ := c.session.Load().(string)
+	body := map[string]any{
+		"type": 2, "application_id": cmd.raw["application_id"], "channel_id": channelID.String(), "session_id": session,
+		"nonce": strconv.FormatInt((time.Now().UnixMilli()-1420070400000)<<22, 10),
+		"data":  map[string]any{"version": cmd.raw["version"], "id": cmd.raw["id"], "name": cmd.raw["name"], "type": 2, "target_id": target.String(), "options": []any{}, "application_command": cmd.raw, "attachments": []any{}},
 	}
 	if guildID.IsValid() {
 		body["guild_id"] = guildID.String()
