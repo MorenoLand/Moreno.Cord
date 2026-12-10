@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"runtime"
 	"runtime/debug"
+	"unsafe"
 
 	"fyne.io/systray"
 	"golang.org/x/sys/windows"
@@ -12,7 +13,7 @@ import (
 //go:embed assets/icon.ico
 var trayIcon []byte
 
-const wmClose, swHide, swShow, swRestore = 0x10, 0, 5, 9
+const wmClose, wmPositioned, wmFrame, swHide, swShow, swRestore = 0x10, 0x47, 0x8001, 0, 5, 9
 
 var (
 	setWindowLong    = user32.NewProc("SetWindowLongPtrW")
@@ -21,6 +22,7 @@ var (
 	foregroundWindow = user32.NewProc("SetForegroundWindow")
 	isIconic         = user32.NewProc("IsIconic")
 	postMessage      = user32.NewProc("PostMessageW")
+	extendFrame      = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmExtendFrameIntoClientArea")
 )
 
 func (a *App) startTray() {
@@ -56,11 +58,20 @@ func (a *App) hook(hwnd uintptr) {
 			go a.trim()
 			return 0
 		}
+		if message == wmFrame {
+			margins := [4]int32{0, 0, 1, 0}
+			extendFrame.Call(window, uintptr(unsafe.Pointer(&margins)))
+			return 0
+		}
 		result, _, _ := callWindowProc.Call(previous, window, message, wparam, lparam)
+		if message == wmPositioned {
+			postMessage.Call(window, wmFrame, 0, 0)
+		}
 		return result
 	})
 	index := -4
 	previous, _, _ = setWindowLong.Call(hwnd, uintptr(index), proc)
+	postMessage.Call(hwnd, wmFrame, 0, 0)
 }
 
 func (a *App) reveal() {

@@ -60,6 +60,7 @@ func (a *App) outgoing(content string) string {
 	if a.plugin(pluginClearURLs) {
 		content = trackedLink.ReplaceAllStringFunc(content, cleanURL)
 	}
+	content = a.withEmoji(content)
 	if !a.plugin(pluginFakeNitro) {
 		return content
 	}

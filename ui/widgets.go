@@ -55,7 +55,7 @@ func (a *App) label(gtx layout.Context, size unit.Sp, c color.NRGBA, weight font
 		if lines == 1 {
 			defer clip.Rect{Max: image.Pt(gtx.Constraints.Max.X, gtx.Constraints.Max.Y)}.Push(gtx.Ops).Pop()
 		}
-		return a.flow(gtx, size, unit.Dp(float32(size)*1.25), lines, []span{{text: s, color: c, font: font.Font{Weight: weight}}}, nil, nil)
+		return a.flow(gtx, size, unit.Dp(float32(size)*1.25), lines, []span{{text: s, color: c, font: font.Font{Weight: weight}, system: true}}, nil, nil)
 	}
 	l := material.Label(a.theme, size, s)
 	l.Color, l.Font.Weight, l.MaxLines = c, weight, lines

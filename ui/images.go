@@ -89,9 +89,18 @@ func (c *images) get(url string) *picture {
 const emojiEdge = 48
 
 func fetch(url string) ([]paint.ImageOp, []time.Duration, error) {
+	if cluster, ok := strings.CutPrefix(url, systemEmoji); ok {
+		if frames, err := drawSystemEmoji(cluster); err == nil {
+			return frames, nil, nil
+		}
+		url = twemoji(cluster)
+	}
 	data, err := download(url)
 	if err != nil {
 		return nil, nil, err
+	}
+	if strings.HasSuffix(url, ".svg") {
+		return rasterSVG(data)
 	}
 	config, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || config.Width*config.Height > maxPixels {

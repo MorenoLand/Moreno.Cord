@@ -246,7 +246,22 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			}
 			call := record.Stop()
 			deferred := op.Record(gtx.Ops)
+			shade, box := a.part("composer/shade"), a.part("composer/box")
+			box.Clicked(gtx)
+			if shade.Clicked(gtx) {
+				a.composing, a.launching = false, false
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			full := image.Pt(1<<13, 1<<13)
+			behind := op.Offset(image.Pt(-full.X/2, -full.Y/2)).Push(gtx.Ops)
+			shaded := gtx
+			shaded.Constraints = layout.Exact(full)
+			shade.Layout(shaded, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: full} })
+			behind.Pop()
 			offset := op.Offset(image.Pt(gtx.Constraints.Max.X-dims.Size.X, -dims.Size.Y-gtx.Dp(8))).Push(gtx.Ops)
+			covered := gtx
+			covered.Constraints = layout.Exact(dims.Size)
+			box.Layout(covered, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: dims.Size} })
 			call.Add(gtx.Ops)
 			offset.Pop()
 			op.Defer(gtx.Ops, deferred.Stop())

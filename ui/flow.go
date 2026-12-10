@@ -24,6 +24,7 @@ type span struct {
 	color, bg         color.NRGBA
 	underline, strike bool
 	scale             float32
+	system            bool
 }
 
 type token struct {
@@ -61,6 +62,9 @@ func twemoji(cluster string) string {
 			points = append(points, strconv.FormatInt(int64(r), 16))
 		}
 	}
+	if hash := emojiArt()[strings.Join(points, "-")]; hash != "" {
+		return "https://discord.com/assets/" + hash + ".svg"
+	}
 	return "https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/72x72/" + strings.Join(points, "-") + ".png"
 }
 
@@ -93,6 +97,9 @@ func tokenize(spans []span) []token {
 				emit(false, false)
 				t := token{span: s}
 				t.image = twemoji(cluster)
+				if s.system {
+					t.image = systemEmoji + cluster
+				}
 				out = append(out, t)
 			default:
 				word.WriteString(cluster)

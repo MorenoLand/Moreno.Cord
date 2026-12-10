@@ -37,10 +37,13 @@ func (a *App) fileCard(gtx layout.Context, file discord.Attachment) layout.Dimen
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					size := image.Pt(gtx.Dp(30), gtx.Dp(40))
 					fill(gtx, rgb(0xd3d6fd), size, gtx.Dp(4))
-					defer op.Offset(image.Pt(gtx.Dp(3), gtx.Dp(22))).Push(gtx.Ops).Pop()
-					gtx.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(26), gtx.Dp(16))}
+					defer op.Offset(image.Pt(0, gtx.Dp(22))).Push(gtx.Ops).Pop()
+					gtx.Constraints = layout.Exact(image.Pt(size.X, gtx.Dp(16)))
 					kind := strings.ToUpper(strings.TrimPrefix(path.Ext(file.Filename), "."))
-					a.label(gtx, 9, accentColor, font.Bold, 1, kind[:min(len(kind), 4)])
+					layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min = image.Point{}
+						return a.label(gtx, 9, accentColor, font.Bold, 1, kind[:min(len(kind), 4)])
+					})
 					return layout.Dimensions{Size: image.Pt(size.X, size.Y-gtx.Dp(22))}
 				}),
 				layout.Rigid(layout.Spacer{Width: 10}.Layout),
