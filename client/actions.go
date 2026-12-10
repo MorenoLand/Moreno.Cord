@@ -104,8 +104,15 @@ func (c *Client) Posts(forumID discord.ChannelID, byCreation bool) ([]Post, []Ta
 	if byCreation {
 		order = "creation_time"
 	}
-	if err := c.RequestJSON(&res, "GET", api.EndpointChannels+forumID.String()+"/threads/search?sort_by="+order+"&sort_order=desc&limit=25"); err != nil {
-		return nil, nil, err
+	for _, archived := range []string{"false", "true"} {
+		var page struct {
+			Threads []discord.Channel `json:"threads"`
+			Members []threadMember    `json:"members"`
+		}
+		if err := c.RequestJSON(&page, "GET", api.EndpointChannels+forumID.String()+"/threads/search?archived="+archived+"&sort_by="+order+"&sort_order=desc&limit=25"); err != nil {
+			return nil, nil, err
+		}
+		res.Threads, res.Members = append(res.Threads, page.Threads...), append(res.Members, page.Members...)
 	}
 	forum, err := c.Cabinet.Channel(forumID)
 	if err != nil {
@@ -129,8 +136,8 @@ func (c *Client) Posts(forumID discord.ChannelID, byCreation bool) ([]Post, []Ta
 			First *discord.Message `json:"first_message"`
 		} `json:"threads"`
 	}
-	if len(ids) > 0 {
-		c.RequestJSON(&data, "POST", api.EndpointChannels+forumID.String()+"/post-data", httputil.WithJSONBody(map[string]any{"thread_ids": ids}))
+	for batch := range slices.Chunk(ids, 25) {
+		c.RequestJSON(&data, "POST", api.EndpointChannels+forumID.String()+"/post-data", httputil.WithJSONBody(map[string]any{"thread_ids": batch}))
 	}
 	c.join(res.Members)
 	posts := make([]Post, len(res.Threads))
