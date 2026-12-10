@@ -61,6 +61,7 @@ type App struct {
 	statusForm
 	memberMenu
 	memberPage
+	channelMenu
 	imageViewer
 	serverSettings
 	activityFeed

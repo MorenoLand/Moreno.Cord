@@ -20,6 +20,11 @@ type GuildSettings struct {
 	Notifications int  `json:"message_notifications"`
 	HideMuted     bool `json:"hide_muted_channels"`
 	Flags         int  `json:"flags"`
+	Everyone      bool `json:"suppress_everyone"`
+	Roles         bool `json:"suppress_roles"`
+	Highlights    int  `json:"notify_highlights"`
+	Events        bool `json:"mute_scheduled_events"`
+	Push          bool `json:"mobile_push"`
 }
 
 func (s GuildSettings) ShowAll() bool { return s.Flags&optInOn == 0 }

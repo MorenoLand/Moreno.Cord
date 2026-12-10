@@ -12,7 +12,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
-	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
 
 	"morenocord/client"
@@ -95,12 +94,6 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 			})
 		}))
 	}
-	check := func(on bool) string {
-		if on {
-			return "☑"
-		}
-		return "☐"
-	}
 	expand := func(key string) func() {
 		return func() {
 			if a.guildExpanded == key {
@@ -138,25 +131,12 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	})
 	current := notificationNames[min(max(s.Notifications, 0), 2)]
 	row("notifications", "Notification Settings", current, "›", false, true, expand("notifications"))
-	if a.guildExpanded == "notifications" {
-		for i, label := range notificationNames {
-			mark := "○"
-			if i == s.Notifications {
-				mark = "◉"
-			}
-			row("notify/"+strconv.Itoa(i), "    "+label, "", mark, false, true, func() {
-				a.changeSettings(guild, func() (client.GuildSettings, error) {
-					return c.SetGuildSettings(guild, map[string]any{"message_notifications": i})
-				})
-			})
-		}
-	}
-	row("hide", "Hide Muted Channels", "", check(s.HideMuted), false, true, func() {
+	row("hide", "Hide Muted Channels", "", checkMark(s.HideMuted), false, true, func() {
 		a.changeSettings(guild, func() (client.GuildSettings, error) {
 			return c.SetGuildSettings(guild, map[string]any{"hide_muted_channels": !s.HideMuted})
 		})
 	})
-	row("all", "Show All Channels", "", check(s.ShowAll()), false, true, func() {
+	row("all", "Show All Channels", "", checkMark(s.ShowAll()), false, true, func() {
 		a.changeSettings(guild, func() (client.GuildSettings, error) { return c.ShowAllChannels(guild, s, !s.ShowAll()) })
 	})
 	line()
@@ -198,6 +178,22 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 		}
 	}
 	switch a.guildExpanded {
+	case "notifications":
+		change := func(field string, value any) func() {
+			return func() {
+				a.changeSettings(guild, func() (client.GuildSettings, error) { return c.SetGuildSettings(guild, map[string]any{field: value}) })
+			}
+		}
+		for i, label := range notificationNames {
+			row("notify/"+strconv.Itoa(i), label, "", radioMark(i == s.Notifications), false, true, change("message_notifications", i))
+		}
+		line()
+		row("everyone", "Suppress @everyone and @here", "", checkMark(s.Everyone), false, true, change("suppress_everyone", !s.Everyone))
+		row("roles", "Suppress All Role @mentions", "", checkMark(s.Roles), false, true, change("suppress_roles", !s.Roles))
+		row("highlights", "Suppress Highlights", "", checkMark(s.Highlights == 1), false, true, change("notify_highlights", map[bool]int{true: 2, false: 1}[s.Highlights == 1]))
+		row("events", "Mute New Events", "", checkMark(s.Events), false, true, change("mute_scheduled_events", !s.Events))
+		line()
+		row("push", "Mobile Push Notifications", "", checkMark(s.Push), false, true, change("mobile_push", !s.Push))
 	case "copy":
 		row("copy/id", "Copy Server ID", "", "", false, false, copyText(guild.String()))
 		if g, err := c.Cabinet.Guild(guild); err == nil && g.Icon != "" {
@@ -210,43 +206,13 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	}
 	sub := parts
 	parts = main
-	local := gtx
-	local.Constraints = layout.Constraints{Min: image.Pt(gtx.Dp(220), 0), Max: image.Pt(gtx.Dp(220), size.Y)}
-	record := op.Record(gtx.Ops)
-	dims := framed(local, menuEdge, menuColor, func(gtx layout.Context) layout.Dimensions {
-		return layout.UniformInset(6).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
-		})
-	})
-	call := record.Stop()
-	at := image.Pt(min(a.menuAt.X, size.X-dims.Size.X), max(min(a.menuAt.Y-gtx.Dp(32), size.Y-dims.Size.Y-gtx.Dp(4)), 0))
-	offset := op.Offset(at).Push(gtx.Ops)
-	call.Add(gtx.Ops)
-	offset.Pop()
-	if len(sub) > 0 {
-		record := op.Record(gtx.Ops)
-		local.Constraints.Max.Y = size.Y - gtx.Dp(16)
-		a.subList.Axis = layout.Vertical
-		side := framed(local, menuEdge, menuColor, func(gtx layout.Context) layout.Dimensions {
-			return layout.UniformInset(6).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, gtx.Dp(360))
-				gtx.Constraints.Min.Y = 0
-				return material.List(a.theme, &a.subList).Layout(gtx, len(sub), func(gtx layout.Context, i int) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, sub[i])
-				})
-			})
-		})
-		call := record.Stop()
-		x := at.X + dims.Size.X + gtx.Dp(4)
-		if x+side.Size.X > size.X {
-			x = at.X - side.Size.X - gtx.Dp(4)
-		}
-		y := at.Y + dims.Size.Y - side.Size.Y
-		if a.guildExpanded == "settings" {
-			y = at.Y + dims.Size.Y/3
-		}
-		defer op.Offset(image.Pt(x, max(min(y, size.Y-side.Size.Y), 0))).Push(gtx.Ops).Pop()
-		call.Add(gtx.Ops)
+	drop := float32(0.2)
+	switch a.guildExpanded {
+	case "settings":
+		drop = 0.35
+	case "copy":
+		drop = 0.85
 	}
+	a.flyout(gtx, size, main, sub, &a.subList, drop)
 	return layout.Dimensions{Size: size}
 }

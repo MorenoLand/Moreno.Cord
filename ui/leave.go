@@ -112,6 +112,9 @@ func (a *App) contextView(gtx layout.Context) layout.Dimensions {
 	if t.guild.IsValid() {
 		return a.guildMenuView(gtx, t)
 	}
+	if a.guild.IsValid() && t.channel.IsValid() && !t.group {
+		return a.channelMenuView(gtx, t)
+	}
 	if a.menuShade.Clicked(gtx) {
 		a.menu = nil
 		gtx.Execute(op.InvalidateCmd{})
