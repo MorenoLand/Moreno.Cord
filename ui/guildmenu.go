@@ -25,7 +25,29 @@ type guildMenu struct {
 	subList       widget.List
 }
 
-var notificationNames = []string{"All Messages", "Only @mentions", "Nothing"}
+var guildNotifyOptions = []struct {
+	label         string
+	notifications int
+	unreads       int
+	change        map[string]any
+}{
+	{"All Messages", 0, 0, map[string]any{"message_notifications": 0, "unread_setting": 1}},
+	{"@mentions + Unreads", 1, 1, map[string]any{"message_notifications": 1, "unread_setting": 1}},
+	{"Only @mentions", 1, 2, map[string]any{"message_notifications": 1, "unread_setting": 2}},
+	{"Nothing", 2, 0, map[string]any{"message_notifications": 2}},
+}
+
+func notifyLabel(s client.GuildSettings) string {
+	switch {
+	case s.Notifications == 1 && s.Unreads == 1:
+		return "@mentions + Unreads"
+	case s.Notifications == 0:
+		return "All Messages"
+	case s.Notifications == 1:
+		return "Only @mentions"
+	}
+	return "Nothing"
+}
 
 func (a *App) changeSettings(guild discord.GuildID, work func() (client.GuildSettings, error)) {
 	a.async(func() error {
@@ -142,7 +164,7 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	row("mute", mute, "", "", false, false, func() {
 		a.changeSettings(guild, func() (client.GuildSettings, error) { return c.MuteServer(guild, !s.Muted) })
 	})
-	current := notificationNames[min(max(s.Notifications, 0), 2)]
+	current := notifyLabel(s)
 	row("notifications", "Notification Settings", current, "›", false, true, expand("notifications"))
 	row("hide", "Hide Muted Channels", "", checkMark(s.HideMuted), false, true, func() {
 		a.changeSettings(guild, func() (client.GuildSettings, error) {
@@ -223,8 +245,12 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 				a.changeSettings(guild, func() (client.GuildSettings, error) { return c.SetGuildSettings(guild, map[string]any{field: value}) })
 			}
 		}
-		for i, label := range notificationNames {
-			row("notify/"+strconv.Itoa(i), label, "", radioMark(i == s.Notifications), false, true, change("message_notifications", i))
+		for i, option := range guildNotifyOptions {
+			on := s.Notifications == option.notifications && (option.notifications != 1 || s.Unreads == option.unreads)
+			change := option.change
+			row("notify/"+strconv.Itoa(i), option.label, "", radioMark(on), false, true, func() {
+				a.changeSettings(guild, func() (client.GuildSettings, error) { return c.SetGuildSettings(guild, change) })
+			})
 		}
 		line()
 		row("everyone", "Suppress @everyone and @here", "", checkMark(s.Everyone), false, true, change("suppress_everyone", !s.Everyone))

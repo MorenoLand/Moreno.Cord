@@ -18,6 +18,7 @@ const (
 type GuildSettings struct {
 	Muted         bool `json:"muted"`
 	Notifications int  `json:"message_notifications"`
+	Unreads       int  `json:"unread_setting"`
 	HideMuted     bool `json:"hide_muted_channels"`
 	Flags         int  `json:"flags"`
 	Everyone      bool `json:"suppress_everyone"`
