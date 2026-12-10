@@ -23,6 +23,8 @@ type memberMenu struct {
 	menuMember     discord.UserID
 	menuName       string
 	menuRoles      bool
+	menuInvite     bool
+	inviteList     widget.List
 	memberAt       image.Point
 	memberShade    widget.Clickable
 	memberContexts map[discord.UserID]*discord.UserID
@@ -37,6 +39,10 @@ func (a *App) memberContext(gtx layout.Context, id discord.UserID, name string, 
 		tag = &id
 		a.memberContexts[id] = tag
 	}
+	return a.userContext(gtx, tag, id, name, w)
+}
+
+func (a *App) userContext(gtx layout.Context, tag *discord.UserID, id discord.UserID, name string, w layout.Widget) layout.Dimensions {
 	for {
 		e, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press})
 		if !ok {
@@ -44,6 +50,7 @@ func (a *App) memberContext(gtx layout.Context, id discord.UserID, name string, 
 		}
 		if e, ok := e.(pointer.Event); ok && e.Buttons.Contain(pointer.ButtonSecondary) {
 			a.menuMember, a.menuName, a.memberAt, a.menuRoles = id, name, a.mouse, false
+			a.menuInvite = false
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
@@ -149,19 +156,24 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 	}
 	if other {
 		item("Message", false, func(layout.Context) { a.post(func() { a.direct(id) }) })
-		if !guild.IsValid() {
-			item("Call", false, func(layout.Context) {
-				a.async(func() error {
-					channel, err := c.DirectMessage(id)
-					if err == nil {
-						a.post(func() { a.direct(id); a.joinCall(channel, name, true) })
-					}
-					return err
-				})
+		item("Start a Call", false, func(layout.Context) {
+			a.async(func() error {
+				channel, err := c.DirectMessage(id)
+				if err == nil {
+					a.post(func() { a.direct(id); a.joinCall(channel, name, true) })
+				}
+				return err
 			})
-		}
+		})
 		row("note", "Add Note", "Only visible to you", "", false, false, form("Add Note", input("note", "Note", ""), func(v string) error { return c.SetNote(id, v) }))
+		if c.IsFriend(id) {
+			item("Change Friend Nickname", false, form("Change Friend Nickname", input("friend", "Friend Nickname", ""), func(v string) error { return c.FriendNickname(id, v) }))
+		}
 		line()
+		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite = !a.menuInvite })
+		if c.IsFriend(id) {
+			item("Remove Friend", false, confirm("Remove "+name, "Are you sure you want to remove "+name+" from your friends?", func() error { return c.RemoveFriend(id) }))
+		}
 	}
 	if guild.IsValid() && (other && can.Has(discord.PermissionManageNicknames) || !other && can.Has(discord.PermissionChangeNickname)) {
 		item("Change Nickname", false, form("Change Nickname", input("nick", "Nickname", ""), func(v string) error {
@@ -211,16 +223,16 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 	item("Copy User ID", false, func(gtx layout.Context) {
 		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(id.String()))})
 	})
-	local := gtx
-	local.Constraints = layout.Constraints{Min: image.Pt(gtx.Dp(220), 0), Max: image.Pt(gtx.Dp(220), size.Y)}
-	record := op.Record(gtx.Ops)
-	dims := framed(local, menuEdge, menuColor, func(gtx layout.Context) layout.Dimensions {
-		return layout.UniformInset(7).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
-		})
-	})
-	call := record.Stop()
-	defer op.Offset(image.Pt(max(min(a.memberAt.X, size.X-dims.Size.X-8), 0), max(min(a.memberAt.Y, size.Y-dims.Size.Y-8), 0))).Push(gtx.Ops).Pop()
-	call.Add(gtx.Ops)
+	main := parts
+	parts = nil
+	if a.menuInvite {
+		for _, f := range a.folders {
+			for _, g := range f.Guilds {
+				row("invite/"+g.ID.String(), g.Name, "", "", false, false, func(layout.Context) { a.async(func() error { return c.InviteTo(g.ID, id) }) })
+			}
+		}
+	}
+	a.menuAt = a.memberAt.Add(image.Pt(0, gtx.Dp(32)))
+	a.flyout(gtx, size, main, parts, &a.inviteList, 0.5)
 	return layout.Dimensions{Size: size}
 }

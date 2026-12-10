@@ -1,6 +1,7 @@
 package client
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -83,4 +84,39 @@ func (c *Client) Profile(userID discord.UserID, guildID discord.GuildID) (Profil
 	}
 	err := c.RequestJSON(&p, "GET", url)
 	return p, err
+}
+
+func (c *Client) IsFriend(id discord.UserID) (friend bool) {
+	c.RelationshipState.Each(func(other discord.UserID, t discord.RelationshipType) bool {
+		friend = other == id && t == discord.FriendRelationship
+		return friend
+	})
+	return friend
+}
+
+func (c *Client) FriendNickname(id discord.UserID, nick string) error {
+	return c.FastRequest("PATCH", relationships+"/"+id.String(), httputil.WithJSONBody(map[string]any{"nickname": nick}))
+}
+
+func (c *Client) InviteTo(guildID discord.GuildID, userID discord.UserID) error {
+	channels, err := c.Cabinet.Channels(guildID)
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(channels, func(a, b discord.Channel) int { return a.Position - b.Position })
+	for _, ch := range channels {
+		if ch.Type != discord.GuildText || !c.Offline().HasPermissions(ch.ID, discord.PermissionCreateInstantInvite) {
+			continue
+		}
+		link, err := c.Invite(ch.ID)
+		if err != nil {
+			return err
+		}
+		direct, err := c.DirectMessage(userID)
+		if err != nil {
+			return err
+		}
+		return c.Send(direct, link, 0, nil)
+	}
+	return errors.New("no channel in that server allows invites")
 }

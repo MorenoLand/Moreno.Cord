@@ -33,6 +33,9 @@ type message struct {
 	hovered    bool
 	overBar    bool
 	author     widget.Clickable
+	faceTag    discord.UserID
+	nameTag    discord.UserID
+	nameClick  widget.Clickable
 	richClicks map[string]map[int]*widget.Clickable
 	revealed   map[string]bool
 }
@@ -136,8 +139,10 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 					below.Top = 22
 				}
 				return below.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return clickable(gtx, &m.author, func(gtx layout.Context) layout.Dimensions {
-						return a.face(gtx, m.Author.ID, client.AvatarURL(m.Author), client.UserName(m.Author), 40, "")
+					return a.userContext(gtx, &m.faceTag, m.Author.ID, client.UserName(m.Author), func(gtx layout.Context) layout.Dimensions {
+						return clickable(gtx, &m.author, func(gtx layout.Context) layout.Dimensions {
+							return a.face(gtx, m.Author.ID, client.AvatarURL(m.Author), client.UserName(m.Author), 40, "")
+						})
 					})
 				})
 			}),
@@ -212,7 +217,20 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 							if a.plugin(pluginRealNames) && name != m.Author.Username {
 								name += " (" + m.Author.Username + ")"
 							}
-							return a.userName(gtx, m.Author.ID, name, 15, brightColor, true, true)
+							return a.userContext(gtx, &m.nameTag, m.Author.ID, client.UserName(m.Author), func(gtx layout.Context) layout.Dimensions {
+								if m.nameClick.Clicked(gtx) {
+									a.post(func() { a.showProfile(m.Author.ID) })
+								}
+								return clickable(gtx, &m.nameClick, func(gtx layout.Context) layout.Dimensions {
+									dims := a.userName(gtx, m.Author.ID, name, 15, brightColor, true, true)
+									if m.nameClick.Hovered() {
+										line := op.Offset(image.Pt(0, dims.Size.Y-gtx.Dp(2))).Push(gtx.Ops)
+										fill(gtx, a.nameColor(m), image.Pt(dims.Size.X, max(gtx.Dp(1), 1)), 0)
+										line.Pop()
+									}
+									return dims
+								})
+							})
 						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, m.Author.Bot) }),
 					)
@@ -602,4 +620,13 @@ func bareMedia(m discord.Message) bool {
 	return slices.ContainsFunc(m.Embeds, func(e discord.Embed) bool {
 		return (e.Type == discord.GIFVEmbed || e.Type == discord.ImageEmbed) && e.Thumbnail != nil && string(e.URL) == content
 	})
+}
+
+func (a *App) nameColor(m *message) color.NRGBA {
+	if m.GuildID.IsValid() {
+		if role := a.client.RoleLook(m.GuildID, m.Author.ID); role.Color != 0 {
+			return rgb(role.Color)
+		}
+	}
+	return brightColor
 }

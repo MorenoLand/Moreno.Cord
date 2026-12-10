@@ -56,6 +56,9 @@ type popups struct {
 }
 
 func (a *App) openMessageMenu(m *message) {
+	if a.menuMember.IsValid() {
+		return
+	}
 	a.message, a.reactor, a.popupAt, a.deleting = m, nil, a.mouse, 0
 	if a.bookmarks == nil {
 		c, session := a.client, a.session
