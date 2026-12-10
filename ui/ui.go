@@ -57,6 +57,8 @@ type App struct {
 	popups
 	slash
 	forms
+	launcher
+	statusForm
 	previews map[io.ReadCloser]*paint.ImageOp
 	splashed bool
 	splash   *splashAnim
@@ -328,6 +330,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.serverView),
 				layout.Expanded(a.modalView),
 				layout.Expanded(a.favoritesMenu),
+				layout.Expanded(a.statusView),
 			)
 		}),
 	)

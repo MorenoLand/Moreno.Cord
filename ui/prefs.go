@@ -15,6 +15,7 @@ type prefs struct {
 	Recent        []choice
 	Favorites     []discord.ChannelID
 	HideFavorites bool
+	Used          map[string]int
 	Visits        map[discord.ChannelID]int
 }
 

@@ -2,6 +2,7 @@ package client
 
 import (
 	"fmt"
+	"github.com/diamondburned/arikawa/v3/api"
 	"strings"
 
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -19,4 +20,8 @@ func (c *Client) groupName(guildID discord.GuildID, id string, count uint64) str
 		}
 	}
 	return fmt.Sprintf("%s — %d", strings.ToUpper(name), count)
+}
+
+func (c *Client) AddRecipient(channelID discord.ChannelID, userID discord.UserID) error {
+	return c.FastRequest("PUT", api.EndpointChannels+channelID.String()+"/recipients/"+userID.String())
 }

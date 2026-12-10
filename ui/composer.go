@@ -163,9 +163,6 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 	if a.attachClick.Clicked(gtx) && a.canSend {
 		a.attach()
 	}
-	if a.emojiClick.Clicked(gtx) && a.canSend {
-		a.composing, a.reactor = !a.composing, nil
-	}
 	if a.cancelClick.Clicked(gtx) {
 		a.cancelCompose()
 		closeFiles(a.files)
@@ -200,16 +197,21 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 	if len(a.files) > 0 {
 		parts = append(parts, layout.Rigid(a.attachments))
 	}
-	if a.composing {
+	if a.composing || a.launching {
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			record := op.Record(gtx.Ops)
 			local := gtx
 			local.Constraints = layout.Constraints{Max: image.Pt(gtx.Constraints.Max.X, gtx.Dp(420))}
-			dims := a.emojiPickerAt(local, func(c choice) {
-				a.composer.Insert(c.Text)
-				a.composing, a.focus = false, true
-				gtx.Execute(op.InvalidateCmd{})
-			})
+			var dims layout.Dimensions
+			if a.launching {
+				dims = a.launcherPanel(local)
+			} else {
+				dims = a.emojiPickerAt(local, func(c choice) {
+					a.composer.Insert(c.Text)
+					a.composing, a.focus = false, true
+					gtx.Execute(op.InvalidateCmd{})
+				})
+			}
 			call := record.Stop()
 			deferred := op.Record(gtx.Ops)
 			offset := op.Offset(image.Pt(gtx.Constraints.Max.X-dims.Size.X, -dims.Size.Y-gtx.Dp(8))).Push(gtx.Ops)
@@ -238,11 +240,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Top: 18, Bottom: 18, Left: 8, Right: 8}.Layout(gtx, editor.Layout)
 				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return iconButton(gtx, &a.emojiClick, iconEmoji, image.Pt(gtx.Dp(36), gtx.Dp(36)), 24, inputColor, a.composing)
-					})
-				}),
+				layout.Rigid(a.composerButtons),
 			)
 		})
 	}))

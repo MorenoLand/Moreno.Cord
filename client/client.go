@@ -27,6 +27,8 @@ var channelTypes = []discord.ChannelType{discord.GuildText, discord.GuildAnnounc
 type Client struct {
 	*ningen.State
 	users, looks, stickers, nicks sync.Map
+	indexes                       sync.Map
+	suggest                       atomic.Value
 	session, modal, ring          atomic.Value
 	extras                        sync.Map
 }
@@ -73,6 +75,9 @@ func Connect(token string, handle func(gateway.Event)) (*Client, error) {
 			out.learn(ready.RawEventBody)
 		}
 		if raw, ok := ev.(*ws.RawEvent); ok {
+			if raw.OriginalType == "APPLICATION_COMMAND_AUTOCOMPLETE_RESPONSE" {
+				out.showSuggestions(raw.Raw)
+			}
 			if raw.OriginalType == "INTERACTION_MODAL_CREATE" {
 				out.showModal(raw.Raw)
 			}

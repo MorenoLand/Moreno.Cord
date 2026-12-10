@@ -23,6 +23,8 @@ type discordMessage = discord.MessageID
 
 type chat struct {
 	channel                 discord.ChannelID
+	lastRead, firstNew      discord.MessageID
+	newCount                int
 	messages                []*message
 	list                    widget.List
 	composer                widget.Editor
@@ -40,6 +42,7 @@ type chat struct {
 	attachClick, emojiClick widget.Clickable
 	cancelClick             widget.Clickable
 	membersClick            widget.Clickable
+	inviting                discord.ChannelID
 	channelName             string
 	emojiClicks             []widget.Clickable
 	emojiList               widget.List
@@ -71,6 +74,12 @@ func (a *App) openChannel(id discord.ChannelID) {
 	closeFiles(a.files)
 	a.channel, a.messages, a.fetching, a.complete, a.canSend, a.chatError = id, nil, false, false, false, ""
 	a.tags, a.tagFilter, a.composingPost = nil, 0, false
+	a.lastRead, a.firstNew, a.newCount = 0, 0, 0
+	if id.IsValid() {
+		if rs := a.client.ReadState.ReadState(id); rs != nil {
+			a.lastRead = rs.LastMessageID
+		}
+	}
 	a.files, a.posts, a.forum, a.deleting, a.composing, a.message, a.reactor = nil, nil, false, 0, false, nil, nil
 	a.list.Position, a.postList.Position = layout.Position{}, layout.Position{}
 	clear(a.typing)
@@ -119,6 +128,7 @@ func (a *App) fetch(before discord.MessageID) {
 			if before != 0 {
 				a.list.Position.First += len(older)
 			} else if len(a.messages) > 0 {
+				a.countUnread()
 				a.markRead()
 			}
 		})
@@ -232,6 +242,7 @@ func (a *App) timeline(gtx layout.Context, hint string) layout.Dimensions {
 		a.fetch(a.messages[0].ID)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(a.unreadBar),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = gtx.Constraints.Max
 			defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()

@@ -211,15 +211,6 @@ func (a *App) menuRow(gtx layout.Context, c *widget.Clickable, text string, stat
 	})
 }
 
-func (a *App) statusDialog() {
-	c := a.client
-	a.closeOverlay()
-	a.dialog("Set your status", []client.Component{{Type: 4, CustomID: "status", Label: "Status", Style: 1, Value: a.account.Custom}}, func(values map[string]string) {
-		a.async(func() error { return c.SetStatusText(values["status"]) })
-	})
-	a.submitText = "Save"
-}
-
 func shaded(c int) color.NRGBA {
 	v := rgb(uint32(c))
 	v.R, v.G, v.B = v.R/2, v.G/2, v.B/2

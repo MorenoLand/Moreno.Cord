@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -190,10 +191,19 @@ func (c *Client) MarkUnread(channelID discord.ChannelID, id discord.MessageID) e
 	return c.FastRequest("POST", api.EndpointChannels+channelID.String()+"/messages/"+(id-1).String()+"/ack", httputil.WithJSONBody(map[string]any{"manual": true, "mention_count": 0}))
 }
 
-func (c *Client) SetStatusText(text string) error {
+func (c *Client) SetCustomStatus(text, emoji string, expires time.Time) error {
 	var status any
-	if text != "" {
-		status = map[string]any{"text": text}
+	if text != "" || emoji != "" {
+		fields := map[string]any{"text": text}
+		if name, id, custom := strings.Cut(emoji, ":"); custom {
+			fields["emoji_name"], fields["emoji_id"] = name, id
+		} else if emoji != "" {
+			fields["emoji_name"] = emoji
+		}
+		if !expires.IsZero() {
+			fields["expires_at"] = expires.UTC().Format(time.RFC3339)
+		}
+		status = fields
 	}
 	return c.FastRequest("PATCH", api.EndpointMe+"/settings", httputil.WithJSONBody(map[string]any{"custom_status": status}))
 }

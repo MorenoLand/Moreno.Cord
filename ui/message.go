@@ -55,6 +55,13 @@ func (a *App) wrap(m discord.Message) *message {
 }
 
 func (a *App) messageRow(gtx layout.Context, i int) layout.Dimensions {
+	if a.firstNew.IsValid() && a.messages[i].ID == a.firstNew {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.newDivider), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.messageContent(gtx, i) }))
+	}
+	return a.messageContent(gtx, i)
+}
+
+func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	m := a.messages[i]
 	if isMembership(m) {
 		return a.membership(gtx, m)
@@ -501,7 +508,10 @@ func (a *App) attachment(gtx layout.Context, m *message, file discord.Attachment
 	return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		still := strings.HasPrefix(file.ContentType, "image/")
 		if !still || file.Width == 0 || file.Height == 0 || strings.HasPrefix(file.Filename, "SPOILER_") {
-			return a.link(gtx, m, string(file.URL), "📎 "+file.Filename)
+			if strings.HasPrefix(file.Filename, "SPOILER_") {
+				return a.link(gtx, m, string(file.URL), "📎 "+file.Filename)
+			}
+			return a.fileCard(gtx, file)
 		}
 		w, h := float32(file.Width), float32(file.Height)
 		scale := min(1, float32(min(gtx.Constraints.Max.X, gtx.Dp(400)))/w, float32(gtx.Dp(300))/h)

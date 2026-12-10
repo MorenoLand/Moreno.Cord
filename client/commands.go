@@ -17,6 +17,7 @@ type Option struct {
 	Name     string   `json:"name"`
 	Info     string   `json:"description"`
 	Required bool     `json:"required"`
+	Auto     bool     `json:"autocomplete"`
 	Options  []Option `json:"options"`
 	Choices  []struct {
 		Name  string `json:"name"`
@@ -32,14 +33,20 @@ type Command struct {
 }
 
 func (c *Client) commandIndex(url string) []Command {
+	if cached, ok := c.indexes.Load(url); ok {
+		return cached.([]Command)
+	}
 	var index struct {
 		Applications []struct {
 			ID, Name, Icon string
 		} `json:"applications"`
 		Commands []json.RawMessage `json:"application_commands"`
 	}
-	if c.RequestJSON(&index, "GET", url) != nil {
-		return nil
+	for attempt := 0; c.RequestJSON(&index, "GET", url) != nil; attempt++ {
+		if attempt == 3 {
+			return nil
+		}
+		time.Sleep(3 * time.Second)
 	}
 	var list []Command
 	for _, raw := range index.Commands {
@@ -65,6 +72,7 @@ func (c *Client) commandIndex(url string) []Command {
 		}
 		list = append(list, flatten(base)...)
 	}
+	c.indexes.Store(url, list)
 	return list
 }
 
@@ -163,6 +171,45 @@ func (c *Client) RunCommand(cmd Command, channelID discord.ChannelID, guildID di
 		"type": 2, "application_id": cmd.raw["application_id"], "channel_id": channelID.String(), "session_id": session,
 		"nonce": strconv.FormatInt((time.Now().UnixMilli()-1420070400000)<<22, 10),
 		"data":  map[string]any{"version": cmd.raw["version"], "id": cmd.raw["id"], "name": cmd.raw["name"], "type": 1, "options": options, "application_command": cmd.raw, "attachments": []any{}},
+	}
+	if guildID.IsValid() {
+		body["guild_id"] = guildID.String()
+	}
+	return c.FastRequest("POST", api.Endpoint+"interactions", httputil.WithJSONBody(body))
+}
+
+type Suggestion struct {
+	Name  string `json:"name"`
+	Value any    `json:"value"`
+}
+
+func (c *Client) OnSuggestions(f func(string, []Suggestion)) { c.suggest.Store(f) }
+
+func (c *Client) showSuggestions(raw []byte) {
+	var reply struct {
+		Nonce   string       `json:"nonce"`
+		Choices []Suggestion `json:"choices"`
+	}
+	if f, ok := c.suggest.Load().(func(string, []Suggestion)); ok && json.Unmarshal(raw, &reply) == nil {
+		f(reply.Nonce, reply.Choices)
+	}
+}
+
+func (c *Client) Autocomplete(cmd Command, channelID discord.ChannelID, guildID discord.GuildID, name, value, nonce string) error {
+	kind := 3
+	for _, o := range cmd.Options {
+		if o.Name == name {
+			kind = o.Type
+		}
+	}
+	options := []map[string]any{{"type": kind, "name": name, "value": value, "focused": true}}
+	for i := len(cmd.path) - 1; i >= 0; i-- {
+		options = []map[string]any{{"type": cmd.path[i].Type, "name": cmd.path[i].Name, "options": options}}
+	}
+	session, _ := c.session.Load().(string)
+	body := map[string]any{
+		"type": 4, "application_id": cmd.raw["application_id"], "channel_id": channelID.String(), "session_id": session, "nonce": nonce,
+		"data": map[string]any{"version": cmd.raw["version"], "id": cmd.raw["id"], "name": cmd.raw["name"], "type": 1, "options": options},
 	}
 	if guildID.IsValid() {
 		body["guild_id"] = guildID.String()

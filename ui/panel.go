@@ -145,28 +145,53 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 		}
 	}
 	return a.header(gtx, func(gtx layout.Context) layout.Dimensions {
-		button := func(c *widget.Clickable, i *widget.Icon, active bool) layout.FlexChild {
-			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return iconButton(gtx, c, i, image.Pt(gtx.Dp(36), gtx.Dp(32)), 22, chatColor, active)
-			})
+		button := func(c *widget.Clickable, name, text string, active bool) layout.FlexChild {
+			return layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.glyphButton(gtx, c, name, text, active) })
 		}
+		private := ch != nil && (ch.Type == discord.DirectMessage || ch.Type == discord.GroupDM)
 		parts := []layout.FlexChild{layout.Rigid(layout.Spacer{Width: 16}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if ch != nil && ch.Type == discord.DirectMessage && len(ch.DMRecipients) > 0 {
 				return a.avatar(gtx, client.AvatarURL(ch.DMRecipients[0]), name, 24, 12)
+			}
+			if ch != nil && ch.Type == discord.GroupDM {
+				icon := ""
+				if ch.Icon != "" {
+					icon = ch.IconURL() + "?size=80"
+				}
+				return a.avatar(gtx, icon, name, 24, 12)
 			}
 			return a.label(gtx, 18, mutedColor, font.Normal, 1, "#")
 		}), layout.Rigid(layout.Spacer{Width: 10}.Layout), layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 15, brightColor, font.Bold, 1, name)
 		})}
-		if ch != nil && (ch.Type == discord.DirectMessage || ch.Type == discord.GroupDM) {
+		if private {
 			if a.callClick.Clicked(gtx) {
 				a.post(func() { a.joinCall(id, name, true) })
 			}
-			parts = append(parts, button(&a.callClick, iconCall, false))
+			parts = append(parts, button(&a.callClick, "PhoneCallIcon", "Start Voice Call", false))
 		}
-		parts = append(parts, button(&a.pinClick, iconPin, a.tab == panelPins))
+		parts = append(parts, button(&a.pinClick, "PinIcon", "Pinned Messages", a.tab == panelPins))
+		if ch != nil && ch.Type == discord.GroupDM {
+			add := a.part("header/invite")
+			if add.Clicked(gtx) {
+				if a.inviting == id {
+					a.inviting = 0
+				} else {
+					a.inviting = id
+				}
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				defer a.invitePicker(gtx, ch)
+				return a.glyphButton(gtx, add, "GroupPlusIcon", "Invite to Group DM", a.inviting == id)
+			}))
+		}
 		if a.hasMembers() {
-			parts = append(parts, button(&a.membersClick, iconPeople, a.tab == panelMembers && a.shown))
+			active, text := a.tab == panelMembers && a.shown, "Show Member List"
+			if active {
+				text = "Hide Member List"
+			}
+			parts = append(parts, button(&a.membersClick, "FriendsIcon", text, active))
 		}
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(220), gtx.Dp(220)
