@@ -2,11 +2,14 @@ package ui
 
 import (
 	"image"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/paint"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -27,13 +30,15 @@ type friends struct {
 	friendList   widget.List
 	friendClicks map[discord.UserID]*[3]widget.Clickable
 	friendName   widget.Editor
-	friendSend   widget.Clickable
-	friendNote   string
-	pending      []client.Friend
-	friendFilter widget.Editor
-	friendGroup  widget.Clickable
-	storeClicks  [3]widget.Clickable
-	activeList   widget.List
+
+	friendMessage widget.Editor
+	friendSend    widget.Clickable
+	friendNote    string
+	pending       []client.Friend
+	friendFilter  widget.Editor
+	friendGroup   widget.Clickable
+	storeClicks   [3]widget.Clickable
+	activeList    widget.List
 }
 
 func (a *App) initFriends() {
@@ -123,26 +128,77 @@ func (a *App) addFriendView(gtx layout.Context) layout.Dimensions {
 			send = true
 		}
 	}
-	if name := strings.TrimSpace(a.friendName.Text()); send && name != "" {
-		c := a.client
+	name := strings.TrimSpace(a.friendName.Text())
+	if send && name != "" {
+		c, note := a.client, strings.TrimSpace(a.friendMessage.Text())
 		a.friendName.SetText("")
-		a.friendRequest(func() error { return c.AddFriend(name) }, "Friend request sent to "+name)
+		a.friendMessage.SetText("")
+		a.friendRequest(func() error { return c.AddFriend(name, note) }, "Friend request sent to "+name)
+	}
+	a.friendName.MaxLen, a.friendMessage.MaxLen = 37, 120
+	line := func(gtx layout.Context) layout.Dimensions {
+		size := image.Pt(gtx.Constraints.Max.X, 1)
+		fill(gtx, borderColor, size, 0)
+		return layout.Dimensions{Size: size}
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(a.text(20, true, "Add Friend")),
-		layout.Rigid(layout.Spacer{Height: 8}.Layout),
-		layout.Rigid(a.text(15, false, "You can add friends with their Discord username.")),
-		layout.Rigid(layout.Spacer{Height: 14}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return framed(gtx, menuEdge, sideColor, func(gtx layout.Context) layout.Dimensions {
-				return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					editor := material.Editor(a.theme, &a.friendName, "Enter a username")
-					editor.Color, editor.HintColor, editor.TextSize = brightColor, mutedColor, 15
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Flexed(1, editor.Layout),
+			return layout.Flex{Alignment: layout.End}.Layout(gtx,
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Bottom: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(a.text(16, true, "Add Friend")),
+							layout.Rigid(layout.Spacer{Height: 8}.Layout),
+							layout.Rigid(a.text(15, false, "You can add friends with their Discord username.")),
+						)
+					})
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					size := image.Pt(gtx.Dp(84), gtx.Dp(72))
+					if p := a.images.get("https://discord.com/assets/25c27c1328c986f6.svg"); p.ready {
+						local := gtx
+						local.Constraints = layout.Exact(size)
+						widget.Image{Src: p.frame(local), Fit: widget.Contain, Position: layout.S}.Layout(local)
+					}
+					return layout.Inset{Right: 16}.Layout(gtx, func(layout.Context) layout.Dimensions { return layout.Dimensions{Size: size} })
+				}),
+			)
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return framed(gtx, menuEdge, rgb(0x1f2023), func(gtx layout.Context) layout.Dimensions {
+				return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					field := func(e *widget.Editor, hint string) material.EditorStyle {
+						editor := material.Editor(a.theme, e, hint)
+						editor.Color, editor.HintColor, editor.TextSize = brightColor, mutedColor, 15
+						return editor
+					}
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							gtx.Constraints.Min = image.Point{}
-							return a.button(gtx, &a.friendSend, "Send Friend Request")
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Flexed(1, field(&a.friendName, "Enter a username").Layout),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									gtx.Constraints.Min = image.Point{}
+									if name == "" {
+										defer paint.PushOpacity(gtx.Ops, 0.5).Pop()
+										gtx = gtx.Disabled()
+									}
+									return a.button(gtx, &a.friendSend, "Send Friend Request")
+								}),
+							)
+						}),
+						layout.Rigid(layout.Spacer{Height: 10}.Layout),
+						layout.Rigid(line),
+						layout.Rigid(layout.Spacer{Height: 12}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(44))
+							return field(&a.friendMessage, "Personalize your request (Optional)").Layout(gtx)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								gtx.Constraints.Min = image.Point{}
+								return a.label(gtx, 12, mutedColor, font.Normal, 1, strconv.Itoa(120-utf8.RuneCountInString(a.friendMessage.Text())))
+							})
 						}),
 					)
 				})
@@ -150,8 +206,13 @@ func (a *App) addFriendView(gtx layout.Context) layout.Dimensions {
 		}),
 		layout.Rigid(layout.Spacer{Height: 10}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 12, mutedColor, font.Normal, 2, "What you write here will also show up in your DM if you become friends.")
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 14, textColor, font.Normal, 3, a.friendNote)
 		}),
+		layout.Rigid(layout.Spacer{Height: 20}.Layout),
+		layout.Rigid(line),
 		layout.Rigid(a.addFriendExtras),
 	)
 }

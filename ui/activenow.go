@@ -161,16 +161,33 @@ func (a *App) addFriendExtras(gtx layout.Context) layout.Dimensions {
 	if explore.Clicked(gtx) {
 		a.post(a.openDiscover)
 	}
-	return layout.Inset{Top: 32}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return layout.Inset{Top: 20}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(a.text(20, true, "Other Places to Make Friends")),
+			layout.Rigid(a.text(16, true, "Other Places to Make Friends")),
 			layout.Rigid(layout.Spacer{Height: 8}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return a.label(gtx, 15, textColor, font.Normal, 4, "Don't have a username on hand? Check out our list of public servers that includes everything from gaming to cooking, music, anime and more.")
 			}),
 			layout.Rigid(layout.Spacer{Height: 20}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return a.button(gtx, explore, "Explore Discoverable Servers  ›")
+				gtx.Constraints.Min = image.Point{}
+				return clickable(gtx, explore, func(gtx layout.Context) layout.Dimensions {
+					return framed(gtx, menuEdge, rgb(0x1f2023), func(gtx layout.Context) layout.Dimensions {
+						return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return background(gtx, rgb(0x3a9d5d), 8, func(gtx layout.Context) layout.Dimensions {
+										return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "CompassIcon", 20, brightColor) })
+									})
+								}),
+								layout.Rigid(layout.Spacer{Width: 10}.Layout),
+								layout.Rigid(a.text(15, false, "Explore Discoverable Servers")),
+								layout.Rigid(layout.Spacer{Width: 10}.Layout),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ChevronSmallRightIcon", 20, textColor) }),
+							)
+						})
+					})
+				})
 			}),
 		)
 	})

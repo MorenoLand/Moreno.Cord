@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"image"
+	"slices"
 	"sync"
 	"time"
 
@@ -22,6 +23,11 @@ var emojiArt = sync.OnceValue(func() (art map[string]string) {
 })
 
 func rasterSVG(data []byte) ([]paint.ImageOp, []time.Duration, error) {
+	if from, to := bytes.Index(data, []byte("<defs>")), bytes.LastIndex(data, []byte("</defs>")); from > 0 && to > from {
+		if root := bytes.IndexByte(data, '>') + 1; root > 0 && root <= from {
+			data = slices.Concat(data[:root], data[from:to+7], data[root:from], data[to+7:])
+		}
+	}
 	icon, err := oksvg.ReadIconStream(bytes.NewReader(data))
 	if err != nil {
 		return nil, nil, err

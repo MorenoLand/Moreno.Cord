@@ -59,7 +59,9 @@ func (a *App) friendsHeader(gtx layout.Context) layout.Dimensions {
 					bg = activeColor
 				}
 				if i == friendsAdd {
-					bg, fg = accentColor, brightColor
+					if bg, fg = accentColor, brightColor; a.friendTab == friendsAdd {
+						bg, fg = color.NRGBA{R: 88, G: 101, B: 242, A: 45}, rgb(0x949cf7)
+					}
 				}
 				return layout.Inset{Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return clickable(gtx, &a.friendTabs[i], func(gtx layout.Context) layout.Dimensions {
@@ -73,14 +75,19 @@ func (a *App) friendsHeader(gtx layout.Context) layout.Dimensions {
 		parts := []layout.FlexChild{
 			layout.Rigid(layout.Spacer{Width: 16}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(20), gtx.Dp(20)))
-				return iconFriend.Layout(gtx, mutedColor)
+				return glyph(gtx, "FriendsIcon", 20, mutedColor)
 			}),
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return a.label(gtx, 15, brightColor, font.SemiBold, 1, "Friends")
 			}),
-			layout.Rigid(layout.Spacer{Width: 16}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: 14, Right: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					size := image.Pt(gtx.Dp(4), gtx.Dp(4))
+					fill(gtx, borderColor, size, size.X/2)
+					return layout.Dimensions{Size: size}
+				})
+			}),
 			tab(friendsOnline, "Online"), tab(friendsAll, "All"),
 		}
 		for _, f := range a.client.Friends() {

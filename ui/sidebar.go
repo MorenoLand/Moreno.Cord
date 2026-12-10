@@ -515,8 +515,7 @@ func (a *App) directRows(gtx layout.Context) layout.Dimensions {
 			return a.row(gtx, &a.friendsClick, a.channel == 0, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(22), gtx.Dp(22)))
-						return iconFriend.Layout(gtx, textColor)
+						return glyph(gtx, "FriendsIcon", 22, textColor)
 					}),
 					layout.Rigid(layout.Spacer{Width: 14}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -537,7 +536,7 @@ func (a *App) directRows(gtx layout.Context) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 8, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				size := image.Pt(gtx.Constraints.Max.X, 1)
-				fill(gtx, menuEdge, size, 0)
+				fill(gtx, borderColor, size, 0)
 				return layout.Dimensions{Size: size}
 			})
 		}),

@@ -135,7 +135,9 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 		system.ActionInputOp(system.ActionMove).Add(gtx.Ops)
 		title := "Moreno.Cord"
 		if a.client != nil {
-			title = a.guildName
+			if title = a.guildName; title == "Direct Messages" && !a.channel.IsValid() {
+				title = "Friends"
+			}
 		}
 		lean := gtx.Dp(138)
 		if a.client != nil {

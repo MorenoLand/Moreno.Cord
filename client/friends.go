@@ -64,8 +64,12 @@ func (c *Client) Friends() []Friend {
 	return list
 }
 
-func (c *Client) AddFriend(username string) error {
-	return c.FastRequest("POST", relationships, httputil.WithJSONBody(map[string]any{"username": strings.TrimPrefix(username, "@"), "discriminator": nil}))
+func (c *Client) AddFriend(username, note string) error {
+	body := map[string]any{"username": strings.TrimPrefix(username, "@"), "discriminator": nil}
+	if note != "" {
+		body["note"] = note
+	}
+	return c.FastRequest("POST", relationships, httputil.WithJSONBody(body))
 }
 
 func (c *Client) AcceptFriend(id discord.UserID) error {
