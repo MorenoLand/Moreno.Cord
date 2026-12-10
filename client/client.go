@@ -35,6 +35,8 @@ type Client struct {
 	suggest                       atomic.Value
 	session, modal, ring          atomic.Value
 	extras                        sync.Map
+	settingsLock, settingsWrite   sync.Mutex
+	settings                      []byte
 }
 
 type Guild struct {

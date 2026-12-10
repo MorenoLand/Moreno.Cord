@@ -29,6 +29,8 @@ var statusNames = []string{"Online", "Idle", "Do Not Disturb", "Invisible"}
 const (
 	pageAccount = iota
 	pageProfile
+	pagePrivacy
+	pageMessaging
 	pageApps
 	pageDevices
 	pageConnections
@@ -37,14 +39,15 @@ const (
 	pageAppearance
 	pageAccessibility
 	pageChat
+	pageActivity
 	pageWindows
 	pageAdvanced
 	pageVencord
 )
 
 var (
-	pageNames = []string{"My Account", "Profile", "Authorized Apps", "Devices", "Connections", "Voice & Video", "Notifications", "Appearance", "Accessibility", "Chat", "Windows Settings", "Advanced", "Vencord"}
-	pageWords = []string{"username email user id password", "display name pronouns about me status", "oauth applications deauthorize", "sessions logged in", "linked accounts", "microphone speaker input output device", "sound desktop", "zoom scaling", "gif animation motion", "embeds link previews reactions attachments", "startup boot tray close", "developer mode id", "plugins typing reply deleted links emoji usernames"}
+	pageNames = []string{"My Account", "Profile", "Data & Privacy", "Messaging Permissions", "Authorized Apps", "Devices", "Connections", "Voice & Video", "Notifications", "Appearance", "Accessibility", "Chat", "Activity Privacy", "Windows Settings", "Advanced", "Vencord"}
+	pageWords = []string{"username email user id password", "display name pronouns about me status", "data usage personalize sponsored profile visibility", "spam dm friend requests blocked age restricted", "oauth applications deauthorize", "sessions logged in", "linked accounts", "microphone speaker input output device", "sound desktop", "zoom scaling", "gif animation motion", "embeds link previews reactions attachments", "activity share streaming join servers", "startup boot tray close", "developer mode id", "plugins typing reply deleted links emoji usernames"}
 )
 
 type overlay struct {
@@ -60,7 +63,7 @@ type overlay struct {
 	editClick, statusClick, copyClick          widget.Clickable
 	saveClick, silentClick, markClick          widget.Clickable
 	trayClick                                  widget.Clickable
-	pageClicks                                 [13]widget.Clickable
+	pageClicks                                 [16]widget.Clickable
 	inboxTabs                                  [2]widget.Clickable
 	inboxClicks                                map[discord.ChannelID]*widget.Clickable
 	deviceClicks                               map[string]*widget.Clickable
@@ -75,6 +78,7 @@ type overlay struct {
 	profileMessage                             widget.Clickable
 	linked                                     []client.Linked
 	linkedPage                                 int
+	consents, emails                           map[string]bool
 	navList                                    widget.List
 }
 
@@ -112,6 +116,7 @@ func (a *App) openSettings(page int) {
 	a.settings, a.page, a.note = true, page, ""
 	a.loadAccount()
 	a.loadLinked(page)
+	a.loadSynced()
 	go func() {
 		inputs, outputs := voice.Devices()
 		a.post(func() { a.inputs, a.outputs = inputs, outputs })
@@ -520,6 +525,7 @@ func (a *App) settingsPage(gtx layout.Context) layout.Dimensions {
 		if a.pageClicks[i].Clicked(gtx) {
 			a.page, a.note = i, ""
 			a.loadLinked(i)
+			a.loadSynced()
 		}
 	}
 	if a.logoutClick.Clicked(gtx) {
@@ -557,7 +563,7 @@ func (a *App) settingsPage(gtx layout.Context) layout.Dimensions {
 							list.AnchorStrategy = material.Overlay
 							return list.Layout(gtx, len(rows), func(gtx layout.Context, i int) layout.Dimensions {
 								gtx.Constraints.Min.X = gtx.Constraints.Max.X
-								return layout.Inset{Bottom: 14}.Layout(gtx, rows[i])
+								return layout.Inset{Bottom: 14, Right: 16}.Layout(gtx, rows[i])
 							})
 						})
 					}),
@@ -601,7 +607,7 @@ func (a *App) settingsNav(gtx layout.Context) layout.Dimensions {
 				layout.Rigid(layout.Spacer{Height: 12}.Layout),
 			}
 			query := strings.ToLower(a.settingsSearch.Text())
-			glyphs := []*widget.Icon{iconFriend, iconEdit, iconFriend, iconInbox, iconCopy, icon(icons.AVMic), iconInbox, iconEdit, iconFriend, iconEdit, iconEdit, iconCopy, iconEdit}
+			glyphs := []*widget.Icon{iconFriend, iconEdit, iconCopy, iconInbox, iconFriend, iconInbox, iconCopy, icon(icons.AVMic), iconInbox, iconEdit, iconFriend, iconEdit, iconFriend, iconEdit, iconCopy, iconEdit}
 			for i, name := range pageNames {
 				if !strings.Contains(strings.ToLower(name+" "+pageWords[i]), query) {
 					continue
@@ -727,19 +733,15 @@ func (a *App) pageRows(gtx layout.Context) (rows []layout.Widget) {
 		add(a.toggleRow(gtx, "developer", "Developer Mode", !a.prefs.NoDeveloper, func() {
 			a.prefs.NoDeveloper = !a.prefs.NoDeveloper
 			a.prefs.save()
-			gtx.Execute(op.InvalidateCmd{})
+			value := uint64(1)
+			if a.prefs.NoDeveloper {
+				value = 0
+			}
+			a.change(func(c *client.Client) error { return c.SetSetting(developerSetting, value) })
 		}))
 		add(func(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 13, mutedColor, font.Normal, 3, "Shows Copy ID entries in context menus.")
 		})
-	case pageChat:
-		flip := func(v *bool) func() { return func() { *v = !*v; a.prefs.save(); gtx.Execute(op.InvalidateCmd{}) } }
-		title("Link Previews")
-		add(a.toggleRow(gtx, "embeds", "Show website preview info from links pasted into chat", !a.prefs.HideEmbeds, flip(&a.prefs.HideEmbeds)))
-		title("Reactions")
-		add(a.toggleRow(gtx, "reactions", "Show emoji reactions on messages", !a.prefs.HideReactions, flip(&a.prefs.HideReactions)))
-		title("Attachments")
-		add(a.toggleRow(gtx, "files", "Display images and files uploaded to Discord", !a.prefs.HideAttachments, flip(&a.prefs.HideAttachments)))
 	case pageWindows:
 		if startupSupported {
 			title("System Startup Behavior")
@@ -842,6 +844,28 @@ func (a *App) pageRows(gtx layout.Context) (rows []layout.Widget) {
 		}
 		add(func(gtx layout.Context) layout.Dimensions {
 			return a.menuRow(gtx, &a.trayClick, "Close button: "+behaviour, "")
+		})
+	}
+	a.syncedRows(gtx, add)
+	switch a.page {
+	case pagePrivacy:
+		request := a.part("privacy/harvest")
+		if request.Clicked(gtx) {
+			a.change(func(c *client.Client) error {
+				err := c.RequestData()
+				if err == nil {
+					a.post(func() { a.note = "Data requested" })
+				}
+				return err
+			})
+		}
+		add(a.settingRow("Request my data", "", request, "Request Data"))
+	case pageMessaging:
+		a.blockedRows(gtx, add)
+	}
+	if a.page == pagePrivacy || a.page == pageMessaging || a.page == pageActivity {
+		add(func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 13, alertColor, font.Normal, 3, a.note)
 		})
 	}
 	return rows

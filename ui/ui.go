@@ -217,6 +217,7 @@ func (a *App) connect(token string) {
 			c.OnModal(func(m client.Modal) { a.post(func() { a.openModal(m) }) })
 			c.OnRing(func(r client.Ring) { a.post(func() { a.incomingCall(r) }) })
 			a.startPresence()
+			a.loadSynced()
 			a.selectGuild(0)
 		})
 	}()
