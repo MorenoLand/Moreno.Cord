@@ -97,7 +97,9 @@ func (a *App) viewerMenuView(gtx layout.Context, size image.Point) layout.Dimens
 		return layout.Dimensions{Size: size}
 	}
 	details := []layout.FlexChild{
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.twoLines(gtx, "Filename", file.Filename, textColor) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return a.twoLines(gtx, "Filename", file.Filename, textColor)
+		}),
 	}
 	if file.Width > 0 || file.Height > 0 {
 		details = append(details, layout.Rigid(func(gtx layout.Context) layout.Dimensions {

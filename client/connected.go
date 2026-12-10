@@ -4,24 +4,35 @@ import (
 	"strings"
 
 	"github.com/diamondburned/arikawa/v3/api"
+	"github.com/diamondburned/arikawa/v3/utils/httputil"
 )
 
 type Linked struct {
 	ID, Name, Detail string
+	Shown            bool
 }
 
 func (c *Client) Connections() ([]Linked, error) {
 	var raw []struct {
-		ID   string `json:"id"`
-		Type string `json:"type"`
-		Name string `json:"name"`
+		ID         string `json:"id"`
+		Type       string `json:"type"`
+		Name       string `json:"name"`
+		Visibility int    `json:"visibility"`
 	}
 	err := c.RequestJSON(&raw, "GET", api.Endpoint+"users/@me/connections")
 	out := make([]Linked, len(raw))
 	for i, r := range raw {
-		out[i] = Linked{ID: r.Type + "/" + r.ID, Name: r.Name, Detail: r.Type}
+		out[i] = Linked{ID: r.Type + "/" + r.ID, Name: r.Name, Detail: r.Type, Shown: r.Visibility == 1}
 	}
 	return out, err
+}
+
+func (c *Client) ShowConnection(id string, shown bool) error {
+	visibility := 0
+	if shown {
+		visibility = 1
+	}
+	return c.FastRequest("PATCH", api.Endpoint+"users/@me/connections/"+id, httputil.WithJSONBody(map[string]any{"visibility": visibility}))
 }
 
 func (c *Client) Disconnect(id string) error {

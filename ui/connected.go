@@ -61,5 +61,15 @@ func (a *App) linkedRows(gtx layout.Context, add func(layout.Widget), kind int, 
 				}),
 			)
 		}))
+		if kind == pageConnections {
+			add(a.switchRow(gtx, "shown/"+item.ID, "Display on profile", item.Name, item.Shown, func() {
+				c, id, shown, page := a.client, item.ID, !item.Shown, a.page
+				a.async(func() error {
+					err := c.ShowConnection(id, shown)
+					a.post(func() { a.loadLinked(page) })
+					return err
+				})
+			}))
+		}
 	}
 }

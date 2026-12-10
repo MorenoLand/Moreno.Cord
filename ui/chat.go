@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -71,8 +72,9 @@ type chat struct {
 	postTitle, postBody     widget.Editor
 	postClick               widget.Clickable
 	tags                    []client.Tag
-	tagFilter               discord.TagID
+	tagFilters              map[discord.TagID]bool
 	composingPost, byCreate bool
+	matchAll, gallery       bool
 	postNew, postSort       widget.Clickable
 }
 
@@ -96,9 +98,9 @@ func (a *App) openChannel(id discord.ChannelID) {
 		parent = a.client.ForumOf(id)
 	}
 	keep := parent.IsValid() && (parent == a.split || a.forum && parent == a.forumID)
-	posts, tags, tagFilter, position := a.posts, a.tags, a.tagFilter, a.postList.Position
+	posts, tags, tagFilters, position := a.posts, a.tags, maps.Clone(a.tagFilters), a.postList.Position
 	a.split, a.forumID = parent, 0
-	a.tags, a.tagFilter, a.composingPost = nil, 0, false
+	a.tags, a.tagFilters, a.composingPost = nil, nil, false
 	a.lastRead, a.firstNew, a.newCount, a.boostsGuild, a.recentGuild = 0, 0, 0, 0, 0
 	if id.IsValid() {
 		if rs := a.client.ReadState.ReadState(id); rs != nil {
@@ -109,7 +111,7 @@ func (a *App) openChannel(id discord.ChannelID) {
 	a.list.Position, a.postList.Position = layout.Position{}, layout.Position{}
 	a.seeking, a.detached = 0, false
 	if keep {
-		a.posts, a.tags, a.tagFilter, a.postList.Position = posts, tags, tagFilter, position
+		a.posts, a.tags, a.tagFilters, a.postList.Position = posts, tags, tagFilters, position
 	}
 	clear(a.typing)
 	a.composer.SetText(a.drafts[id])
