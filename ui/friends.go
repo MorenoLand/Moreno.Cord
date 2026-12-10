@@ -6,6 +6,7 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -172,13 +173,8 @@ func (a *App) friendRow(gtx layout.Context, f client.Friend) layout.Dimensions {
 	}
 	if clicks[2].Clicked(gtx) {
 		if f.Type == discord.FriendRelationship {
-			name := f.Name
-			a.post(func() {
-				a.dialog("Remove "+name, []client.Component{{Type: 10, Content: "Remove " + name + " from your friends?"}}, func(map[string]string) {
-					a.friendRequest(func() error { return c.RemoveFriend(f.ID) }, "")
-				})
-				a.submitText = "Remove Friend"
-			})
+			a.menu, a.menuAt = &target{friend: f.ID, name: f.Name}, a.mouse
+			gtx.Execute(op.InvalidateCmd{})
 		} else {
 			a.friendRequest(func() error { return c.RemoveFriend(f.ID) }, "")
 		}
@@ -202,24 +198,81 @@ func (a *App) friendRow(gtx layout.Context, f client.Friend) layout.Dimensions {
 	defer func() {
 		fill(gtx, borderColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
 	}()
-	return a.row(gtx, &clicks[0], false, func(gtx layout.Context) layout.Dimensions {
-		parts := []layout.FlexChild{
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, f.ID, f.Avatar, f.Name, 32, f.Status) }),
-			layout.Rigid(layout.Spacer{Width: 12}.Layout),
-			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return a.userName(gtx, f.ID, f.Name, 15, brightColor, true, clicks[0].Hovered())
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.activityLine(gtx, act, subtitle, 13) }),
-				)
-			}),
+	row := func(gtx layout.Context) layout.Dimensions {
+		return a.row(gtx, &clicks[0], false, func(gtx layout.Context) layout.Dimensions {
+			parts := []layout.FlexChild{
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, f.ID, f.Avatar, f.Name, 32, f.Status) }),
+				layout.Rigid(layout.Spacer{Width: 12}.Layout),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return a.userName(gtx, f.ID, f.Name, 15, brightColor, true, clicks[0].Hovered())
+								}),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									if !clicks[0].Hovered() {
+										return layout.Dimensions{}
+									}
+									return layout.Inset{Left: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+										return a.label(gtx, 13, mutedColor, font.Normal, 1, f.Username)
+									})
+								}),
+							)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.activityLine(gtx, act, subtitle, 13) }),
+					)
+				}),
+			}
+			if f.Type == discord.IncomingFriendRequest {
+				parts = append(parts, button(&clicks[1], iconCheck))
+			} else if f.Type == discord.FriendRelationship {
+				parts = append(parts, button(&clicks[1], iconMessage))
+			}
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, append(parts, button(&clicks[2], map[bool]*widget.Icon{true: iconDots, false: iconClose}[f.Type == discord.FriendRelationship]))...)
+		})
+	}
+	return a.memberContext(gtx, f.ID, f.Name, row)
+}
+
+func (a *App) friendMenuView(gtx layout.Context, t target) layout.Dimensions {
+	size, c, id, name := gtx.Constraints.Max, a.client, t.friend, t.name
+	if a.menuShade.Clicked(gtx) {
+		a.menu = nil
+		gtx.Execute(op.InvalidateCmd{})
+		return layout.Dimensions{}
+	}
+	a.menuShade.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: size} })
+	main := &menuList{a: a, scope: "friendmenu/"}
+	call := func(video bool) func() {
+		return func() {
+			a.menu = nil
+			a.async(func() error {
+				channel, err := c.DirectMessage(id)
+				if err == nil {
+					a.post(func() {
+						a.direct(id)
+						a.joinCall(channel, name, true)
+						if video {
+							a.chatError = "Camera video is not supported yet; joined with voice."
+						}
+					})
+				}
+				return err
+			})
 		}
-		if f.Type == discord.IncomingFriendRequest {
-			parts = append(parts, button(&clicks[1], iconCheck))
-		} else if f.Type == discord.FriendRelationship {
-			parts = append(parts, button(&clicks[1], iconMessage))
-		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, append(parts, button(&clicks[2], map[bool]*widget.Icon{true: iconDots, false: iconClose}[f.Type == discord.FriendRelationship]))...)
+	}
+	main.row(gtx, "video", "Start Video Call", "", "", false, call(true))
+	main.row(gtx, "voice", "Start Voice Call", "", "", false, call(false))
+	main.row(gtx, "remove", "Remove Friend", "", "", true, func() {
+		a.menu = nil
+		a.post(func() {
+			a.dialog("Remove "+name, []client.Component{{Type: 10, Content: "Remove " + name + " from your friends?"}}, func(map[string]string) {
+				a.friendRequest(func() error { return c.RemoveFriend(id) }, "")
+			})
+			a.submitText = "Remove Friend"
+		})
 	})
+	a.flyout(gtx, size, main.parts, nil, &a.channelSide, 0)
+	return layout.Dimensions{Size: size}
 }

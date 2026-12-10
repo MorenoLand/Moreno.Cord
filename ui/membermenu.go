@@ -167,7 +167,7 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		})
 		row("note", "Add Note", "Only visible to you", "", false, false, form("Add Note", input("note", "Note", ""), func(v string) error { return c.SetNote(id, v) }))
 		if c.IsFriend(id) {
-			item("Change Friend Nickname", false, form("Change Friend Nickname", input("friend", "Friend Nickname", ""), func(v string) error { return c.FriendNickname(id, v) }))
+			item("Add Friend Nickname", false, form("Add Friend Nickname", input("friend", "Friend Nickname", ""), func(v string) error { return c.FriendNickname(id, v) }))
 		}
 		line()
 		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite = !a.menuInvite })

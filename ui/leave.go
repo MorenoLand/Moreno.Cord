@@ -30,6 +30,7 @@ type target struct {
 	folder   int64
 	text     bool
 	thread   bool
+	friend   discord.UserID
 }
 
 type leaving struct {
@@ -115,6 +116,9 @@ func (a *App) contextView(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{}
 	}
 	t := *a.menu
+	if t.friend.IsValid() {
+		return a.friendMenuView(gtx, t)
+	}
 	if t.text {
 		return a.textMenuView(gtx)
 	}
