@@ -32,10 +32,12 @@ type friends struct {
 	friendFilter widget.Editor
 	friendGroup  widget.Clickable
 	storeClicks  [3]widget.Clickable
+	activeList   widget.List
 }
 
 func (a *App) initFriends() {
 	a.friendFilter.SingleLine = true
+	a.activeList.Axis = layout.Vertical
 	a.friendList.Axis, a.friendName.SingleLine, a.friendName.Submit = layout.Vertical, true, true
 	a.friendClicks = map[discord.UserID]*[3]widget.Clickable{}
 }
@@ -76,26 +78,35 @@ func (a *App) friendsView(gtx layout.Context) layout.Dimensions {
 		}
 		shown = append(shown, f)
 	}
+	main := func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(20).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			if a.friendTab == friendsAdd {
+				return a.addFriendView(gtx)
+			}
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.friendsSearch(gtx, len(shown)) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 13, alertColor, font.Normal, 2, a.friendNote)
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min = gtx.Constraints.Max
+					list := material.List(a.theme, &a.friendList)
+					list.AnchorStrategy = material.Overlay
+					return list.Layout(gtx, len(shown), func(gtx layout.Context, i int) layout.Dimensions { return a.friendRow(gtx, shown[i]) })
+				}),
+			)
+		})
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return a.friendsHeader(gtx)
-		}),
+		layout.Rigid(a.friendsHeader),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return layout.UniformInset(20).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				if a.friendTab == friendsAdd {
-					return a.addFriendView(gtx)
-				}
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.friendsSearch(gtx, len(shown)) }),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return a.label(gtx, 13, alertColor, font.Normal, 2, a.friendNote)
-					}),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min = gtx.Constraints.Max
-						return material.List(a.theme, &a.friendList).Layout(gtx, len(shown), func(gtx layout.Context, i int) layout.Dimensions { return a.friendRow(gtx, shown[i]) })
-					}),
-				)
-			})
+			if gtx.Constraints.Max.X < gtx.Dp(700) {
+				return main(gtx)
+			}
+			return layout.Flex{}.Layout(gtx, layout.Flexed(1, main), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(340), gtx.Constraints.Max.Y))
+				return a.activeNow(gtx)
+			}))
 		}),
 	)
 }
@@ -117,15 +128,30 @@ func (a *App) addFriendView(gtx layout.Context) layout.Dimensions {
 		a.friendRequest(func() error { return c.AddFriend(name) }, "Friend request sent to "+name)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(a.text(20, true, "Add Friend")),
+		layout.Rigid(layout.Spacer{Height: 8}.Layout),
+		layout.Rigid(a.text(15, false, "You can add friends with their Discord username.")),
+		layout.Rigid(layout.Spacer{Height: 14}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return a.field(gtx, material.Editor(a.theme, &a.friendName, "You can add friends with their Discord username."))
+			return framed(gtx, menuEdge, sideColor, func(gtx layout.Context) layout.Dimensions {
+				return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					editor := material.Editor(a.theme, &a.friendName, "Enter a username")
+					editor.Color, editor.HintColor, editor.TextSize = brightColor, mutedColor, 15
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Flexed(1, editor.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min = image.Point{}
+							return a.button(gtx, &a.friendSend, "Send Friend Request")
+						}),
+					)
+				})
+			})
 		}),
-		layout.Rigid(layout.Spacer{Height: 10}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &a.friendSend, "Send Friend Request") }),
 		layout.Rigid(layout.Spacer{Height: 10}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 14, textColor, font.Normal, 3, a.friendNote)
 		}),
+		layout.Rigid(a.addFriendExtras),
 	)
 }
 
