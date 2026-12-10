@@ -39,6 +39,7 @@ const (
 	menuUnread
 	menuLink
 	menuID
+	menuAuthorID
 	menuDelete
 	menuSpeak
 	menuClear
@@ -234,6 +235,8 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			done(func() error { return c.DeleteAllReactions(channel, id) })
 		case menuID:
 			copyText(id.String())
+		case menuAuthorID:
+			copyText(m.Author.ID.String())
 		case menuDelete:
 			a.message = nil
 			a.post(func() { a.requestDelete(m) })
@@ -360,6 +363,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			}
 			line()
 			item(menuID, "Copy Message ID", "IdIcon")
+			item(menuAuthorID, "Copy Author ID", "IdIcon")
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 		})
 	}

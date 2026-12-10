@@ -74,12 +74,13 @@ func (c *Client) Pins(channelID discord.ChannelID) ([]discord.Message, error) {
 	return c.PinnedMessages(channelID)
 }
 
-func (c *Client) Find(channelID discord.ChannelID, query string) ([]discord.Message, error) {
+func (c *Client) Find(channelID discord.ChannelID, query, sortBy, sortOrder string) ([]discord.Message, error) {
 	ch, err := c.Cabinet.Channel(channelID)
 	if err != nil {
 		return nil, err
 	}
 	data := c.searchData(ch, query)
+	data.SortBy, data.SortOrder = sortBy, sortOrder
 	var res api.SearchResponse
 	if ch.GuildID.IsValid() {
 		res, err = c.Search(ch.GuildID, data)

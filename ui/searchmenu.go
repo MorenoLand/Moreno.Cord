@@ -13,6 +13,7 @@ import (
 
 type searchMenu struct {
 	searching bool
+	sort      int
 }
 
 var searchFilters = []struct{ icon, title, key, hint, insert string }{
@@ -30,8 +31,15 @@ func (a *App) runSearch(query string) {
 		a.tab = panelMembers
 		return
 	}
+	sortBy, sortOrder := "timestamp", "desc"
+	switch a.sort {
+	case 1:
+		sortOrder = "asc"
+	case 2:
+		sortBy, sortOrder = "relevance", ""
+	}
 	a.tab = panelSearch
-	a.loadResults(func() ([]discord.Message, error) { return c.Find(id, query) })
+	a.loadResults(func() ([]discord.Message, error) { return c.Find(id, query, sortBy, sortOrder) })
 }
 
 func (a *App) searchView(gtx layout.Context) layout.Dimensions {
@@ -74,6 +82,36 @@ func (a *App) searchView(gtx layout.Context) layout.Dimensions {
 	if text := strings.TrimSpace(a.search.Text()); text != "" {
 		row("run", func() { a.runSearch(text); gtx.Execute(key.FocusCmd{}) }, glyphed("MagnifyingGlassIcon", func(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 14, textColor, font.Medium, 1, "Search for "+text)
+		}))
+	}
+	parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Left: 10, Top: 8, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 12, mutedColor, font.Medium, 1, "Sort By")
+		})
+	}))
+	for i, label := range []string{"Newest", "Oldest", "Most Relevant"} {
+		option := i
+		click := a.part("search/sort/" + label)
+		if click.Clicked(gtx) {
+			a.sort = option
+			if text := strings.TrimSpace(a.search.Text()); text != "" {
+				a.runSearch(text)
+				gtx.Execute(key.FocusCmd{})
+			}
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return a.row(gtx, click, a.sort == option, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 14, textColor, font.Medium, 1, label)
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 16, accentColor, font.Normal, 1, radioMark(a.sort == option))
+					}),
+				)
+			})
 		}))
 	}
 	parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
