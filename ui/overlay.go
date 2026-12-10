@@ -1,13 +1,11 @@
 package ui
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"io"
 	"strconv"
 	"strings"
-	"time"
 
 	"gioui.org/font"
 	"gioui.org/io/clipboard"
@@ -345,41 +343,7 @@ func (a *App) popoutView(gtx layout.Context) layout.Dimensions {
 		})
 	}
 	if act, ok := a.client.Playing(me); ok {
-		panel(func(gtx layout.Context) layout.Dimensions {
-			lines := []string{act.Name, act.Details, act.State}
-			if act.Timestamps != nil && act.Timestamps.Start > 0 {
-				d := time.Since(time.UnixMilli(int64(act.Timestamps.Start)))
-				lines = append(lines, fmt.Sprintf("%d:%02d", int(d.Minutes()), int(d.Seconds())%60))
-				gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(time.Second)})
-			}
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return a.label(gtx, 12, textColor, font.Medium, 1, "Playing")
-				}),
-				layout.Rigid(layout.Spacer{Height: 8}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return a.avatar(gtx, client.ActivityImage(act), act.Name, 60, 8)
-						}),
-						layout.Rigid(layout.Spacer{Width: 10}.Layout),
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-							var parts []layout.FlexChild
-							for i, line := range lines {
-								if line != "" {
-									weight := font.Normal
-									if i == 0 {
-										weight = font.Bold
-									}
-									parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 13, textColor, weight, 1, line) }))
-								}
-							}
-							return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
-						}),
-					)
-				}),
-			)
-		})
+		panel(func(gtx layout.Context) layout.Dimensions { return a.playingCard(gtx, act) })
 	}
 	item := func(c *widget.Clickable, i *widget.Icon, tint color.NRGBA, label string, indent unit.Dp) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {

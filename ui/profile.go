@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"github.com/diamondburned/arikawa/v3/discord"
 	"image"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"github.com/diamondburned/arikawa/v3/discord"
 
 	"morenocord/client"
 )
@@ -208,7 +208,17 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 			return a.flow(gtx, 14, 18, 0, a.bioSpans, a.bioClicks, openURL)
 		})
 	}
-	if act.Text != "" {
+	playing, isPlaying := a.client.Playing(p.User.ID)
+	if isPlaying {
+		pad(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.playingCard(gtx, playing) })
+			})
+		})
+	}
+	if act.Text != "" && !(isPlaying && act.Game) {
 		pad(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
