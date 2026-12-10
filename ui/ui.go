@@ -347,7 +347,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.statusView),
 				layout.Expanded(a.memberMenuView),
 				layout.Expanded(a.serverSettingsView),
-				layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.viewerView),
+				layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.viewerView),
 			)
 		}),
 	)

@@ -36,6 +36,7 @@ type Call struct {
 	Input, Output  string
 	muted, deaf    atomic.Bool
 	NoMic          bool
+	inCut, outCut  atomic.Int32
 	cancel         context.CancelFunc
 	lifetime       context.Context
 	life           sync.Mutex
@@ -172,7 +173,7 @@ func (c *Call) startAudio() error {
 	var pending []int16
 	if err := c.device(malgo.Capture, func(_, in []byte, _ uint32) {
 		for i := 0; i+1 < len(in); i += 2 {
-			pending = append(pending, int16(binary.LittleEndian.Uint16(in[i:])))
+			pending = append(pending, int16(int32(int16(binary.LittleEndian.Uint16(in[i:])))*(100-c.inCut.Load())/100))
 		}
 		for len(pending) >= frameSamples {
 			frame := append([]int16(nil), pending[:frameSamples]...)
@@ -285,8 +286,30 @@ func (c *Call) mix(out []byte) {
 	}
 	c.mutex.Unlock()
 	for i, v := range sum {
-		binary.LittleEndian.PutUint16(out[i*2:], uint16(int16(min(max(v, -32768), 32767))))
+		binary.LittleEndian.PutUint16(out[i*2:], uint16(int16(min(max(v*(100-c.outCut.Load())/100, -32768), 32767))))
 	}
+}
+
+func (c *Call) SetVolume(input, output int) {
+	c.inCut.Store(int32(100 - input))
+	c.outCut.Store(int32(100 - output))
+}
+
+func (c *Call) SetDevices(input, output string) error {
+	c.life.Lock()
+	defer c.life.Unlock()
+	if c.audio == nil {
+		c.Input, c.Output = input, output
+		return nil
+	}
+	for _, d := range c.devices {
+		d.Uninit()
+	}
+	c.devices = nil
+	c.audio.Uninit()
+	c.audio.Free()
+	c.Input, c.Output = input, output
+	return c.startAudio()
 }
 
 func Devices() (inputs, outputs []string) {

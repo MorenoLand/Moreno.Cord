@@ -22,9 +22,8 @@ import (
 )
 
 var (
-	iconMic, iconMicOff = icon(icons.AVMic), icon(icons.AVMicOff)
-	iconDeaf, iconCall  = icon(icons.HardwareHeadset), icon(icons.CommunicationCall)
-	iconHangUp          = icon(icons.CommunicationCallEnd)
+	iconCall   = icon(icons.CommunicationCall)
+	iconHangUp = icon(icons.CommunicationCallEnd)
 )
 
 type calls struct {
@@ -33,6 +32,7 @@ type calls struct {
 	muteClick, deafClick, hangClick, callClick widget.Clickable
 	muted, deafened, connected                 bool
 	voicing                                    map[discord.UserID]discord.ChannelID
+	audioMenu
 }
 
 func voiceUpdate(c *client.Client, state *voice.Call) voice.Update {
@@ -74,6 +74,7 @@ func (a *App) joinCall(channel discord.ChannelID, name string, ring bool) {
 		return
 	}
 	call.Input, call.Output = a.prefs.Input, a.prefs.Output
+	call.SetVolume(100-a.prefs.InCut, 100-a.prefs.OutCut)
 	a.call, a.callName, a.connected = call, name, false
 	go func() {
 		err := call.Open()
@@ -155,22 +156,14 @@ func (a *App) voiceButtons(gtx layout.Context) []layout.FlexChild {
 		a.applyMute()
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	mic := iconMic
+	mic, deaf := "MicrophoneIcon", "HeadphonesIcon"
 	if a.muted || a.deafened {
-		mic = iconMicOff
+		mic = "MicrophoneSlashIcon"
 	}
-	button := func(c *widget.Clickable, i *widget.Icon, on bool) layout.FlexChild {
-		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			size := image.Pt(gtx.Dp(32), gtx.Dp(32))
-			if on {
-				color := alertColor
-				color.A = 60
-				fill(gtx, color, size, gtx.Dp(8))
-			}
-			return iconButton(gtx, c, i, size, 20, activeColor, false)
-		})
+	if a.deafened {
+		deaf = "HeadphonesSlashIcon"
 	}
-	return []layout.FlexChild{button(&a.muteClick, mic, a.muted || a.deafened), button(&a.deafClick, iconDeaf, a.deafened)}
+	return []layout.FlexChild{a.splitButton(&a.muteClick, mic, "audio/input", audioInput, a.muted || a.deafened), a.splitButton(&a.deafClick, deaf, "audio/output", audioOutput, a.deafened)}
 }
 
 func (a *App) callBar(gtx layout.Context) layout.Dimensions {

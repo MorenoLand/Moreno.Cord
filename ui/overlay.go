@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"golang.org/x/exp/shiny/materialdesign/icons"
 	"image"
 	"image/color"
 	"io"
@@ -578,7 +579,7 @@ func (a *App) settingsNav(gtx layout.Context) layout.Dimensions {
 				layout.Rigid(layout.Spacer{Height: 12}.Layout),
 			}
 			query := strings.ToLower(a.settingsSearch.Text())
-			glyphs := []*widget.Icon{iconFriend, iconEdit, iconMic, iconInbox, iconEdit}
+			glyphs := []*widget.Icon{iconFriend, iconEdit, icon(icons.AVMic), iconInbox, iconEdit}
 			for i, name := range pageNames {
 				if !strings.Contains(strings.ToLower(name+" "+pageWords[i]), query) {
 					continue

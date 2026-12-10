@@ -10,6 +10,7 @@ import (
 
 type prefs struct {
 	Input, Output string
+	InCut, OutCut int
 	Silent        bool
 	ExitOnClose   bool
 	Recent        []choice
