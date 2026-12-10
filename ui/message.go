@@ -68,7 +68,7 @@ func (a *App) markedRow(gtx layout.Context, i int) layout.Dimensions {
 	if a.firstNew.IsValid() && a.messages[i].ID == a.firstNew {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.newDivider), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.messageContent(gtx, i) }))
 	}
-	return a.messageContent(gtx, i)
+	return a.flashed(gtx, a.messages[i], func(gtx layout.Context) layout.Dimensions { return a.messageContent(gtx, i) })
 }
 
 func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {

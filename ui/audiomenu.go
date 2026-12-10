@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"slices"
 
 	"gioui.org/font"
 	"gioui.org/layout"
@@ -17,10 +18,15 @@ const (
 	audioOutput
 )
 
+const profileIsolation = "Voice Isolation"
+
+var inputProfiles = []string{profileIsolation, "Studio", "Custom"}
+
 type audioMenu struct {
 	audioKind  int
 	audioAt    image.Point
 	audioPick  bool
+	audioMode  bool
 	audioLevel widget.Float
 }
 
@@ -28,7 +34,7 @@ func (a *App) splitButton(c *widget.Clickable, name, key string, kind int, off b
 	return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		more := a.part(key)
 		if more.Clicked(gtx) {
-			a.audioKind, a.audioAt, a.audioPick = kind, a.mouse, false
+			a.audioKind, a.audioAt, a.audioPick, a.audioMode = kind, a.mouse, false, false
 			level := 100 - a.prefs.InCut
 			if kind == audioOutput {
 				level = 100 - a.prefs.OutCut
@@ -110,12 +116,21 @@ func (a *App) audioMenuView(gtx layout.Context) layout.Dimensions {
 	}
 	device, settings := a.part("audio/device"), a.part("audio/settings")
 	if device.Clicked(gtx) {
-		a.audioPick = !a.audioPick
+		a.audioPick, a.audioMode = !a.audioPick, false
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if settings.Clicked(gtx) {
 		a.audioKind = 0
 		a.post(func() { a.openSettings(pageVoice) })
+	}
+	mode := a.part("audio/profile")
+	if mode.Clicked(gtx) {
+		a.audioMode, a.audioPick = !a.audioMode, false
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	profile := a.prefs.InProfile
+	if profile == "" {
+		profile = "Custom"
 	}
 	shade.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: size} })
 	shown := current
@@ -146,7 +161,7 @@ func (a *App) audioMenuView(gtx layout.Context) layout.Dimensions {
 		})
 		return dims, record.Stop()
 	}
-	dims, call := panel(gtx.Dp(232), []layout.FlexChild{
+	parts := []layout.FlexChild{
 		row(device, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -176,7 +191,18 @@ func (a *App) audioMenuView(gtx layout.Context) layout.Dimensions {
 				}),
 			)
 		}),
-	})
+	}
+	if kind == audioInput {
+		parts = slices.Insert(parts, 1, row(mode, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return a.twoLines(gtx, "Input Profile", profile, brightColor)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ChevronSmallRightIcon", 18, mutedColor) }),
+			)
+		}))
+	}
+	dims, call := panel(gtx.Dp(232), parts)
 	at := image.Pt(max(min(a.audioAt.X-dims.Size.X/2, size.X-dims.Size.X), gtx.Dp(8)), max(a.audioAt.Y-dims.Size.Y-gtx.Dp(24), 0))
 	offset := op.Offset(at).Push(gtx.Ops)
 	box.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -184,15 +210,27 @@ func (a *App) audioMenuView(gtx layout.Context) layout.Dimensions {
 	})
 	call.Add(gtx.Ops)
 	offset.Pop()
-	if !a.audioPick {
+	if !a.audioPick && !a.audioMode {
 		return layout.Dimensions{Size: size}
 	}
 	var choices []layout.FlexChild
-	for _, name := range append([]string{""}, names...) {
+	options, selected := append([]string{""}, names...), current
+	if a.audioMode {
+		options, selected = inputProfiles, profile
+	}
+	for _, name := range options {
 		click := a.part("audio/choice/" + name)
 		if click.Clicked(gtx) {
-			a.setDevice(kind, name)
-			a.audioPick = false
+			if a.audioMode {
+				a.prefs.InProfile = name
+				a.prefs.save()
+				if a.call != nil {
+					a.call.SetIsolation(name == profileIsolation)
+				}
+			} else {
+				a.setDevice(kind, name)
+			}
+			a.audioPick, a.audioMode = false, false
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		label := name
@@ -206,7 +244,7 @@ func (a *App) audioMenuView(gtx layout.Context) layout.Dimensions {
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = image.Point{}
-					return a.label(gtx, 16, accentColor, font.Normal, 1, radioMark(name == current))
+					return a.label(gtx, 16, accentColor, font.Normal, 1, radioMark(name == selected))
 				}),
 			)
 		}))

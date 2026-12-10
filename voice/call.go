@@ -37,11 +37,13 @@ type Call struct {
 	muted, deaf    atomic.Bool
 	NoMic          bool
 	inCut, outCut  atomic.Int32
+	isolate        atomic.Bool
 	cancel         context.CancelFunc
 	lifetime       context.Context
 	life           sync.Mutex
 	audio          *malgo.AllocatedContext
 	devices        []*malgo.Device
+	noise          *denoiser
 	frames         chan []int16
 	mutex          sync.Mutex
 	sources        map[uint32]*source
@@ -128,6 +130,10 @@ func (c *Call) Close() {
 		d.Uninit()
 	}
 	c.devices = nil
+	if c.noise != nil {
+		c.noise.close()
+		c.noise = nil
+	}
 	if c.audio != nil {
 		c.audio.Uninit()
 		c.audio.Free()
@@ -171,10 +177,18 @@ func (c *Call) startAudio() error {
 		return err
 	}
 	var pending []int16
+	if c.noise == nil {
+		c.noise = newDenoiser()
+	}
 	if err := c.device(malgo.Capture, func(_, in []byte, _ uint32) {
-		for i := 0; i+1 < len(in); i += 2 {
-			pending = append(pending, int16(int32(int16(binary.LittleEndian.Uint16(in[i:])))*(100-c.inCut.Load())/100))
+		pcm := make([]int16, len(in)/2)
+		for i := range pcm {
+			pcm[i] = int16(int32(int16(binary.LittleEndian.Uint16(in[i*2:]))) * (100 - c.inCut.Load()) / 100)
 		}
+		if c.isolate.Load() {
+			pcm = c.noise.process(pcm)
+		}
+		pending = append(pending, pcm...)
 		for len(pending) >= frameSamples {
 			frame := append([]int16(nil), pending[:frameSamples]...)
 			pending = pending[frameSamples:]
@@ -289,6 +303,8 @@ func (c *Call) mix(out []byte) {
 		binary.LittleEndian.PutUint16(out[i*2:], uint16(int16(min(max(v*(100-c.outCut.Load())/100, -32768), 32767))))
 	}
 }
+
+func (c *Call) SetIsolation(on bool) { c.isolate.Store(on) }
 
 func (c *Call) SetVolume(input, output int) {
 	c.inCut.Store(int32(100 - input))

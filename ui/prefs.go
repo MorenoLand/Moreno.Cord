@@ -11,6 +11,7 @@ import (
 type prefs struct {
 	Input, Output string
 	InCut, OutCut int
+	InProfile     string
 	Silent        bool
 	ExitOnClose   bool
 	Recent        []choice

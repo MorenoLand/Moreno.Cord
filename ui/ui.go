@@ -63,7 +63,8 @@ type App struct {
 	memberPage
 	channelMenu
 	uploads []*upload
-	videos  map[string]*video
+	replyJump
+	videos map[string]*video
 	deletePrompt
 	sideResize
 	newMessage

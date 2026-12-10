@@ -75,6 +75,7 @@ func (a *App) joinCall(channel discord.ChannelID, name string, ring bool) {
 	}
 	call.Input, call.Output = a.prefs.Input, a.prefs.Output
 	call.SetVolume(100-a.prefs.InCut, 100-a.prefs.OutCut)
+	call.SetIsolation(a.prefs.InProfile == profileIsolation)
 	a.call, a.callName, a.connected = call, name, false
 	go func() {
 		err := call.Open()

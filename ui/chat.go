@@ -92,6 +92,7 @@ func (a *App) openChannel(id discord.ChannelID) {
 	}
 	a.files, a.posts, a.forum, a.deleting, a.composing, a.message, a.reactor = nil, nil, false, 0, false, nil, nil
 	a.list.Position, a.postList.Position = layout.Position{}, layout.Position{}
+	a.seeking = 0
 	clear(a.typing)
 	a.composer.SetText(a.drafts[id])
 	a.resetPanel()
@@ -148,6 +149,7 @@ func (a *App) fetch(before discord.MessageID) {
 				a.countUnread()
 				a.markRead()
 			}
+			a.seekStep()
 		})
 	}()
 }

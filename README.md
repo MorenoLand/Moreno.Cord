@@ -9,7 +9,7 @@ This is a native Discord desktop client for Windows with its own renderer instea
 
 ## Build
 
-Needs Go, MinGW-w64 GCC, pkg-config and the libopus static library. Run `build.cmd`; the program is written to `bin\`. The web login window uses the WebView2 runtime. Inline video playback uses `ffmpeg` and `ffprobe` from `PATH`; without them videos open in the browser.
+Needs Go, MinGW-w64 GCC, pkg-config, the libopus static library and the MSYS2 `mingw-w64-ucrt-x86_64-rnnoise` package. Run `build.cmd`; the program is written to `bin\`. The web login window uses the WebView2 runtime. Inline video playback uses `ffmpeg` and `ffprobe` from `PATH`; without them videos open in the browser.
 
 ## Caveat
 

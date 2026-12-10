@@ -367,7 +367,13 @@ func (a *App) replyLine(gtx layout.Context, m *message) layout.Dimensions {
 			spans[i].text = strings.ReplaceAll(spans[i].text, "\n", " ")
 		}
 	}
-	return layout.Inset{Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	jump := a.part("reply/" + m.ID.String())
+	if jump.Clicked(gtx) {
+		target := r.ID
+		a.post(func() { a.seek(target) })
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	line := func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return a.avatar(gtx, client.AvatarURL(r.Author), client.UserName(r.Author), 16, 8)
@@ -393,5 +399,6 @@ func (a *App) replyLine(gtx layout.Context, m *message) layout.Dimensions {
 				return a.flow(gtx, 14, 16, 1, spans, nil, nil)
 			}),
 		)
-	})
+	}
+	return layout.Inset{Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return clickable(gtx, jump, line) })
 }
