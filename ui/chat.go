@@ -42,6 +42,8 @@ type chat struct {
 	typing                  map[discord.UserID]time.Time
 	fetching, complete      bool
 	canSend, focus          bool
+	textMenu                byte
+	keepPicking             bool
 	sentTyping              time.Time
 	chatError               string
 	reply                   *message

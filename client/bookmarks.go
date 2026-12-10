@@ -2,6 +2,7 @@ package client
 
 import (
 	"strings"
+	"time"
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -31,4 +32,8 @@ func (c *Client) SetBookmark(channelID discord.ChannelID, id discord.MessageID, 
 		return c.FastRequest("PUT", savedMessage(channelID, id), httputil.WithJSONBody(map[string]any{}))
 	}
 	return c.FastRequest("DELETE", savedMessage(channelID, id))
+}
+
+func (c *Client) Remind(channelID discord.ChannelID, id discord.MessageID, due time.Time) error {
+	return c.FastRequest("PUT", savedMessage(channelID, id), httputil.WithJSONBody(map[string]any{"due_at": due.UTC().Format(time.RFC3339)}))
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gioui.org/font"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
@@ -296,7 +297,8 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 								click = new(widget.Clickable)
 								a.pickClicks[item.key] = click
 							}
-							if click.Clicked(gtx) {
+							if pressed, ok := click.Update(gtx); ok {
+								a.keepPicking = pressed.Modifiers.Contain(key.ModShortcut) || pressed.Modifiers.Contain(key.ModShift)
 								item.run()
 								gtx.Execute(op.InvalidateCmd{})
 							}

@@ -1,0 +1,36 @@
+package client
+
+import (
+	"github.com/diamondburned/arikawa/v3/api"
+	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/utils/httputil"
+)
+
+type ReportNode struct {
+	ID        int      `json:"id"`
+	Header    string   `json:"header"`
+	Subheader string   `json:"subheader"`
+	Children  [][2]any `json:"children"`
+	Button    *struct {
+		Type string `json:"type"`
+	} `json:"button"`
+	Elements []any `json:"elements"`
+}
+
+type ReportMenu struct {
+	Name     string                `json:"name"`
+	Variant  string                `json:"variant"`
+	Version  string                `json:"version"`
+	Language string                `json:"language"`
+	Root     int                   `json:"root_node_id"`
+	Nodes    map[string]ReportNode `json:"nodes"`
+}
+
+func (c *Client) ReportMenu() (menu ReportMenu, err error) {
+	err = c.RequestJSON(&menu, "GET", api.Endpoint+"reporting/menu/message")
+	return menu, err
+}
+
+func (c *Client) Report(menu ReportMenu, path []int, channelID discord.ChannelID, id discord.MessageID) error {
+	return c.FastRequest("POST", api.Endpoint+"reporting/message", httputil.WithJSONBody(map[string]any{"version": menu.Version, "variant": menu.Variant, "language": menu.Language, "breadcrumbs": path, "elements": map[string]any{}, "name": menu.Name, "channel_id": channelID.String(), "message_id": id.String()}))
+}

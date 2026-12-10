@@ -12,8 +12,11 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
+	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
 	"golang.org/x/exp/shiny/materialdesign/icons"
+
+	"morenocord/client"
 )
 
 var (
@@ -40,6 +43,9 @@ const (
 	menuSpeak
 	menuClear
 	menuBookmark
+	menuRemind
+	menuApps
+	menuReport
 	menuItems
 )
 
@@ -51,7 +57,11 @@ type popups struct {
 	bookmarks             map[discord.MessageID]bool
 	quick                 [4]widget.Clickable
 	submenuClicks         [10]widget.Clickable
-	submenu               bool
+	submenu               int
+	appCommands           []client.Command
+	reporting             *report
+	viewMore              widget.Clickable
+	nestList              widget.List
 	screenWidth           int
 }
 
@@ -71,7 +81,16 @@ func (a *App) openMessageMenu(m *message) {
 			})
 		}()
 	}
-	a.submenu = false
+	a.submenu, a.appCommands = 0, nil
+	c, session, channel, guild := a.client, a.session, m.ChannelID, m.GuildID
+	go func() {
+		found := c.MessageCommands(channel, guild)
+		a.post(func() {
+			if session == a.session && a.message == m {
+				a.appCommands = found
+			}
+		})
+	}()
 	a.loadFrequent()
 }
 
@@ -102,6 +121,7 @@ func (a *App) place(gtx layout.Context, w layout.Widget) {
 
 func (a *App) popupView(gtx layout.Context) layout.Dimensions {
 	if a.message == nil && a.reactor == nil {
+		a.reportView(gtx)
 		return layout.Dimensions{}
 	}
 	size := gtx.Constraints.Max
@@ -149,6 +169,11 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 		switch i {
 		case menuReact:
 			a.openReactor(m)
+		case menuRemind, menuApps:
+			a.submenu = i + 1
+		case menuReport:
+			a.message = nil
+			a.startReport(m)
 		case menuReply:
 			a.cancelCompose()
 			a.reply, a.focus, a.message = m, true, nil
@@ -217,7 +242,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 					quick = append(quick, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						return layout.Inset{Left: 3, Right: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return clickable(gtx, &a.quick[i], func(gtx layout.Context) layout.Dimensions {
-								return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
+								return background(gtx, rgb(0x35353b), 8, func(gtx layout.Context) layout.Dimensions {
 									gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, gtx.Dp(40)))
 									return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.reactionIcon(gtx, pick, 22) })
 								})
@@ -229,23 +254,27 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			})}
 			item := func(i int, text, name string) {
 				color := textColor
-				if i == menuDelete || i == menuClear {
+				if i == menuDelete || i == menuClear || i == menuReport {
 					color = alertColor
 				}
 				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					if a.items[i].Hovered() && a.submenu != (i == menuReact) {
-						a.submenu = i == menuReact
+					nested, open := i == menuReact || i == menuRemind || i == menuApps, 0
+					if nested {
+						open = i + 1
+					}
+					if a.items[i].Hovered() && a.submenu != open {
+						a.submenu = open
 						gtx.Execute(op.InvalidateCmd{})
 					}
 					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return a.row(gtx, &a.items[i], i == menuReact && a.submenu, func(gtx layout.Context) layout.Dimensions {
+					return a.row(gtx, &a.items[i], nested && a.submenu == open, func(gtx layout.Context) layout.Dimensions {
 						return layout.Inset{Top: 1, Bottom: 1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 18, color) }),
 								layout.Rigid(layout.Spacer{Width: 10}.Layout),
 								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, color, font.Medium, 1, text) }),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									if i != menuReact {
+									if !nested {
 										return layout.Dimensions{}
 									}
 									return glyph(gtx, "ChevronSmallRightIcon", 16, color)
@@ -289,6 +318,10 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				bookmark = "Remove Bookmark"
 			}
 			item(menuBookmark, bookmark, "BookmarkOutlineIcon")
+			item(menuRemind, "Create Reminder", "ClockIcon")
+			if len(a.appCommands) > 0 {
+				item(menuApps, "Apps", "AppsIcon")
+			}
 			item(menuUnread, "Mark Unread", "ChatMarkUnreadIcon")
 			item(menuLink, "Copy Message Link", "LinkIcon")
 			if m.Content != "" {
@@ -301,16 +334,37 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				}
 				item(menuDelete, "Delete Message", "TrashIcon")
 			}
+			if !mine {
+				line()
+				item(menuReport, "Report Message", "FlagIcon")
+			}
 			line()
 			item(menuID, "Copy Message ID", "IdIcon")
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 		})
 	}
-	if !a.submenu {
+	if a.submenu == 0 {
 		return main(gtx)
 	}
 	side := func(gtx layout.Context) layout.Dimensions {
 		return panel(gtx, func(gtx layout.Context) layout.Dimensions {
+			if a.submenu != menuReact+1 {
+				list := &menuList{a: a, scope: "messagesub/"}
+				if a.submenu == menuRemind+1 {
+					a.reminderRows(gtx, list, m)
+				} else {
+					a.appRows(gtx, list, m)
+				}
+				a.nestList.Axis = layout.Vertical
+				gtx.Constraints.Max.Y, gtx.Constraints.Min.Y = min(gtx.Constraints.Max.Y, gtx.Dp(380)), 0
+				return material.List(a.theme, &a.nestList).Layout(gtx, len(list.parts), func(gtx layout.Context, i int) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, list.parts[i])
+				})
+			}
+			if a.viewMore.Clicked(gtx) {
+				a.openReactor(m)
+				gtx.Execute(op.InvalidateCmd{})
+			}
 			var rows []layout.FlexChild
 			for i, pick := range picks {
 				rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -326,6 +380,24 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 					})
 				}))
 			}
+			rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: 8, Right: 8, Top: 5, Bottom: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					size := image.Pt(gtx.Constraints.Max.X, 1)
+					fill(gtx, menuLine, size, 0)
+					return layout.Dimensions{Size: size}
+				})
+			}), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return a.row(gtx, &a.viewMore, false, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ReactionIcon", 20, textColor) }),
+						layout.Rigid(layout.Spacer{Width: 12}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return a.label(gtx, 14, textColor, font.Medium, 1, "View More")
+						}),
+					)
+				})
+			}))
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 		})
 	}

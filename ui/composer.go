@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"gioui.org/font"
-	"gioui.org/io/clipboard"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -168,15 +167,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			break
 		}
 		if e, ok := e.(key.Event); ok && e.State == key.Press && a.canSend {
-			files := clipboardFiles()
-			if len(files) == 0 {
-				gtx.Execute(clipboard.ReadCmd{Tag: &a.composer})
-			}
-			for _, f := range files {
-				if len(a.files) < 10 {
-					a.files = append(a.files, f)
-				}
-			}
+			a.paste(gtx)
 		}
 	}
 	for {
@@ -243,7 +234,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			} else {
 				dims = a.emojiPickerAt(local, func(c choice) {
 					a.insertEmoji(c.Text)
-					a.composing, a.focus = false, true
+					a.composing, a.focus = a.keepPicking, true
 					gtx.Execute(op.InvalidateCmd{})
 				})
 			}
@@ -288,7 +279,9 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 					})
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Top: 18, Bottom: 18, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.composerText(gtx, editor) })
+					return layout.Inset{Top: 18, Bottom: 18, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return a.textTarget(func(gtx layout.Context) layout.Dimensions { return a.composerText(gtx, editor) })(gtx)
+					})
 				}),
 				layout.Rigid(a.composerButtons),
 			)

@@ -11,6 +11,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"github.com/rivo/uniseg"
 )
 
 var (
@@ -74,6 +75,20 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 				a.avatar(gtx, url, "", 20, 0)
 			})
 		}
+	}
+	offset, state := 0, -1
+	for rest := text; rest != "" && hasEmoji(text); {
+		var cluster string
+		cluster, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
+		if from := offset; isEmoji(cluster) {
+			paintRange(from, from+len(cluster), func(r image.Rectangle) {
+				side := gtx.Dp(20)
+				box(r, inputColor, 0)
+				defer op.Offset(image.Pt(r.Min.X+(r.Dx()-side)/2, r.Min.Y+(r.Dy()-side)/2)).Push(gtx.Ops).Pop()
+				a.avatar(gtx, twemoji(cluster), "", 20, 0)
+			})
+		}
+		offset += len(cluster)
 	}
 	start := 0
 	for _, line := range strings.SplitAfter(text, "\n") {
