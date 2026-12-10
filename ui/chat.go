@@ -65,6 +65,7 @@ type chat struct {
 	inviting                discord.ChannelID
 	channelName             string
 	userApps                []client.Command
+	roleTags                map[string]*string
 	emojiClicks             []widget.Clickable
 	emojiList               widget.List
 	forum                   bool

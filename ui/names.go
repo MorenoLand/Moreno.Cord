@@ -154,7 +154,7 @@ func (a *App) userName(gtx layout.Context, id discord.UserID, name string, size 
 			return layout.Inset{Left: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min = image.Point{}
 				if role.Icon != "" {
-					return a.avatar(gtx, role.Icon, "", 16, 0)
+					return a.roleIcon(gtx, role.Icon)
 				}
 				return a.label(gtx, 13, textColor, font.Normal, 1, role.Emoji)
 			})

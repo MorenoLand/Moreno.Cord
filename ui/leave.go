@@ -32,6 +32,7 @@ type target struct {
 	thread   bool
 	post     bool
 	friend   discord.UserID
+	image    string
 }
 
 type leaving struct {
@@ -119,6 +120,9 @@ func (a *App) contextView(gtx layout.Context) layout.Dimensions {
 	t := *a.menu
 	if t.friend.IsValid() {
 		return a.friendMenuView(gtx, t)
+	}
+	if t.image != "" {
+		return a.imageMenuView(gtx, t)
 	}
 	if t.text {
 		return a.textMenuView(gtx)
