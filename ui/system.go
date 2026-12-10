@@ -71,7 +71,11 @@ func (a *App) systemRow(gtx layout.Context, m *message, name, text string) layou
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				defer op.Offset(image.Pt(gtx.Dp(28), gtx.Dp(2))).Push(gtx.Ops).Pop()
-				glyph(gtx, name, 18, statusColor(discord.OnlineStatus))
+				tint := statusColor(discord.OnlineStatus)
+				if name == "PinIcon" {
+					tint = mutedColor
+				}
+				glyph(gtx, name, 18, tint)
 				return layout.Dimensions{Size: image.Pt(gtx.Dp(44), gtx.Dp(22))}
 			}),
 			layout.Rigid(layout.Spacer{Width: 28}.Layout),

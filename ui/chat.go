@@ -225,7 +225,12 @@ func (a *App) mainView(gtx layout.Context) layout.Dimensions {
 			}
 		}
 	}
-	hint := "Message " + prefix + a.channelName
+	hint := "Message " + prefix + strings.Map(func(r rune) rune {
+		if r >= 0x1F000 || r >= 0x2600 && r < 0x2800 || r == 0xFE0F {
+			return -1
+		}
+		return r
+	}, a.channelName)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.chatHeader(gtx, a.channelName, ch) }),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.callStage(gtx, ch) }),

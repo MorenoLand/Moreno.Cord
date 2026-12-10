@@ -56,6 +56,13 @@ func (a *App) wrap(m discord.Message) *message {
 }
 
 func (a *App) messageRow(gtx layout.Context, i int) layout.Dimensions {
+	if i == 0 && a.complete && a.chatError == "" {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.welcome), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.markedRow(gtx, i) }))
+	}
+	return a.markedRow(gtx, i)
+}
+
+func (a *App) markedRow(gtx layout.Context, i int) layout.Dimensions {
 	if a.firstNew.IsValid() && a.messages[i].ID == a.firstNew {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.newDivider), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.messageContent(gtx, i) }))
 	}
@@ -66,6 +73,9 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	m := a.messages[i]
 	if m.Type == 3 {
 		return a.callMessage(gtx, m)
+	}
+	if m.Type == 6 {
+		return a.systemRow(gtx, m, "PinIcon", " pinned a message to this channel.")
 	}
 	if isMembership(m) {
 		return a.membership(gtx, m)

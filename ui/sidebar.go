@@ -523,6 +523,15 @@ func (a *App) channelRow(gtx layout.Context, ch client.Channel) layout.Dimension
 						gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(16), gtx.Dp(16)))
 						return arrow.Layout(gtx, mutedColor)
 					}),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if !a.client.CanManage(ch.ID) {
+							return layout.Dimensions{}
+						}
+						return a.smallButton(gtx, "category/add/"+ch.ID.String(), "PlusLargeIcon", "Create Channel", func() { a.createDialog(ch) })
+					}),
 				)
 			})
 		})
@@ -596,6 +605,12 @@ func (a *App) channelRow(gtx layout.Context, ch client.Channel) layout.Dimension
 					return a.label(gtx, 16, fg, weight, 1, ch.Name)
 				}),
 				layout.Rigid(badge),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if !a.guild.IsValid() || ch.ID != a.channel && !c.Hovered() {
+						return layout.Dimensions{}
+					}
+					return a.channelButtons(gtx, ch)
+				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					if a.guild.IsValid() || !c.Hovered() && !closing.Hovered() {
 						return layout.Dimensions{}
