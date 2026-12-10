@@ -11,6 +11,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
 
 	"morenocord/client"
@@ -20,6 +22,7 @@ type guildMenu struct {
 	settingsFor   discord.GuildID
 	guildSettings client.GuildSettings
 	guildExpanded string
+	subList       widget.List
 }
 
 var notificationNames = []string{"All Messages", "Only @mentions", "Nothing"}
@@ -38,7 +41,7 @@ func (a *App) changeSettings(guild discord.GuildID, work func() (client.GuildSet
 }
 
 func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
-	size, c, guild, name := gtx.Constraints.Max, a.client, t.guild, t.name
+	size, c, guild := gtx.Constraints.Max, a.client, t.guild
 	if a.settingsFor != guild {
 		a.settingsFor, a.guildSettings, a.guildExpanded = guild, client.GuildSettings{}, ""
 		a.changeSettings(guild, func() (client.GuildSettings, error) { return c.SetGuildSettings(guild, map[string]any{}) })
@@ -158,7 +161,7 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	})
 	line()
 	if can.Has(discord.PermissionManageGuild) {
-		row("settings", "Server Settings", "", "›", false, false, form("Server Settings", []client.Component{input("name", "Server name", name)}, func(v map[string]string) error { return c.RenameServer(guild, v["name"]) }))
+		row("settings", "Server Settings", "", "›", false, true, expand("settings"))
 	}
 	row("privacy", "Privacy Settings", "", "", false, false, func() { a.post(func() { a.openSettings(pageAccount) }) })
 	row("profile", "Edit Per-server Profile", "", "", false, false, form("Edit Per-server Profile", []client.Component{input("nick", "Server nickname", "")}, func(v map[string]string) error { return c.ServerNick(guild, v["nick"]) }))
@@ -187,13 +190,26 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	row("leave", "Leave Server", "", "", true, false, func() { a.post(func() { a.askLeave(t) }) })
 	line()
 	row("copy", "Copy Server Info", "", "›", false, true, expand("copy"))
-	if a.guildExpanded == "copy" {
-		for _, entry := range [][2]string{{"Copy Server ID", guild.String()}, {"Copy Server Name", name}} {
-			row("copy/"+entry[0], "    "+entry[0], "", "", false, false, func() {
-				gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(entry[1]))})
-			})
+	main := parts
+	parts = nil
+	copyText := func(value string) func() {
+		return func() {
+			gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(value))})
 		}
 	}
+	switch a.guildExpanded {
+	case "copy":
+		row("copy/id", "Copy Server ID", "", "", false, false, copyText(guild.String()))
+		if g, err := c.Cabinet.Guild(guild); err == nil && g.Icon != "" {
+			row("copy/icon", "Copy Server Icon Image Link", "", "", false, false, copyText(g.IconURLWithType(discord.PNGImage)))
+		}
+	case "settings":
+		for _, p := range serverPages {
+			row("page/"+p.title, p.title, "", "", false, false, func() { a.post(func() { a.openServerSettings(guild, p.title) }) })
+		}
+	}
+	sub := parts
+	parts = main
 	local := gtx
 	local.Constraints = layout.Constraints{Min: image.Pt(gtx.Dp(220), 0), Max: image.Pt(gtx.Dp(220), size.Y)}
 	record := op.Record(gtx.Ops)
@@ -203,7 +219,34 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 		})
 	})
 	call := record.Stop()
-	defer op.Offset(image.Pt(min(a.menuAt.X, size.X-dims.Size.X), max(min(a.menuAt.Y-gtx.Dp(32), size.Y-dims.Size.Y-gtx.Dp(4)), 0))).Push(gtx.Ops).Pop()
+	at := image.Pt(min(a.menuAt.X, size.X-dims.Size.X), max(min(a.menuAt.Y-gtx.Dp(32), size.Y-dims.Size.Y-gtx.Dp(4)), 0))
+	offset := op.Offset(at).Push(gtx.Ops)
 	call.Add(gtx.Ops)
+	offset.Pop()
+	if len(sub) > 0 {
+		record := op.Record(gtx.Ops)
+		local.Constraints.Max.Y = size.Y - gtx.Dp(16)
+		a.subList.Axis = layout.Vertical
+		side := framed(local, menuEdge, menuColor, func(gtx layout.Context) layout.Dimensions {
+			return layout.UniformInset(6).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, gtx.Dp(360))
+				gtx.Constraints.Min.Y = 0
+				return material.List(a.theme, &a.subList).Layout(gtx, len(sub), func(gtx layout.Context, i int) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, sub[i])
+				})
+			})
+		})
+		call := record.Stop()
+		x := at.X + dims.Size.X + gtx.Dp(4)
+		if x+side.Size.X > size.X {
+			x = at.X - side.Size.X - gtx.Dp(4)
+		}
+		y := at.Y + dims.Size.Y - side.Size.Y
+		if a.guildExpanded == "settings" {
+			y = at.Y + dims.Size.Y/3
+		}
+		defer op.Offset(image.Pt(x, max(min(y, size.Y-side.Size.Y), 0))).Push(gtx.Ops).Pop()
+		call.Add(gtx.Ops)
+	}
 	return layout.Dimensions{Size: size}
 }

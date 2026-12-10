@@ -114,7 +114,7 @@ func (a *App) serverView(gtx layout.Context) layout.Dimensions {
 		case 0:
 			a.invitePeople = true
 		case 1:
-			a.dialog("Server Settings", []client.Component{input("name", "Server name", name)}, func(v map[string]string) { a.async(func() error { return c.RenameServer(guild, v["name"]) }) })
+			a.post(func() { a.openServerSettings(guild, "Server Profile") })
 		case 2, 3:
 			voice := i == 3
 			a.dialog(serverEntries[i], []client.Component{input("name", "Channel name", "")}, func(v map[string]string) { a.async(func() error { return c.NewChannel(guild, v["name"], voice) }) })
