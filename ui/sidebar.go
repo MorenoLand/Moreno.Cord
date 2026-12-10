@@ -424,12 +424,12 @@ func (a *App) channelColumn(gtx layout.Context) layout.Dimensions {
 			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min = gtx.Constraints.Max
-				lead := 0
-				if a.guild.IsValid() {
-					lead = 1
-				}
+				const lead = 1
 				return a.chList.List.Layout(gtx, len(visible)+lead, func(gtx layout.Context, i int) layout.Dimensions {
 					if i < lead {
+						if !a.guild.IsValid() {
+							return a.directRows(gtx)
+						}
 						return a.guildRows(gtx)
 					}
 					i -= lead
@@ -471,6 +471,11 @@ func (a *App) directHeader(gtx layout.Context) layout.Dimensions {
 				})
 			})
 		}),
+	)
+}
+
+func (a *App) directRows(gtx layout.Context) layout.Dimensions {
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(layout.Spacer{Height: 8}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.row(gtx, &a.friendsClick, a.channel == 0, func(gtx layout.Context) layout.Dimensions {
