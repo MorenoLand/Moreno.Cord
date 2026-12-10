@@ -583,7 +583,7 @@ func (a *App) attachment(gtx layout.Context, m *message, file discord.Attachment
 		size := image.Pt(max(int(w*scale), 1), max(int(h*scale), 1))
 		c := click(m.links, string(file.URL))
 		if c.Clicked(gtx) {
-			a.view(m, string(file.URL), string(file.Proxy), int(file.Width), int(file.Height))
+			a.viewAttachment(m, file)
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		gtx.Constraints = layout.Exact(size)

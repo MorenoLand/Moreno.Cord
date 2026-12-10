@@ -3,30 +3,41 @@ package ui
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"image"
+	"image/color"
+	"image/draw"
+	_ "image/gif"
+	_ "image/jpeg"
 	"image/png"
 	"os"
 	"path/filepath"
 	"unsafe"
 
 	"golang.org/x/image/bmp"
+	_ "golang.org/x/image/webp"
 	"golang.org/x/sys/windows"
 
 	"morenocord/client"
 )
 
-const cfDIB, cfHDROP = 8, 15
+const cfDIB, cfHDROP, gmemMoveable = 8, 15, 2
 
 var (
-	user32         = windows.NewLazySystemDLL("user32.dll")
-	openClipboard  = user32.NewProc("OpenClipboard")
-	closeClipboard = user32.NewProc("CloseClipboard")
-	clipboardData  = user32.NewProc("GetClipboardData")
-	registerFormat = user32.NewProc("RegisterClipboardFormatW")
-	kernel32       = windows.NewLazySystemDLL("kernel32.dll")
-	globalLock     = kernel32.NewProc("GlobalLock")
-	globalUnlock   = kernel32.NewProc("GlobalUnlock")
-	globalSize     = kernel32.NewProc("GlobalSize")
-	dragQueryFile  = windows.NewLazySystemDLL("shell32.dll").NewProc("DragQueryFileW")
+	user32           = windows.NewLazySystemDLL("user32.dll")
+	openClipboard    = user32.NewProc("OpenClipboard")
+	closeClipboard   = user32.NewProc("CloseClipboard")
+	emptyClipboard   = user32.NewProc("EmptyClipboard")
+	clipboardData    = user32.NewProc("GetClipboardData")
+	setClipboardData = user32.NewProc("SetClipboardData")
+	registerFormat   = user32.NewProc("RegisterClipboardFormatW")
+	kernel32         = windows.NewLazySystemDLL("kernel32.dll")
+	globalLock       = kernel32.NewProc("GlobalLock")
+	globalUnlock     = kernel32.NewProc("GlobalUnlock")
+	globalSize       = kernel32.NewProc("GlobalSize")
+	globalAlloc      = kernel32.NewProc("GlobalAlloc")
+	globalFree       = kernel32.NewProc("GlobalFree")
+	dragQueryFile    = windows.NewLazySystemDLL("shell32.dll").NewProc("DragQueryFileW")
 )
 
 func clipboardBytes(format uintptr) []byte {
@@ -102,3 +113,69 @@ func clipboardFiles() (files []client.File) {
 type memory struct{ *bytes.Reader }
 
 func (memory) Close() error { return nil }
+
+func (a *App) copyImage(url string) {
+	a.async(func() error {
+		data, err := download(url)
+		if err != nil {
+			return err
+		}
+		img, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			return err
+		}
+		var encoded bytes.Buffer
+		if err := png.Encode(&encoded, img); err != nil {
+			return err
+		}
+		flat := image.NewRGBA(img.Bounds())
+		draw.Draw(flat, flat.Bounds(), &image.Uniform{C: color.White}, image.Point{}, draw.Src)
+		draw.Draw(flat, flat.Bounds(), img, img.Bounds().Min, draw.Over)
+		var file bytes.Buffer
+		if err := bmp.Encode(&file, flat); err != nil {
+			return err
+		}
+		return writeClipboard(encoded.Bytes(), file.Bytes()[14:])
+	})
+}
+
+func writeClipboard(encoded, dib []byte) error {
+	ok, _, err := openClipboard.Call(0)
+	if ok == 0 {
+		return err
+	}
+	defer closeClipboard.Call()
+	if ok, _, err := emptyClipboard.Call(); ok == 0 {
+		return err
+	}
+	name, _ := windows.UTF16PtrFromString("PNG")
+	format, _, _ := registerFormat.Call(uintptr(unsafe.Pointer(name)))
+	for _, entry := range []struct {
+		format uintptr
+		data   []byte
+	}{{cfDIB, dib}, {format, encoded}} {
+		if err := setClipboard(entry.format, entry.data); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func setClipboard(format uintptr, data []byte) error {
+	h, _, err := globalAlloc.Call(gmemMoveable, uintptr(len(data)))
+	if h == 0 {
+		return err
+	}
+	pointer, _, _ := globalLock.Call(h)
+	if pointer == 0 {
+		globalFree.Call(h)
+		return errors.New("clipboard memory could not be locked")
+	}
+	copy(unsafe.Slice(*(**byte)(unsafe.Pointer(&pointer)), len(data)), data)
+	globalUnlock.Call(h)
+	if ok, _, err := setClipboardData.Call(format, h); ok == 0 {
+		globalFree.Call(h)
+		return err
+	}
+	return nil
+}

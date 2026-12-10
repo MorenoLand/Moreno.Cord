@@ -3,12 +3,9 @@ package ui
 import (
 	"image"
 	"image/color"
-	"io"
-	"strings"
 	"time"
 
 	"gioui.org/f32"
-	"gioui.org/io/clipboard"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -25,12 +22,20 @@ type imageViewer struct {
 	viewAuthor         discord.User
 	viewAt             time.Time
 	viewFrom           *message
+	viewFile           *discord.Attachment
 	viewZoom           bool
+	viewMenu, viewInfo bool
 }
 
 func (a *App) view(m *message, url, shown string, width, height int) {
 	a.viewFrom, a.viewURL, a.viewShown, a.viewSize, a.viewZoom = m, url, shown, image.Pt(width, height), false
 	a.viewAuthor, a.viewAt = m.Author, m.ID.Time()
+	a.viewFile, a.viewMenu, a.viewInfo = nil, false, false
+}
+
+func (a *App) viewAttachment(m *message, file discord.Attachment) {
+	a.view(m, string(file.URL), string(file.Proxy), int(file.Width), int(file.Height))
+	a.viewFile = &file
 }
 
 func (a *App) viewable(gtx layout.Context, m *message, url, shown string, width, height int, w layout.Widget) layout.Dimensions {
@@ -67,7 +72,8 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 		openURL(a.viewURL)
 	}
 	if more.Clicked(gtx) {
-		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(a.viewURL))})
+		a.viewMenu, a.viewInfo = !a.viewMenu, false
+		gtx.Execute(op.InvalidateCmd{})
 	}
 	if forward.Clicked(gtx) && a.viewFrom != nil {
 		from := a.viewFrom
@@ -75,7 +81,7 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 		closing = true
 	}
 	if closing {
-		a.viewURL = ""
+		a.viewURL, a.viewMenu, a.viewInfo, a.viewFile = "", false, false, nil
 		gtx.Execute(op.InvalidateCmd{})
 		return layout.Dimensions{}
 	}
@@ -169,5 +175,5 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 	for i, b := range actions {
 		button(b.c, b.icon, x+i*(bar+gap))
 	}
-	return layout.Dimensions{Size: size}
+	return a.viewerMenuView(gtx, size)
 }
