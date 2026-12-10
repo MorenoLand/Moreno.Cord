@@ -61,6 +61,7 @@ type App struct {
 	statusForm
 	memberMenu
 	memberPage
+	imageViewer
 	serverSettings
 	activityFeed
 	guildMenu
@@ -339,6 +340,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.statusView),
 				layout.Expanded(a.memberMenuView),
 				layout.Expanded(a.serverSettingsView),
+				layout.Expanded(a.viewerView),
 			)
 		}),
 	)

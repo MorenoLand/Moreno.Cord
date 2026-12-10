@@ -243,13 +243,15 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 			continue
 		}
 		if t := e.Thumbnail; (e.Type == discord.GIFVEmbed || e.Type == discord.ImageEmbed) && t != nil {
-			url := t.Proxy
+			url := string(t.Proxy)
 			if e.Type == discord.GIFVEmbed {
 				url += "?format=gif&animated=true"
 			}
 			add(func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return a.picture(gtx, url, int(t.Width), int(t.Height), min(gtx.Constraints.Max.X, gtx.Dp(400)), gtx.Dp(300))
+					return a.viewable(gtx, m, string(t.URL), url, int(t.Width), int(t.Height), func(gtx layout.Context) layout.Dimensions {
+						return a.picture(gtx, url, int(t.Width), int(t.Height), min(gtx.Constraints.Max.X, gtx.Dp(400)), gtx.Dp(300))
+					})
 				})
 			})
 			continue
@@ -477,7 +479,9 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 	}
 	if e.Image != nil {
 		add(func(gtx layout.Context) layout.Dimensions {
-			return a.picture(gtx, string(e.Image.Proxy), int(e.Image.Width), int(e.Image.Height), gtx.Constraints.Max.X, gtx.Dp(300))
+			return a.viewable(gtx, m, string(e.Image.URL), string(e.Image.Proxy), int(e.Image.Width), int(e.Image.Height), func(gtx layout.Context) layout.Dimensions {
+				return a.picture(gtx, string(e.Image.Proxy), int(e.Image.Width), int(e.Image.Height), gtx.Constraints.Max.X, gtx.Dp(300))
+			})
 		})
 	} else if e.Thumbnail != nil && e.Type == discord.VideoEmbed {
 		add(func(gtx layout.Context) layout.Dimensions { return a.videoPreview(gtx, string(e.URL), e.Thumbnail) })
@@ -544,7 +548,8 @@ func (a *App) attachment(gtx layout.Context, m *message, file discord.Attachment
 		size := image.Pt(max(int(w*scale), 1), max(int(h*scale), 1))
 		c := click(m.links, string(file.URL))
 		if c.Clicked(gtx) {
-			openURL(string(file.URL))
+			a.view(m, string(file.URL), string(file.Proxy), int(file.Width), int(file.Height))
+			gtx.Execute(op.InvalidateCmd{})
 		}
 		gtx.Constraints = layout.Exact(size)
 		return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
