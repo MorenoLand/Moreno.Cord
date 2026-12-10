@@ -77,7 +77,7 @@ func (a *App) pickMention(p mentionPick) {
 }
 
 func (a *App) insertEmoji(text string) {
-	if parts := strings.Split(strings.Trim(text, "<>"), ":"); strings.HasPrefix(text, "<") && len(parts) == 3 {
+	if custom := strings.HasPrefix(text, "<") && strings.Count(text, ":") == 2; custom || hasEmoji(text) {
 		if a.emojiTags == nil {
 			a.emojiTags = map[string]string{}
 		}
@@ -88,7 +88,7 @@ func (a *App) insertEmoji(text string) {
 			}
 		}
 		if short == "" {
-			short = "\u2003\u2009"
+			short = "\u2003\u2002"
 			for n, bit := len(a.emojiTags), 0; bit < 8; bit++ {
 				short += []string{"\u200c", "\u200d"}[n>>bit&1]
 			}

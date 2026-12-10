@@ -63,7 +63,7 @@ func (a *App) textMenuView(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	copied := func() {
-		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(selected))})
+		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(a.resolveMentions(selected)))})
 	}
 	if selected != "" {
 		main.row(gtx, "cut", "Cut", "", "", false, done(func() { copied(); a.composer.Insert("") }))

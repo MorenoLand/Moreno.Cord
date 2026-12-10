@@ -59,10 +59,13 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 		})
 	}
 	for short, tag := range a.emojiTags {
-		parts := strings.Split(strings.Trim(tag, "<>"), ":")
-		url := "https://cdn.discordapp.com/emojis/" + parts[2] + ".png?size=48"
-		if parts[0] == "a" {
+		url := ""
+		if parts := strings.Split(strings.Trim(tag, "<>"), ":"); !strings.HasPrefix(tag, "<") {
+			url = twemoji(tag)
+		} else if parts[0] == "a" {
 			url = "https://cdn.discordapp.com/emojis/" + parts[2] + ".gif?size=48"
+		} else {
+			url = "https://cdn.discordapp.com/emojis/" + parts[2] + ".png?size=48"
 		}
 		for from := 0; ; {
 			i := strings.Index(text[from:], short)
