@@ -43,6 +43,7 @@ const (
 	menuDelete
 	menuSpeak
 	menuClear
+	menuClearEmoji
 	menuBookmark
 	menuRemind
 	menuApps
@@ -233,6 +234,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			done(func() error { return speak(text) })
 		case menuClear:
 			done(func() error { return c.DeleteAllReactions(channel, id) })
+		case menuClearEmoji:
+			a.submenu = menuClearEmoji + 1
+			gtx.Execute(op.InvalidateCmd{})
 		case menuID:
 			copyText(id.String())
 		case menuAuthorID:
@@ -275,11 +279,11 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			})}
 			item := func(i int, text, name string) {
 				color := textColor
-				if i == menuDelete || i == menuClear || i == menuReport {
+				if i == menuDelete || i == menuClear || i == menuClearEmoji || i == menuReport {
 					color = alertColor
 				}
 				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					nested, open := i == menuReact || i == menuRemind || i == menuApps, 0
+					nested, open := i == menuReact || i == menuRemind || i == menuApps || i == menuClearEmoji, 0
 					if nested {
 						open = i + 1
 					}
@@ -354,6 +358,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				line()
 				if manage && len(m.Reactions) > 0 {
 					item(menuClear, "Remove All Reactions", "ReactionIcon")
+					item(menuClearEmoji, "Remove Reactions", "ReactionIcon")
 				}
 				item(menuDelete, "Delete Message", "TrashIcon")
 			}
@@ -376,6 +381,28 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				list := &menuList{a: a, scope: "messagesub/"}
 				if a.submenu == menuRemind+1 {
 					a.reminderRows(gtx, list, m)
+				} else if a.submenu == menuClearEmoji+1 {
+					for _, r := range m.Reactions {
+						click := a.part("messagesub/clear/" + string(r.Emoji.APIString()))
+						if click.Clicked(gtx) {
+							a.message, a.submenu = nil, 0
+							emoji := discord.APIEmoji(r.Emoji.APIString())
+							a.post(func() {
+								a.dialog("Remove Reactions for Emoji", []client.Component{{Type: 10, Content: "Are you sure you want to remove all reactions for this emoji from this message?"}}, func(map[string]string) {
+									a.async(func() error { return c.DeleteReactions(channel, id, emoji) })
+								})
+								a.submitText = "Remove"
+							})
+							gtx.Execute(op.InvalidateCmd{})
+						}
+						label := ":" + r.Emoji.Name + ":"
+						list.parts = append(list.parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min.X = gtx.Constraints.Max.X
+							return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 14, textColor, font.Medium, 1, label)
+							})
+						}))
+					}
 				} else {
 					a.appRows(gtx, list, m)
 				}
