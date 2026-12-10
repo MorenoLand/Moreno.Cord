@@ -2,6 +2,7 @@ package client
 
 import (
 	"github.com/diamondburned/arikawa/v3/utils/json/option"
+	"github.com/twmb/murmur3"
 	"io"
 	"slices"
 	"strconv"
@@ -76,11 +77,11 @@ func (c *Client) SendPoll(channelID discord.ChannelID, question string, answers 
 		media = append(media, map[string]any{"poll_media": map[string]any{"text": answer}})
 	}
 	poll := map[string]any{
-		"question":         map[string]any{"text": question},
-		"answers":          media,
-		"duration":         hours,
+		"question":          map[string]any{"text": question},
+		"answers":           media,
+		"duration":          hours,
 		"allow_multiselect": multi,
-		"layout_type":      1,
+		"layout_type":       1,
 	}
 	return c.FastRequest("POST", api.EndpointChannels+channelID.String()+"/messages", httputil.WithJSONBody(map[string]any{"poll": poll}))
 }
@@ -229,16 +230,39 @@ func (c *Client) Members(guildID discord.GuildID, channelID discord.ChannelID, c
 		return list
 	}
 	c.MemberState.RequestMemberList(guildID, channelID, chunk)
-	l, err := c.MemberState.GetMemberList(guildID, channelID)
-	if ch, chErr := c.Cabinet.Channel(channelID); err != nil && chErr == nil && !slices.ContainsFunc(ch.Overwrites, func(o discord.Overwrite) bool {
-		return o.ID == discord.Snowflake(guildID) && o.Deny.Has(discord.PermissionViewChannel)
-	}) {
-		l, err = c.MemberState.GetMemberListDirect(guildID, "everyone")
-	}
+	l, err := c.MemberState.GetMemberListDirect(guildID, c.memberListID(guildID, channelID))
 	if err != nil {
 		return nil
 	}
 	return c.memberRows(guildID, l)
+}
+
+func (c *Client) memberListID(guildID discord.GuildID, channelID discord.ChannelID) string {
+	ch, err := c.Cabinet.Channel(channelID)
+	if err == nil && ch.ParentID.IsValid() && (ch.Type == discord.GuildPublicThread || ch.Type == discord.GuildPrivateThread || ch.Type == discord.GuildAnnouncementThread) {
+		ch, err = c.Cabinet.Channel(ch.ParentID)
+	}
+	if err != nil {
+		return "everyone"
+	}
+	role, err := c.Cabinet.Role(guildID, discord.RoleID(guildID))
+	open := err != nil || role.Permissions.Has(discord.PermissionViewChannel)
+	var entries []string
+	for _, o := range ch.Overwrites {
+		switch {
+		case o.Allow.Has(discord.PermissionViewChannel):
+			entries = append(entries, "allow:"+o.ID.String())
+			open = open || o.ID == discord.Snowflake(guildID)
+		case o.Deny.Has(discord.PermissionViewChannel):
+			entries = append(entries, "deny:"+o.ID.String())
+			open = false
+		}
+	}
+	if open && !slices.ContainsFunc(ch.Overwrites, func(o discord.Overwrite) bool { return o.Deny.Has(discord.PermissionViewChannel) }) {
+		return "everyone"
+	}
+	slices.Sort(entries)
+	return strconv.FormatUint(uint64(murmur3.StringSum32(strings.Join(entries, ","))), 10)
 }
 
 func (c *Client) memberRows(guildID discord.GuildID, l *member.List) []Member {
