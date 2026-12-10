@@ -7,6 +7,7 @@ import (
 	"gioui.org/font"
 	"gioui.org/io/system"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget"
@@ -122,6 +123,11 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 		if a.client != nil {
 			title = a.guildName
 		}
+		lean := gtx.Dp(138)
+		if a.client != nil {
+			lean = gtx.Dp(210 - 72)
+		}
+		defer op.Offset(image.Pt(lean/2, 0)).Push(gtx.Ops).Pop()
 		layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Point{}
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

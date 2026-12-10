@@ -216,7 +216,7 @@ func (a *App) membersView(gtx layout.Context) layout.Dimensions {
 		a.chunk = chunk
 		a.loadMembers()
 	}
-	return material.List(a.theme, &a.memberList).Layout(gtx, len(a.members), func(gtx layout.Context, i int) layout.Dimensions {
+	member := func(gtx layout.Context, i int) layout.Dimensions {
 		m := a.members[i]
 		if m.Header {
 			return layout.Inset{Top: 24, Left: 12, Right: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, mutedColor, font.Bold, 1, m.Name) })
@@ -261,6 +261,12 @@ func (a *App) membersView(gtx layout.Context) layout.Dimensions {
 				})
 			})
 		})
+	}
+	return material.List(a.theme, &a.memberList).Layout(gtx, len(a.members), func(gtx layout.Context, i int) layout.Dimensions {
+		if i > 0 {
+			return member(gtx, i)
+		}
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.feedView), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return member(gtx, i) }))
 	})
 }
 
