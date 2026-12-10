@@ -31,7 +31,6 @@ func (a *App) guildRows(gtx layout.Context) layout.Dimensions {
 	if err != nil {
 		return layout.Dimensions{}
 	}
-	c, guild := a.client, a.guild
 	row := func(label, name string, open func()) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			click := a.part("guild/" + label)
@@ -52,7 +51,7 @@ func (a *App) guildRows(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Left: 10, Right: 10, Top: 10, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.boostBar(gtx, int(g.NitroBoosters)) })
 	})}
 	if slices.Contains(g.Features, discord.GuildFeature("COMMUNITY")) {
-		parts = append(parts, row("Events", "CalendarIcon", func() { a.info("Events", func() (string, error) { return c.Events(guild) }) }))
+		parts = append(parts, row("Events", "CalendarIcon", func() { a.openEvents() }))
 	}
 	parts = append(parts,
 		row("Members", "FriendsIcon", a.openMembers),

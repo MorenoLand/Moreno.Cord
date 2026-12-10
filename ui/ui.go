@@ -74,6 +74,7 @@ type App struct {
 	serverSettings
 	activityFeed
 	guildMenu
+	eventsPage
 	previews map[io.ReadCloser]*paint.ImageOp
 	splashed bool
 	splash   *splashAnim
@@ -345,6 +346,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.favoritesMenu),
 				layout.Expanded(a.statusView),
 				layout.Expanded(a.memberMenuView),
+				layout.Expanded(a.eventsView),
 				layout.Expanded(a.serverSettingsView),
 				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.viewerView),
 			)

@@ -1,0 +1,45 @@
+package client
+
+import (
+	"time"
+
+	"github.com/diamondburned/arikawa/v3/api"
+	"github.com/diamondburned/arikawa/v3/discord"
+	"github.com/diamondburned/arikawa/v3/utils/httputil"
+)
+
+type Event struct {
+	ID          string
+	Name        string
+	Description string
+	Start       time.Time
+	Status      int
+	Type        int
+	ChannelID   discord.ChannelID
+	UserCount   int
+}
+
+func (c *Client) ScheduledEvents(guildID discord.GuildID) ([]Event, error) {
+	var list []struct {
+		ID            string          `json:"id"`
+		Name          string          `json:"name"`
+		Description   string          `json:"description"`
+		Start         time.Time       `json:"scheduled_start_time"`
+		Status        int             `json:"status"`
+		Type          int             `json:"entity_type"`
+		ChannelID     discord.ChannelID `json:"channel_id"`
+		UserCount     int             `json:"user_count"`
+	}
+	if err := c.RequestJSON(&list, "GET", api.EndpointGuilds+guildID.String()+"/scheduled-events?with_user_count=true"); err != nil {
+		return nil, err
+	}
+	events := make([]Event, len(list))
+	for i, e := range list {
+		events[i] = Event{ID: e.ID, Name: e.Name, Description: e.Description, Start: e.Start, Status: e.Status, Type: e.Type, ChannelID: e.ChannelID, UserCount: e.UserCount}
+	}
+	return events, nil
+}
+
+func (c *Client) SetEventStatus(guildID discord.GuildID, eventID string, status int) error {
+	return c.FastRequest("PATCH", api.EndpointGuilds+guildID.String()+"/scheduled-events/"+eventID, httputil.WithJSONBody(map[string]any{"status": status}))
+}
