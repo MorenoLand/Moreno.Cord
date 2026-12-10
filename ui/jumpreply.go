@@ -52,6 +52,34 @@ func (a *App) seekStep() {
 	a.seeking = 0
 }
 
+func (a *App) jumpTop() {
+	c, channel, session := a.client, a.channel, a.session
+	if !channel.IsValid() {
+		return
+	}
+	a.fetching = true
+	go func() {
+		found, err := c.After(channel, 0)
+		a.post(func() {
+			if session != a.session || channel != a.channel {
+				return
+			}
+			a.fetching = false
+			if err != nil {
+				a.chatError = err.Error()
+				return
+			}
+			a.messages, a.firstNew, a.complete = nil, 0, len(found) < 50
+			a.detached = len(found) >= 50
+			for _, m := range found {
+				a.messages = append(a.messages, a.wrap(m))
+			}
+			a.list.Position = layout.Position{}
+			a.list.Position.BeforeEnd = false
+		})
+	}()
+}
+
 func (a *App) fetchNewer() {
 	if !a.detached || a.fetching || len(a.messages) == 0 {
 		return

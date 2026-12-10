@@ -101,6 +101,9 @@ func (a *App) threadRows(gtx layout.Context, main, side *menuList, t target, don
 			}))
 		}
 	}
+	if a.channel == id {
+		main.row(gtx, "top", "Jump To Top", "", "", false, done(func() { a.jumpTop() }))
+	}
 	main.row(gtx, "id", "Copy Thread ID", "", "", false, copyText(id.String()))
 	switch a.channelExpanded {
 	case "threadnotify":
