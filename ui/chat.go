@@ -285,6 +285,7 @@ func (a *App) timeline(gtx layout.Context, hint string) layout.Dimensions {
 			gtx.Constraints.Min = gtx.Constraints.Max
 			defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
 			material.List(a.theme, &a.list).Layout(gtx, len(a.messages), a.messageRow)
+			a.olderBar(gtx)
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		}),
 		layout.Rigid(a.uploadRows),
