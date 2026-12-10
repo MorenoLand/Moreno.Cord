@@ -31,7 +31,8 @@ type calls struct {
 	call                                       *voice.Call
 	callName                                   string
 	muteClick, deafClick, hangClick, callClick widget.Clickable
-	muted, deafened                            bool
+	muted, deafened, connected                 bool
+	voicing                                    map[discord.UserID]discord.ChannelID
 }
 
 func voiceUpdate(c *client.Client, state *voice.Call) voice.Update {
@@ -73,7 +74,7 @@ func (a *App) joinCall(channel discord.ChannelID, name string, ring bool) {
 		return
 	}
 	call.Input, call.Output = a.prefs.Input, a.prefs.Output
-	a.call, a.callName = call, name
+	a.call, a.callName, a.connected = call, name, false
 	go func() {
 		err := call.Open()
 		if err == nil && ring {
@@ -89,6 +90,7 @@ func (a *App) joinCall(channel discord.ChannelID, name string, ring bool) {
 				a.leaveCall()
 				return
 			}
+			a.muted, a.connected = a.muted || call.NoMic, true
 			if a.muted || a.deafened {
 				a.applyMute()
 			}
@@ -113,6 +115,9 @@ func (a *App) applyMute() {
 }
 
 func (a *App) voiceEvent(ev gateway.Event) {
+	if state, ok := ev.(*gateway.VoiceStateUpdateEvent); ok {
+		a.trackVoice(state.UserID, state.ChannelID)
+	}
 	if a.call == nil {
 		return
 	}
@@ -140,7 +145,7 @@ func (a *App) voiceEvent(ev gateway.Event) {
 
 func (a *App) voiceButtons(gtx layout.Context) []layout.FlexChild {
 	if a.muteClick.Clicked(gtx) {
-		a.muted = !a.muted
+		a.muted = !a.muted || a.call != nil && a.call.NoMic
 		a.deafened = a.deafened && a.muted
 		a.applyMute()
 		gtx.Execute(op.InvalidateCmd{})
@@ -184,7 +189,11 @@ func (a *App) callBar(gtx layout.Context) layout.Dimensions {
 				line = "🔊 " + strings.Join(names, ", ")
 			}
 			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(200 * time.Millisecond)})
-			return a.twoLines(gtx, "Voice Connected", line, statusColor(discord.OnlineStatus))
+			title, tint := "Voice Connected", statusColor(discord.OnlineStatus)
+			if !a.connected {
+				title, tint = "RTC Connecting", statusColor(discord.IdleStatus)
+			}
+			return a.twoLines(gtx, title, line, tint)
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return iconButton(gtx, &a.hangClick, iconHangUp, image.Pt(gtx.Dp(32), gtx.Dp(32)), 20, activeColor, false)

@@ -3,7 +3,6 @@ package ui
 import (
 	"image"
 	"slices"
-	"strconv"
 
 	"gioui.org/font"
 	"gioui.org/layout"
@@ -47,7 +46,7 @@ func (a *App) guildRows(gtx layout.Context) layout.Dimensions {
 				a.post(open)
 			}
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
+			return a.row(gtx, click, label == "Server Boosts" && a.boostsShown(), func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 20, mutedColor) }),
 					layout.Rigid(layout.Spacer{Width: 12}.Layout),
@@ -56,45 +55,15 @@ func (a *App) guildRows(gtx layout.Context) layout.Dimensions {
 			})
 		})
 	}
-	boosts := int(g.NitroBoosters)
-	goal := 0
-	for _, step := range []int{14, 7, 2} {
-		if boosts < step {
-			goal = step
-		}
-	}
 	parts := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Left: 10, Right: 10, Top: 10, Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(30))
-			share, count := size.X*55/100, strconv.Itoa(boosts)+" Boosts ›"
-			if goal > 0 {
-				share, count = max(size.X*boosts/goal, size.Y), strconv.Itoa(boosts)+"/"+strconv.Itoa(goal)+" Boosts ›"
-			}
-			fill(gtx, sideColor, size, size.Y/2)
-			fill(gtx, rgb(0x6b2f66), image.Pt(share, size.Y), size.Y/2)
-			gtx.Constraints = layout.Exact(size)
-			layout.Inset{Left: 10, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-							return a.label(gtx, 12, brightColor, font.Medium, 1, "Boost Goal")
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							gtx.Constraints.Min = image.Point{}
-							return a.label(gtx, 12, textColor, font.Normal, 1, count)
-						}),
-					)
-				})
-			})
-			return layout.Dimensions{Size: size}
-		})
+		return layout.Inset{Left: 10, Right: 10, Top: 10, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.boostBar(gtx, int(g.NitroBoosters)) })
 	})}
 	if slices.Contains(g.Features, discord.GuildFeature("COMMUNITY")) {
 		parts = append(parts, row("Events", "CalendarIcon", func() { a.info("Events", func() (string, error) { return c.Events(guild) }) }))
 	}
 	parts = append(parts,
 		row("Members", "FriendsIcon", a.togglePanel),
-		row("Server Boosts", "BoostGemIcon", func() { a.info("Server Boosts", func() (string, error) { return c.Boosts(guild) }) }),
+		row("Server Boosts", "BoostGemIcon", a.openBoosts),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				size := image.Pt(gtx.Constraints.Max.X, 1)

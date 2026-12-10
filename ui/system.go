@@ -62,6 +62,37 @@ func (a *App) membership(gtx layout.Context, m *message) layout.Dimensions {
 	})
 }
 
+func (a *App) systemRow(gtx layout.Context, m *message, name, text string) layout.Dimensions {
+	click := a.part("system/" + m.ID.String() + "author")
+	if click.Clicked(gtx) {
+		a.post(func() { a.showProfile(m.Author.ID) })
+	}
+	return layout.Inset{Top: 17, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				defer op.Offset(image.Pt(gtx.Dp(28), gtx.Dp(2))).Push(gtx.Ops).Pop()
+				glyph(gtx, name, 18, statusColor(discord.OnlineStatus))
+				return layout.Dimensions{Size: image.Pt(gtx.Dp(44), gtx.Dp(22))}
+			}),
+			layout.Rigid(layout.Spacer{Width: 28}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+					return a.userName(gtx, m.Author.ID, a.client.AuthorName(m.GuildID, m.Author), 15, brightColor, false, true)
+				})
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return a.label(gtx, 15, mutedColor, font.Normal, 1, text)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return a.label(gtx, 12, mutedColor, font.Normal, 1, "  "+m.Timestamp.Time().Local().Format("3:04 PM"))
+			}),
+		)
+	})
+}
+
 func isMembership(m *message) bool {
 	return (m.Type == 1 || m.Type == 2) && len(m.Mentions) > 0
 }

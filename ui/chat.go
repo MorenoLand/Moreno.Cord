@@ -25,6 +25,9 @@ type chat struct {
 	channel                 discord.ChannelID
 	lastRead, firstNew      discord.MessageID
 	newCount                int
+	boostsFor               discord.ChannelID
+	boostsGuild             discord.GuildID
+	boostList               widget.List
 	messages                []*message
 	list                    widget.List
 	composer                widget.Editor
@@ -74,7 +77,7 @@ func (a *App) openChannel(id discord.ChannelID) {
 	closeFiles(a.files)
 	a.channel, a.messages, a.fetching, a.complete, a.canSend, a.chatError = id, nil, false, false, false, ""
 	a.tags, a.tagFilter, a.composingPost = nil, 0, false
-	a.lastRead, a.firstNew, a.newCount = 0, 0, 0
+	a.lastRead, a.firstNew, a.newCount, a.boostsGuild = 0, 0, 0, 0
 	if id.IsValid() {
 		if rs := a.client.ReadState.ReadState(id); rs != nil {
 			a.lastRead = rs.LastMessageID
@@ -188,6 +191,9 @@ func (a *App) mainView(gtx layout.Context) layout.Dimensions {
 	fill(gtx, borderColor, image.Pt(size.X, 1), 0)
 	fill(gtx, borderColor, image.Pt(1, size.Y), 0)
 	gtx.Constraints = layout.Exact(size)
+	if a.boostsShown() {
+		return a.boostsView(gtx)
+	}
 	if !a.channel.IsValid() {
 		if a.discoverOpen {
 			return a.discoverView(gtx)
@@ -222,6 +228,7 @@ func (a *App) mainView(gtx layout.Context) layout.Dimensions {
 	hint := "Message " + prefix + a.channelName
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.chatHeader(gtx, a.channelName, ch) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.callStage(gtx, ch) }),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = gtx.Constraints.Max
 			return layout.Flex{}.Layout(gtx,

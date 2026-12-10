@@ -241,7 +241,11 @@ func (a *App) membersView(gtx layout.Context) layout.Dimensions {
 						name := func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									return a.userName(gtx, m.ID, m.Name, 15, color, true, true)
+									name := m.Name
+									if m.Owner {
+										name += " 👑"
+									}
+									return a.userName(gtx, m.ID, name, 15, color, true, true)
 								}),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, a.client.User(m.ID).Bot) }),
 							)

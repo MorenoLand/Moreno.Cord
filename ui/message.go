@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,10 +64,13 @@ func (a *App) messageRow(gtx layout.Context, i int) layout.Dimensions {
 
 func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	m := a.messages[i]
+	if m.Type == 3 {
+		return a.callMessage(gtx, m)
+	}
 	if isMembership(m) {
 		return a.membership(gtx, m)
 	}
-	grouped := i > 0 && a.messages[i-1].Author.ID == m.Author.ID && m.ReferencedMessage == nil && m.Timestamp.Time().Sub(a.messages[i-1].Timestamp.Time()) < 7*time.Minute
+	grouped := i > 0 && a.messages[i-1].Author.ID == m.Author.ID && (a.messages[i-1].Type == discord.DefaultMessage || a.messages[i-1].Type == discord.InlinedReplyMessage) && m.ReferencedMessage == nil && m.Timestamp.Time().Sub(a.messages[i-1].Timestamp.Time()) < 7*time.Minute
 	day := i == 0 || m.Timestamp.Time().Local().Format(time.DateOnly) != a.messages[i-1].Timestamp.Time().Local().Format(time.DateOnly)
 	grouped = grouped && !day
 	top := unit.Dp(16)
@@ -258,6 +262,9 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 			})
 			continue
 		}
+		if e.Type == discord.VideoEmbed && e.Thumbnail != nil && e.Author == nil && e.Title == "" {
+			continue
+		}
 		if e.Title != "" || e.Description != "" || len(e.Fields) > 0 || e.Author != nil || e.Footer != nil || e.Image != nil || e.Thumbnail != nil {
 			add(func(gtx layout.Context) layout.Dimensions { return a.embed(gtx, m, e) })
 		}
@@ -407,6 +414,26 @@ func (a *App) picture(gtx layout.Context, url string, width, height, maxWidth, m
 	return layout.Dimensions{Size: size}
 }
 
+func (a *App) videoPreview(gtx layout.Context, url string, t *discord.EmbedThumbnail) layout.Dimensions {
+	click := a.part("video/" + url)
+	if click.Clicked(gtx) {
+		openURL(url)
+	}
+	return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+		dims := a.picture(gtx, string(t.Proxy), int(t.Width), int(t.Height), min(gtx.Constraints.Max.X, gtx.Dp(400)), gtx.Dp(450))
+		edge := gtx.Dp(52)
+		defer op.Offset(dims.Size.Sub(image.Pt(edge, edge)).Div(2)).Push(gtx.Ops).Pop()
+		fill(gtx, color.NRGBA{A: 170}, image.Pt(edge, edge), edge/2)
+		local := gtx
+		local.Constraints = layout.Exact(image.Pt(edge, edge))
+		layout.Center.Layout(local, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Point{}
+			return a.label(gtx, 22, brightColor, font.Normal, 1, "▶")
+		})
+		return dims
+	})
+}
+
 func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dimensions {
 	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(520))
 	gtx.Constraints.Min = image.Point{}
@@ -414,6 +441,11 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 	var parts []layout.FlexChild
 	add := func(w layout.Widget) {
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return layout.Inset{Top: 4, Bottom: 4}.Layout(gtx, w) }))
+	}
+	if e.Provider != nil && e.Provider.Name != "" {
+		add(func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 12, mutedColor, font.Normal, 1, e.Provider.Name)
+		})
 	}
 	if e.Author != nil && e.Author.Name != "" {
 		add(func(gtx layout.Context) layout.Dimensions {
@@ -455,6 +487,8 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 		add(func(gtx layout.Context) layout.Dimensions {
 			return a.picture(gtx, string(e.Image.Proxy), int(e.Image.Width), int(e.Image.Height), gtx.Constraints.Max.X, gtx.Dp(300))
 		})
+	} else if e.Thumbnail != nil && e.Type == discord.VideoEmbed {
+		add(func(gtx layout.Context) layout.Dimensions { return a.videoPreview(gtx, string(e.URL), e.Thumbnail) })
 	} else if e.Thumbnail != nil {
 		add(func(gtx layout.Context) layout.Dimensions {
 			return a.picture(gtx, string(e.Thumbnail.Proxy), int(e.Thumbnail.Width), int(e.Thumbnail.Height), gtx.Dp(120), gtx.Dp(80))

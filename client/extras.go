@@ -2,7 +2,9 @@ package client
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/diamondburned/arikawa/v3/discord"
 )
@@ -10,6 +12,7 @@ import (
 type Extra struct {
 	Forwarded *discord.Message
 	Poll      string
+	Lasted    string
 }
 
 func (c *Client) Extra(id discord.MessageID) Extra {
@@ -39,6 +42,10 @@ func (c *Client) recordExtra(message map[string]any) {
 				} `json:"poll_media"`
 			} `json:"answers"`
 		} `json:"poll"`
+		Timestamp time.Time `json:"timestamp"`
+		Call      *struct {
+			Ended *time.Time `json:"ended_timestamp"`
+		} `json:"call"`
 	}
 	if json.Unmarshal(data, &m) != nil || !m.ID.IsValid() {
 		return
@@ -53,6 +60,9 @@ func (c *Client) recordExtra(message map[string]any) {
 			lines = append(lines, "• "+a.Media.Text)
 		}
 		e.Poll = strings.Join(lines, "\n")
+	}
+	if m.Call != nil && m.Call.Ended != nil {
+		e.Lasted = lasted(m.Call.Ended.Sub(m.Timestamp))
 	}
 	c.extras.Store(m.ID, e)
 }
@@ -81,4 +91,18 @@ func SystemText(m discord.Message, name string) string {
 		return name + " started a thread: " + m.Content
 	}
 	return ""
+}
+
+func lasted(d time.Duration) string {
+	switch {
+	case d < 45*time.Second:
+		return "a few seconds"
+	case d < 90*time.Second:
+		return "a minute"
+	case d < 45*time.Minute:
+		return strconv.Itoa(int(d.Round(time.Minute).Minutes())) + " minutes"
+	case d < 90*time.Minute:
+		return "an hour"
+	}
+	return strconv.Itoa(int(d.Round(time.Hour).Hours())) + " hours"
 }

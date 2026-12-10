@@ -3,6 +3,7 @@ package client
 import (
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/diamondburned/arikawa/v3/api"
@@ -37,6 +38,7 @@ type Member struct {
 	Name, Avatar string
 	Header       bool
 	Status       discord.Status
+	Owner        bool
 }
 
 func (c *Client) Send(channelID discord.ChannelID, content string, reply discord.MessageID, files []File) error {
@@ -181,7 +183,12 @@ func (c *Client) Members(guildID discord.GuildID, channelID discord.ChannelID, c
 		}
 		list := make([]Member, len(ch.DMRecipients))
 		for i, u := range ch.DMRecipients {
-			list[i] = Member{ID: u.ID, Name: c.Name(u), Avatar: AvatarURL(u), Status: c.status(0, u.ID)}
+			list[i] = Member{ID: u.ID, Name: c.Name(u), Avatar: AvatarURL(u), Status: c.status(0, u.ID), Owner: u.ID == ch.OwnerID}
+		}
+		if me, err := c.Cabinet.Me(); err == nil && ch.Type == discord.GroupDM {
+			list = append(list, Member{ID: me.ID, Name: c.Name(*me), Avatar: AvatarURL(*me), Status: c.Status(), Owner: me.ID == ch.OwnerID})
+			slices.SortFunc(list, func(x, y Member) int { return strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)) })
+			list = append([]Member{{Header: true, Name: "Members—" + strconv.Itoa(len(list))}}, list...)
 		}
 		return list
 	}

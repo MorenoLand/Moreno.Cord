@@ -35,6 +35,7 @@ type Call struct {
 	guild, channel snowflake.ID
 	Input, Output  string
 	muted, deaf    atomic.Bool
+	NoMic          bool
 	cancel         context.CancelFunc
 	lifetime       context.Context
 	life           sync.Mutex
@@ -169,7 +170,7 @@ func (c *Call) startAudio() error {
 		return err
 	}
 	var pending []int16
-	return c.device(malgo.Capture, func(_, in []byte, _ uint32) {
+	if err := c.device(malgo.Capture, func(_, in []byte, _ uint32) {
 		for i := 0; i+1 < len(in); i += 2 {
 			pending = append(pending, int16(binary.LittleEndian.Uint16(in[i:])))
 		}
@@ -181,7 +182,11 @@ func (c *Call) startAudio() error {
 			default:
 			}
 		}
-	})
+	}); err != nil {
+		c.NoMic = true
+		c.muted.Store(true)
+	}
+	return nil
 }
 
 func (c *Call) send(ctx context.Context) {

@@ -60,7 +60,7 @@ func (c *Client) walk(value any) {
 			c.walk(item)
 		}
 	case map[string]any:
-		if v["message_snapshots"] != nil || v["poll"] != nil {
+		if v["message_snapshots"] != nil || v["poll"] != nil || v["call"] != nil {
 			c.recordExtra(v)
 		}
 		if nick, ok := v["nickname"]; ok && v["type"] != nil {
