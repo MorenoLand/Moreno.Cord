@@ -46,7 +46,7 @@ func (a *App) guildRows(gtx layout.Context) layout.Dimensions {
 				a.post(open)
 			}
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return a.row(gtx, click, label == "Server Boosts" && a.boostsShown(), func(gtx layout.Context) layout.Dimensions {
+			return a.row(gtx, click, label == "Server Boosts" && a.boostsShown() || label == "Members" && a.membersShown(), func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 20, mutedColor) }),
 					layout.Rigid(layout.Spacer{Width: 12}.Layout),
@@ -62,7 +62,7 @@ func (a *App) guildRows(gtx layout.Context) layout.Dimensions {
 		parts = append(parts, row("Events", "CalendarIcon", func() { a.info("Events", func() (string, error) { return c.Events(guild) }) }))
 	}
 	parts = append(parts,
-		row("Members", "FriendsIcon", a.togglePanel),
+		row("Members", "FriendsIcon", a.openMembers),
 		row("Server Boosts", "BoostGemIcon", a.openBoosts),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -74,5 +74,3 @@ func (a *App) guildRows(gtx layout.Context) layout.Dimensions {
 	)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 }
-
-func (a *App) togglePanel() { a.shown = !a.shown }

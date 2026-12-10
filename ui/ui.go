@@ -60,6 +60,7 @@ type App struct {
 	launcher
 	statusForm
 	memberMenu
+	memberPage
 	previews map[io.ReadCloser]*paint.ImageOp
 	splashed bool
 	splash   *splashAnim

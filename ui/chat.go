@@ -32,6 +32,9 @@ type chat struct {
 	boostsFor               discord.ChannelID
 	boostsGuild             discord.GuildID
 	boostList               widget.List
+	boostSide               widget.List
+	boosts                  []client.Boost
+	perks                   []client.Perk
 	messages                []*message
 	list                    widget.List
 	composer                widget.Editor
@@ -81,7 +84,7 @@ func (a *App) openChannel(id discord.ChannelID) {
 	closeFiles(a.files)
 	a.channel, a.messages, a.fetching, a.complete, a.canSend, a.chatError = id, nil, false, false, false, ""
 	a.tags, a.tagFilter, a.composingPost = nil, 0, false
-	a.lastRead, a.firstNew, a.newCount, a.boostsGuild = 0, 0, 0, 0
+	a.lastRead, a.firstNew, a.newCount, a.boostsGuild, a.recentGuild = 0, 0, 0, 0, 0
 	if id.IsValid() {
 		if rs := a.client.ReadState.ReadState(id); rs != nil {
 			a.lastRead = rs.LastMessageID
@@ -195,6 +198,9 @@ func (a *App) mainView(gtx layout.Context) layout.Dimensions {
 	fill(gtx, borderColor, image.Pt(size.X, 1), 0)
 	fill(gtx, borderColor, image.Pt(1, size.Y), 0)
 	gtx.Constraints = layout.Exact(size)
+	if a.membersShown() {
+		return a.recentView(gtx)
+	}
 	if a.boostsShown() {
 		return a.boostsView(gtx)
 	}
