@@ -1,0 +1,59 @@
+package ui
+
+import (
+	"image"
+	"image/color"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
+)
+
+var (
+	codeMarks = regexp.MustCompile("`[^`\n]+`")
+	styleMark = regexp.MustCompile("\\*{1,3}|__|~~|\\|\\||`")
+)
+
+func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layout.Dimensions {
+	record := op.Record(gtx.Ops)
+	dims := editor.Layout(gtx)
+	call := record.Stop()
+	text := a.composer.Text()
+	var found []widget.Region
+	paintRange := func(from, to int, each func(image.Rectangle)) {
+		found = a.composer.Regions(utf8.RuneCountInString(text[:from]), utf8.RuneCountInString(text[:to]), found[:0])
+		for _, r := range found {
+			each(r.Bounds)
+		}
+	}
+	box := func(r image.Rectangle, c color.NRGBA, radius int) {
+		defer op.Offset(r.Min).Push(gtx.Ops).Pop()
+		fill(gtx, c, r.Size(), radius)
+	}
+	for _, m := range codeMarks.FindAllStringIndex(text, -1) {
+		paintRange(m[0], m[1], func(r image.Rectangle) { box(r, railColor, gtx.Dp(3)) })
+	}
+	call.Add(gtx.Ops)
+	for _, m := range styleMark.FindAllStringIndex(text, -1) {
+		paintRange(m[0], m[1], func(r image.Rectangle) {
+			shade := inputColor
+			shade.A = 150
+			box(r, shade, 0)
+		})
+	}
+	start := 0
+	for _, line := range strings.SplitAfter(text, "\n") {
+		if strings.HasPrefix(line, "> ") {
+			paintRange(start, start+2, func(r image.Rectangle) {
+				box(r, inputColor, 0)
+				box(image.Rect(r.Min.X, r.Min.Y, r.Min.X+gtx.Dp(4), r.Max.Y), spoilerColor, gtx.Dp(2))
+			})
+		}
+		start += len(line)
+	}
+	return dims
+}

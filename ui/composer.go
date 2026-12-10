@@ -263,7 +263,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 					})
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Top: 18, Bottom: 18, Left: 8, Right: 8}.Layout(gtx, editor.Layout)
+					return layout.Inset{Top: 18, Bottom: 18, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.composerText(gtx, editor) })
 				}),
 				layout.Rigid(a.composerButtons),
 			)
