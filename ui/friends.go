@@ -190,6 +190,23 @@ func (a *App) friendRow(gtx layout.Context, f client.Friend) layout.Dimensions {
 	case discord.SentFriendRequest:
 		act, subtitle = client.Activity{}, "Outgoing Friend Request"
 	}
+	round := func(c *widget.Clickable, name string) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
+					size := image.Pt(gtx.Dp(36), gtx.Dp(36))
+					if clicks[0].Hovered() || c.Hovered() {
+						fill(gtx, rgb(0x111214), size, gtx.Dp(18))
+					}
+					gtx.Constraints = layout.Exact(size)
+					return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min = image.Point{}
+						return glyph(gtx, name, 20, textColor)
+					})
+				})
+			})
+		})
+	}
 	button := func(c *widget.Clickable, i *widget.Icon) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return iconButton(gtx, c, i, image.Pt(gtx.Dp(36), gtx.Dp(36)), 20, activeColor, false)
@@ -227,9 +244,13 @@ func (a *App) friendRow(gtx layout.Context, f client.Friend) layout.Dimensions {
 			if f.Type == discord.IncomingFriendRequest {
 				parts = append(parts, button(&clicks[1], iconCheck))
 			} else if f.Type == discord.FriendRelationship {
-				parts = append(parts, button(&clicks[1], iconMessage))
+				parts = append(parts, round(&clicks[1], "ChatIcon"))
 			}
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, append(parts, button(&clicks[2], map[bool]*widget.Icon{true: iconDots, false: iconClose}[f.Type == discord.FriendRelationship]))...)
+			last := button(&clicks[2], iconClose)
+			if f.Type == discord.FriendRelationship {
+				last = round(&clicks[2], "MoreVerticalIcon")
+			}
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx, append(parts, last)...)
 		})
 	}
 	return a.memberContext(gtx, f.ID, f.Name, row)

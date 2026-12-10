@@ -8,6 +8,8 @@ import (
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
 	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
 
@@ -78,56 +80,78 @@ func (a *App) activeCard(gtx layout.Context, f client.Friend, act discord.Activi
 		lines = append(lines, fmt.Sprintf("%02d:%02d elapsed", int(since.Minutes()), int(since.Seconds())%60))
 	}
 	icon, small := a.client.AppIcon(act.AppID), client.SmallImage(act)
+	art := client.ActivityImage(act)
+	if art == "" {
+		art = icon
+	}
 	return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
-		return framed(gtx, menuEdge, sideColor, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			head := func(gtx layout.Context) layout.Dimensions {
-				return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return background(gtx, menuEdge, 16, func(gtx layout.Context) layout.Dimensions {
+			return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				gtx.Constraints.Min.Y = 0
+				record := op.Record(gtx.Ops)
+				head := op.Record(gtx.Ops)
+				top := layout.UniformInset(15).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, f.ID, f.Avatar, f.Name, 40, f.Status) }),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, f.ID, f.Avatar, f.Name, 32, f.Status) }),
 						layout.Rigid(layout.Spacer{Width: 12}.Layout),
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.twoLines(gtx, f.Name, headline, brightColor) }),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return a.label(gtx, 14, brightColor, font.Medium, 1, f.Name)
+								}),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return a.label(gtx, 13, mutedColor, font.Normal, 1, headline)
+								}),
+							)
+						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							if icon == "" {
 								return layout.Dimensions{}
 							}
-							return a.avatar(gtx, icon, "", 24, 4)
+							return a.avatar(gtx, icon, "", 20, 4)
 						}),
 					)
 				})
-			}
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return background(gtx, hoverColor, 7, head) }),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.UniformInset(14).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								dims := a.avatar(gtx, client.ActivityImage(act), act.Name, 40, 8)
-								if small != "" {
-									defer op.Offset(dims.Size.Sub(image.Pt(gtx.Dp(12), gtx.Dp(12)))).Push(gtx.Ops).Pop()
-									a.avatar(gtx, small, "", 18, 9)
+				drawHead := head.Stop()
+				fill(gtx, rgb(0x232429), image.Pt(gtx.Constraints.Max.X, top.Size.Y), 0)
+				drawHead.Add(gtx.Ops)
+				offset := op.Offset(image.Pt(0, top.Size.Y)).Push(gtx.Ops)
+				body := layout.UniformInset(15).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							dims := a.avatar(gtx, art, act.Name, 32, 8)
+							if small != "" {
+								defer op.Offset(dims.Size.Sub(image.Pt(gtx.Dp(10), gtx.Dp(10)))).Push(gtx.Ops).Pop()
+								a.avatar(gtx, small, "", 14, 7)
+							}
+							return dims
+						}),
+						layout.Rigid(layout.Spacer{Width: 12}.Layout),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							var parts []layout.FlexChild
+							for i, line := range lines {
+								if line == "" {
+									continue
 								}
-								return dims
-							}),
-							layout.Rigid(layout.Spacer{Width: 12}.Layout),
-							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-								var parts []layout.FlexChild
-								for i, line := range lines {
-									if line == "" {
-										continue
-									}
-									size, weight, shade := spOf(12), font.Normal, mutedColor
-									if i == 0 {
-										size, weight, shade = 14, font.Medium, brightColor
-									}
-									parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, size, shade, weight, 1, line) }))
+								size, weight, shade := unit.Sp(12), font.Normal, mutedColor
+								if i == 0 {
+									size, weight, shade = 13, font.Medium, brightColor
 								}
-								return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
-							}),
-						)
-					})
-				}),
-			)
+								parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, size, shade, weight, 1, line) }))
+							}
+							return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+						}),
+					)
+				})
+				offset.Pop()
+				call := record.Stop()
+				size := image.Pt(gtx.Constraints.Max.X, top.Size.Y+body.Size.Y)
+				defer clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(15)).Push(gtx.Ops).Pop()
+				fill(gtx, sideColor, size, 0)
+				call.Add(gtx.Ops)
+				return layout.Dimensions{Size: size}
+			})
 		})
 	})
 }
