@@ -20,6 +20,9 @@ type menuList struct {
 
 func (m *menuList) row(gtx layout.Context, key, label, sub, mark string, danger bool, run func()) {
 	a := m.a
+	if a.prefs.NoDeveloper && isCopyID(label) {
+		return
+	}
 	click := a.part(m.scope + key)
 	if click.Clicked(gtx) {
 		run()
@@ -52,7 +55,7 @@ func (m *menuList) row(gtx layout.Context, key, label, sub, mark string, danger 
 func menuIcon(gtx layout.Context, label string, color color.NRGBA) layout.Dimensions {
 	name := ""
 	switch {
-	case strings.HasPrefix(label, "Copy ") && strings.HasSuffix(label, " ID"):
+	case isCopyID(label):
 		name = "IdIcon"
 	case label == "Add to Favorites" || label == "Remove from Favorites":
 		name = "StarIcon"
@@ -60,6 +63,10 @@ func menuIcon(gtx layout.Context, label string, color color.NRGBA) layout.Dimens
 		return layout.Dimensions{}
 	}
 	return layout.Inset{Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 18, color) })
+}
+
+func isCopyID(label string) bool {
+	return strings.HasPrefix(label, "Copy ") && strings.HasSuffix(label, " ID")
 }
 
 func (m *menuList) line() {

@@ -34,14 +34,17 @@ const (
 	pageConnections
 	pageVoice
 	pageNotifications
+	pageAppearance
+	pageAccessibility
 	pageChat
 	pageWindows
+	pageAdvanced
 	pageVencord
 )
 
 var (
-	pageNames = []string{"My Account", "Profile", "Authorized Apps", "Devices", "Connections", "Voice & Video", "Notifications", "Chat", "Windows Settings", "Vencord"}
-	pageWords = []string{"username email user id password", "display name pronouns about me status", "oauth applications deauthorize", "sessions logged in", "linked accounts", "microphone speaker input output device", "sound desktop", "embeds link previews reactions attachments", "startup boot tray close", "plugins typing reply deleted links emoji usernames"}
+	pageNames = []string{"My Account", "Profile", "Authorized Apps", "Devices", "Connections", "Voice & Video", "Notifications", "Appearance", "Accessibility", "Chat", "Windows Settings", "Advanced", "Vencord"}
+	pageWords = []string{"username email user id password", "display name pronouns about me status", "oauth applications deauthorize", "sessions logged in", "linked accounts", "microphone speaker input output device", "sound desktop", "zoom scaling", "gif animation motion", "embeds link previews reactions attachments", "startup boot tray close", "developer mode id", "plugins typing reply deleted links emoji usernames"}
 )
 
 type overlay struct {
@@ -57,7 +60,7 @@ type overlay struct {
 	editClick, statusClick, copyClick          widget.Clickable
 	saveClick, silentClick, markClick          widget.Clickable
 	trayClick                                  widget.Clickable
-	pageClicks                                 [10]widget.Clickable
+	pageClicks                                 [13]widget.Clickable
 	inboxTabs                                  [2]widget.Clickable
 	inboxClicks                                map[discord.ChannelID]*widget.Clickable
 	deviceClicks                               map[string]*widget.Clickable
@@ -72,6 +75,7 @@ type overlay struct {
 	profileMessage                             widget.Clickable
 	linked                                     []client.Linked
 	linkedPage                                 int
+	navList                                    widget.List
 }
 
 func (a *App) initOverlay() {
@@ -597,7 +601,7 @@ func (a *App) settingsNav(gtx layout.Context) layout.Dimensions {
 				layout.Rigid(layout.Spacer{Height: 12}.Layout),
 			}
 			query := strings.ToLower(a.settingsSearch.Text())
-			glyphs := []*widget.Icon{iconFriend, iconEdit, iconFriend, iconInbox, iconCopy, icon(icons.AVMic), iconInbox, iconEdit, iconEdit, iconEdit}
+			glyphs := []*widget.Icon{iconFriend, iconEdit, iconFriend, iconInbox, iconCopy, icon(icons.AVMic), iconInbox, iconEdit, iconFriend, iconEdit, iconEdit, iconCopy, iconEdit}
 			for i, name := range pageNames {
 				if !strings.Contains(strings.ToLower(name+" "+pageWords[i]), query) {
 					continue
@@ -617,7 +621,12 @@ func (a *App) settingsNav(gtx layout.Context) layout.Dimensions {
 				}))
 			}
 			parts = append(parts, layout.Rigid(layout.Spacer{Height: 16}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.menuRow(gtx, &a.logoutClick, "Log Out", "") }))
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+			a.navList.Axis = layout.Vertical
+			list := material.List(a.theme, &a.navList)
+			list.AnchorStrategy = material.Overlay
+			return list.Layout(gtx, len(parts), func(gtx layout.Context, i int) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts[i])
+			})
 		})
 	})
 }
@@ -688,6 +697,41 @@ func (a *App) pageRows(gtx layout.Context) (rows []layout.Widget) {
 		a.accountRows(gtx, title, add)
 	case pageApps, pageDevices, pageConnections:
 		a.linkedRows(gtx, add)
+	case pageAppearance:
+		title("Zoom Level")
+		current := a.prefs.Zoom
+		if current == 0 {
+			current = 100
+		}
+		for _, zoom := range []int{80, 90, 100, 110, 125, 150} {
+			click := a.part("zoom/" + strconv.Itoa(zoom))
+			if click.Clicked(gtx) {
+				a.prefs.Zoom = zoom
+				a.prefs.save()
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			add(func(gtx layout.Context) layout.Dimensions {
+				return a.row(gtx, click, zoom == current, func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 15, textColor, font.Medium, 1, strconv.Itoa(zoom)+"%  "+radioMark(zoom == current))
+				})
+			})
+		}
+	case pageAccessibility:
+		title("Reduced Motion")
+		add(a.toggleRow(gtx, "animate", "Automatically play animated images, emoji and stickers", !a.prefs.NoAnimate, func() {
+			a.prefs.NoAnimate = !a.prefs.NoAnimate
+			a.prefs.save()
+			gtx.Execute(op.InvalidateCmd{})
+		}))
+	case pageAdvanced:
+		add(a.toggleRow(gtx, "developer", "Developer Mode", !a.prefs.NoDeveloper, func() {
+			a.prefs.NoDeveloper = !a.prefs.NoDeveloper
+			a.prefs.save()
+			gtx.Execute(op.InvalidateCmd{})
+		}))
+		add(func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 13, mutedColor, font.Normal, 3, "Shows Copy ID entries in context menus.")
+		})
 	case pageChat:
 		flip := func(v *bool) func() { return func() { *v = !*v; a.prefs.save(); gtx.Execute(op.InvalidateCmd{}) } }
 		title("Link Previews")

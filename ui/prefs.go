@@ -19,6 +19,9 @@ type prefs struct {
 	Last            map[discord.GuildID]discord.ChannelID
 	HideFavorites   bool
 	HideProfile     bool
+	Zoom            int
+	NoAnimate       bool
+	NoDeveloper     bool
 	HideEmbeds      bool
 	HideReactions   bool
 	HideAttachments bool

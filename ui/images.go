@@ -24,6 +24,8 @@ const maxFrames, maxPixels, animationPixels = 120, 24 << 20, 4 << 20
 
 const maxEdge, animationEdge, idle = 800, 400, 3 * time.Minute
 
+var stillImages bool
+
 type images struct {
 	entries map[string]*picture
 	slots   chan struct{}
@@ -46,7 +48,7 @@ func newImages(post func(func())) *images {
 }
 
 func (p *picture) frame(gtx layout.Context) paint.ImageOp {
-	if len(p.frames) == 1 {
+	if len(p.frames) == 1 || stillImages {
 		return p.frames[0]
 	}
 	at := time.Duration(gtx.Now.UnixNano()) % p.ends[len(p.ends)-1]

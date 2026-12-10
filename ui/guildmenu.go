@@ -56,6 +56,9 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	var parts []layout.FlexChild
 	byKey := map[string]layout.FlexChild{}
 	row := func(key, label, sub, mark string, danger, stay bool, run func()) {
+		if a.prefs.NoDeveloper && isCopyID(label) {
+			return
+		}
 		click := a.part("guildmenu/" + key)
 		if click.Clicked(gtx) {
 			if !stay {

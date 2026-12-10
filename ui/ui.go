@@ -135,6 +135,11 @@ func Run(w *app.Window) error {
 			a.turn.Lock()
 			a.drain()
 			gtx := app.NewContext(&ops, e)
+			if zoom := a.prefs.Zoom; zoom > 0 {
+				gtx.Metric.PxPerDp *= float32(zoom) / 100
+				gtx.Metric.PxPerSp *= float32(zoom) / 100
+			}
+			stillImages = a.prefs.NoAnimate
 			a.layout(gtx)
 			a.turn.Unlock()
 			e.Frame(gtx.Ops)

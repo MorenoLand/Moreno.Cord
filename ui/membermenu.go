@@ -88,6 +88,9 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		can = c.GuildPermissions(guild)
 	}
 	row := func(key, label, sub, mark string, danger, stay bool, run func(gtx layout.Context)) {
+		if a.prefs.NoDeveloper && isCopyID(label) {
+			return
+		}
 		click := a.part("member/" + key)
 		if click.Clicked(gtx) {
 			if !stay {
