@@ -24,6 +24,8 @@ type target struct {
 	channel discord.ChannelID
 	name    string
 	group   bool
+	header  bool
+	bell    bool
 }
 
 type leaving struct {

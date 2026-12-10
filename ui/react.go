@@ -169,11 +169,8 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 		case menuID:
 			copyText(id.String())
 		case menuDelete:
-			if a.deleting == id {
-				done(func() error { return c.DeleteMessage(channel, id, "") })
-			} else {
-				a.deleting = id
-			}
+			a.message = nil
+			a.post(func() { a.requestDelete(m) })
 		}
 		gtx.Execute(op.InvalidateCmd{})
 	}
@@ -239,7 +236,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Left: 12, Right: 12, Top: 5, Bottom: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						size := image.Pt(gtx.Constraints.Max.X, 1)
-						fill(gtx, activeColor, size, 0)
+						fill(gtx, menuLine, size, 0)
 						return layout.Dimensions{Size: size}
 					})
 				}))
@@ -274,11 +271,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				if manage && len(m.Reactions) > 0 {
 					item(menuClear, "Remove All Reactions", "ReactionIcon")
 				}
-				label := "Delete Message"
-				if a.deleting == id {
-					label = "Confirm Delete"
-				}
-				item(menuDelete, label, "TrashIcon")
+				item(menuDelete, "Delete Message", "TrashIcon")
 			}
 			line()
 			item(menuID, "Copy Message ID", "IdIcon")

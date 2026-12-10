@@ -97,7 +97,7 @@ func (a *App) guildHeader(gtx layout.Context) layout.Dimensions {
 			layout.Rigid(layout.Spacer{Width: 16}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				if a.serverClick.Clicked(gtx) {
-					a.serverMenu = true
+					a.menu, a.menuAt = &target{guild: a.guild, name: a.guildName, header: true}, image.Pt(gtx.Dp(82), gtx.Dp(116))
 					gtx.Execute(op.InvalidateCmd{})
 				}
 				return clickable(gtx, &a.serverClick, func(gtx layout.Context) layout.Dimensions {
@@ -105,7 +105,24 @@ func (a *App) guildHeader(gtx layout.Context) layout.Dimensions {
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.guildBadge(gtx, a.guild) }),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							gtx.Constraints.Min = image.Point{}
-							return a.label(gtx, 15, brightColor, font.Bold, 1, a.guildName+"  ⌄")
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+									gtx.Constraints.Min = image.Point{}
+									return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+										layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+											return a.label(gtx, 15, brightColor, font.Bold, 1, a.guildName)
+										}),
+										layout.Rigid(layout.Spacer{Width: 4}.Layout),
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											chevron := "ChevronSmallDownIcon"
+											if a.menu != nil && a.menu.header {
+												chevron = "ChevronSmallUpIcon"
+											}
+											return glyph(gtx, chevron, 18, brightColor)
+										}),
+									)
+								}),
+							)
 						}),
 					)
 				})

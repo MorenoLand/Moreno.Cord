@@ -25,7 +25,8 @@ const buildNumber = 649389
 var channelTypes = []discord.ChannelType{discord.GuildText, discord.GuildAnnouncement, discord.GuildVoice, discord.GuildForum, discord.GuildCategory}
 
 type Client struct {
-	hidden sync.Map
+	QuietReplies atomic.Bool
+	hidden       sync.Map
 	*ningen.State
 	users, looks, stickers, nicks sync.Map
 	indexes                       sync.Map
@@ -414,3 +415,29 @@ func (c *Client) Invite(channelID discord.ChannelID) (string, error) {
 	err := c.RequestJSON(&invite, "POST", api.EndpointChannels+channelID.String()+"/invites", httputil.WithJSONBody(map[string]any{"max_age": 604800, "max_uses": 0}))
 	return "https://discord.gg/" + invite.Code, err
 }
+
+func (c *Client) ActiveThreads(guildID discord.GuildID) (string, error) {
+	var names []string
+	for parent, list := range c.threads(guildID) {
+		ch, err := c.Cabinet.Channel(parent)
+		if err != nil {
+			continue
+		}
+		for _, t := range list {
+			names = append(names, "#"+ch.Name+" › "+t.Name)
+		}
+	}
+	slices.Sort(names)
+	return strings.Join(names, "\n"), nil
+}
+
+func (c *Client) ChannelThreads(guildID discord.GuildID, id discord.ChannelID) (string, error) {
+	var names []string
+	for _, t := range c.threads(guildID)[id] {
+		names = append(names, t.Name)
+	}
+	slices.Sort(names)
+	return strings.Join(names, "\n"), nil
+}
+
+func (c *Client) Muted(id discord.ChannelID) bool { return c.MutedState.Channel(id) }

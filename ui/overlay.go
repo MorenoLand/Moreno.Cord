@@ -29,11 +29,12 @@ const (
 	pageProfile
 	pageVoice
 	pageNotifications
+	pageVencord
 )
 
 var (
-	pageNames = []string{"Account", "Profile", "Voice", "Notifications"}
-	pageWords = []string{"username email user id password", "display name pronouns about me status", "microphone speaker input output device", "sound desktop"}
+	pageNames = []string{"Account", "Profile", "Voice", "Notifications", "Vencord"}
+	pageWords = []string{"username email user id password", "display name pronouns about me status", "microphone speaker input output device", "sound desktop", "plugins typing reply deleted links emoji usernames"}
 )
 
 type overlay struct {
@@ -49,7 +50,7 @@ type overlay struct {
 	editClick, statusClick, copyClick          widget.Clickable
 	saveClick, silentClick, markClick          widget.Clickable
 	trayClick                                  widget.Clickable
-	pageClicks                                 [4]widget.Clickable
+	pageClicks                                 [5]widget.Clickable
 	inboxTabs                                  [2]widget.Clickable
 	inboxClicks                                map[discord.ChannelID]*widget.Clickable
 	deviceClicks                               map[string]*widget.Clickable
@@ -577,7 +578,7 @@ func (a *App) settingsNav(gtx layout.Context) layout.Dimensions {
 				layout.Rigid(layout.Spacer{Height: 12}.Layout),
 			}
 			query := strings.ToLower(a.settingsSearch.Text())
-			glyphs := []*widget.Icon{iconFriend, iconEdit, iconMic, iconInbox}
+			glyphs := []*widget.Icon{iconFriend, iconEdit, iconMic, iconInbox, iconEdit}
 			for i, name := range pageNames {
 				if !strings.Contains(strings.ToLower(name+" "+pageWords[i]), query) {
 					continue
@@ -658,6 +659,10 @@ func (a *App) pageRows(gtx layout.Context) (rows []layout.Widget) {
 	add := func(w layout.Widget) { rows = append(rows, w) }
 	title := func(s string) {
 		add(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, mutedColor, font.Bold, 1, s) })
+	}
+	if a.page == pageVencord {
+		a.pluginRows(gtx, title, add)
+		return rows
 	}
 	switch a.page {
 	case pageAccount:

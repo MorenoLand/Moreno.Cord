@@ -7,19 +7,12 @@ import (
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/unit"
 	"github.com/diamondburned/arikawa/v3/discord"
 )
 
 func communityBadge(gtx layout.Context) layout.Dimensions {
 	size := gtx.Dp(18)
-	pink := rgb(0xd774c4)
-	for _, p := range []image.Point{{9, 4}, {13, 6}, {14, 10}, {11, 14}, {7, 14}, {4, 10}, {5, 6}, {9, 9}} {
-		petal := gtx.Dp(10)
-		offset := op.Offset(image.Pt(gtx.Dp(unit.Dp(p.X-5)), gtx.Dp(unit.Dp(p.Y-5)))).Push(gtx.Ops)
-		fill(gtx, pink, image.Pt(petal, petal), petal/2)
-		offset.Pop()
-	}
+	glyph(gtx, "GuildFlower", 18, rgb(0xd774c4))
 	defer op.Offset(image.Pt(gtx.Dp(3), gtx.Dp(3))).Push(gtx.Ops).Pop()
 	glyph(gtx, "HomeIcon", 12, rgb(0xffffff))
 	return layout.Dimensions{Size: image.Pt(size, size)}

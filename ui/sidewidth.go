@@ -1,0 +1,50 @@
+package ui
+
+import (
+	"image"
+
+	"gioui.org/gesture"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+)
+
+const sideMin, sideDefault, sideMax = 184, 240, 440
+
+type sideResize struct {
+	sideDrag   gesture.Drag
+	sideAnchor float32
+}
+
+func (a *App) sideWidth() unit.Dp {
+	if a.prefs.SideWidth == 0 {
+		return sideDefault
+	}
+	return unit.Dp(min(max(a.prefs.SideWidth, sideMin), sideMax))
+}
+
+func (a *App) sideHandle(gtx layout.Context, edge, height int) {
+	for {
+		e, ok := a.sideDrag.Update(gtx.Metric, gtx.Source, gesture.Horizontal)
+		if !ok {
+			break
+		}
+		switch e.Kind {
+		case pointer.Press:
+			a.sideAnchor = e.Position.X
+		case pointer.Drag:
+			width := float32(a.sideWidth()) + (e.Position.X-a.sideAnchor)/gtx.Metric.PxPerDp
+			a.prefs.SideWidth = int(min(max(width, sideMin), sideMax))
+			gtx.Execute(op.InvalidateCmd{})
+		case pointer.Release, pointer.Cancel:
+			a.prefs.save()
+		}
+	}
+	defer op.Offset(image.Pt(edge-gtx.Dp(4), 0)).Push(gtx.Ops).Pop()
+	defer clip.Rect{Max: image.Pt(gtx.Dp(8), height)}.Push(gtx.Ops).Pop()
+	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
+	pointer.CursorColResize.Add(gtx.Ops)
+	a.sideDrag.Add(gtx.Ops)
+}

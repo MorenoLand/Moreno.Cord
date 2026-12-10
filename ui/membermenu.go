@@ -117,7 +117,7 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 5, Bottom: 5, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				s := image.Pt(gtx.Constraints.Max.X, gtx.Dp(1))
-				fill(gtx, menuEdge, s, 0)
+				fill(gtx, menuLine, s, 0)
 				return layout.Dimensions{Size: s}
 			})
 		}))

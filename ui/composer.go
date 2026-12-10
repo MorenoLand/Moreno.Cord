@@ -64,7 +64,7 @@ func closeFiles(files []client.File) {
 }
 
 func (a *App) submit() {
-	content := strings.TrimSpace(a.resolveMentions(a.composer.Text()))
+	content := a.outgoing(strings.TrimSpace(a.resolveMentions(a.composer.Text())))
 	c, id := a.client, a.channel
 	switch {
 	case a.threading != 0:
@@ -101,6 +101,7 @@ func (a *App) enter(create func() (discordChannel, error)) {
 
 func (a *App) send(content string) {
 	c, id, session, files := a.client, a.channel, a.session, a.files
+	a.applyPlugins()
 	reply := discordMessage(0)
 	if a.reply != nil {
 		reply = a.reply.ID
@@ -186,7 +187,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 				a.submit()
 			}
 		case widget.ChangeEvent:
-			if a.composer.Len() > 0 && a.canSend && a.editing == 0 && a.threading == 0 && time.Since(a.sentTyping) > 8*time.Second {
+			if a.composer.Len() > 0 && a.canSend && a.editing == 0 && a.threading == 0 && time.Since(a.sentTyping) > 8*time.Second && !a.plugin(pluginSilentTyping) {
 				a.sentTyping = time.Now()
 				c, id := a.client, a.channel
 				go c.Typing(id)

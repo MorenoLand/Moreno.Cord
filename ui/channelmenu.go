@@ -142,6 +142,21 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 			side.row(gtx, n.label, n.label, "", radioMark(n.value == s.Notifications), false, func() { a.setChannel(guild, id, map[string]any{"message_notifications": n.value}) })
 		}
 	}
+	if t.bell {
+		main.parts = nil
+		if s.Muted {
+			main.row(gtx, "unmute", "Unmute Channel", "", "", false, done(func() { a.setChannel(guild, id, map[string]any{"muted": false}) }))
+		} else {
+			main.row(gtx, "mute", "Mute Channel", "", "›", false, expand("mute"))
+		}
+		main.line()
+		for _, n := range channelNotifications {
+			main.row(gtx, "bell/"+n.label, n.label, "", radioMark(n.value == s.Notifications), false, func() { a.setChannel(guild, id, map[string]any{"message_notifications": n.value}) })
+		}
+		if a.channelExpanded != "mute" {
+			side.parts = nil
+		}
+	}
 	a.flyout(gtx, size, main.parts, side.parts, &a.channelSide, 0.4)
 	return layout.Dimensions{Size: size}
 }

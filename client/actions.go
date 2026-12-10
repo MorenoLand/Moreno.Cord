@@ -1,6 +1,7 @@
 package client
 
 import (
+	"github.com/diamondburned/arikawa/v3/utils/json/option"
 	"io"
 	"slices"
 	"strconv"
@@ -45,6 +46,9 @@ func (c *Client) Send(channelID discord.ChannelID, content string, reply discord
 	data := api.SendMessageData{Content: content}
 	if reply.IsValid() {
 		data.Reference = &discord.MessageReference{MessageID: reply}
+		if c.QuietReplies.Load() {
+			data.AllowedMentions = &api.AllowedMentions{Parse: []api.AllowedMentionType{api.AllowUserMention, api.AllowRoleMention, api.AllowEveryoneMention}, RepliedUser: option.False}
+		}
 	}
 	for _, f := range files {
 		if s, ok := f.Reader.(io.Seeker); ok {

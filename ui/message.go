@@ -24,6 +24,7 @@ import (
 type message struct {
 	discord.Message
 	spans      []span
+	history    []span
 	jumbo      bool
 	textClicks map[int]*widget.Clickable
 	links      map[string]*widget.Clickable
@@ -207,7 +208,11 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return a.userName(gtx, m.Author.ID, a.client.AuthorName(m.GuildID, m.Author), 15, brightColor, true, true)
+							name := a.client.AuthorName(m.GuildID, m.Author)
+							if a.plugin(pluginRealNames) && name != m.Author.Username {
+								name += " (" + m.Author.Username + ")"
+							}
+							return a.userName(gtx, m.Author.ID, name, 15, brightColor, true, true)
 						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, m.Author.Bot) }),
 					)
@@ -224,6 +229,9 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 				size = 44
 			}
 			spans := m.spans
+			if len(m.history) > 0 {
+				spans = append(append([]span{}, m.history...), spans...)
+			}
 			if m.EditedTimestamp.IsValid() {
 				spans = append(spans[:len(spans):len(spans)], span{text: " (edited)", color: mutedColor})
 			}

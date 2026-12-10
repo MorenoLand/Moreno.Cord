@@ -54,6 +54,7 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	a.menuShade.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: size} })
 	s, can := a.guildSettings, c.GuildPermissions(guild)
 	var parts []layout.FlexChild
+	byKey := map[string]layout.FlexChild{}
 	row := func(key, label, sub, mark string, danger, stay bool, run func()) {
 		click := a.part("guildmenu/" + key)
 		if click.Clicked(gtx) {
@@ -71,6 +72,12 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if !t.header || guildMenuIcons[key] == "" {
+							return layout.Dimensions{}
+						}
+						return layout.Inset{Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, guildMenuIcons[key], 18, color) })
+					}),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						if sub != "" {
 							return a.twoLines(gtx, label, sub, color)
@@ -84,12 +91,13 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 				)
 			})
 		}))
+		byKey[key] = parts[len(parts)-1]
 	}
 	line := func() {
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 5, Bottom: 5, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				s := image.Pt(gtx.Constraints.Max.X, gtx.Dp(unit.Dp(1)))
-				fill(gtx, menuEdge, s, 0)
+				fill(gtx, menuLine, s, 0)
 				return layout.Dimensions{Size: s}
 			})
 		}))
@@ -170,6 +178,26 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	row("leave", "Leave Server", "", "", true, false, func() { a.post(func() { a.askLeave(t) }) })
 	line()
 	row("copy", "Copy Server Info", "", "›", false, true, expand("copy"))
+	if t.header {
+		parts = nil
+		row("boost", "Server Boost", "", "", false, false, func() { a.post(a.openBoosts) })
+		row("threads", "Active Threads", "", "", false, false, func() { a.info("Active Threads", func() (string, error) { return c.ActiveThreads(guild) }) })
+		row("apps", "App Directory", "", "", false, false, func() { a.post(a.openDiscover) })
+		if can.Has(discord.PermissionManageGuild) {
+			row("insights", "Server Insights", "", "", false, false, func() { openURL("https://discord.com/developers/servers/" + guild.String()) })
+		}
+		parts = nil
+		for _, group := range [][]string{{"boost"}, {"invite", "settings", "insights", "channel", "category", "event", "threads", "apps"}, {"all", "notifications", "privacy"}, {"profile", "hide"}, {"security", "report", "leave"}, {"copy"}} {
+			if len(parts) > 0 {
+				line()
+			}
+			for _, key := range group {
+				if child, ok := byKey[key]; ok {
+					parts = append(parts, child)
+				}
+			}
+		}
+	}
 	main := parts
 	parts = nil
 	copyText := func(value string) func() {

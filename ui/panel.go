@@ -170,6 +170,22 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 			}
 			parts = append(parts, button(&a.callClick, "PhoneCallIcon", "Start Voice Call", false))
 		}
+		if ch != nil && !private {
+			threads, bell := a.part("header/threads"), a.part("header/bell")
+			if threads.Clicked(gtx) {
+				a.post(func() { a.info("Threads", func() (string, error) { return a.client.ChannelThreads(ch.GuildID, id) }) })
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			if bell.Clicked(gtx) {
+				a.menu, a.menuAt = &target{guild: ch.GuildID, channel: id, name: name, bell: true}, image.Pt(a.screenWidth-gtx.Dp(460), gtx.Dp(110))
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			muted := "BellIcon"
+			if a.client.Muted(id) {
+				muted = "BellSlashIcon"
+			}
+			parts = append(parts, button(threads, "ThreadIcon", "Threads", false), button(bell, muted, "Notification Settings", a.menu != nil && a.menu.bell))
+		}
 		parts = append(parts, button(&a.pinClick, "PinIcon", "Pinned Messages", a.tab == panelPins))
 		if ch != nil && ch.Type == discord.GroupDM {
 			add := a.part("header/invite")
@@ -191,7 +207,7 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 			if active {
 				text = "Hide Member List"
 			}
-			parts = append(parts, button(&a.membersClick, "FriendsIcon", text, active))
+			parts = append(parts, button(&a.membersClick, "GroupIcon", text, active))
 		}
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(220), gtx.Dp(220)

@@ -1,11 +1,8 @@
 package ui
 
 import (
-	"image"
 	"strconv"
 
-	"gioui.org/layout"
-	"gioui.org/op"
 	"gioui.org/widget"
 	"github.com/diamondburned/arikawa/v3/discord"
 
@@ -14,7 +11,7 @@ import (
 
 func (a *App) dialog(title string, fields []client.Component, submit func(map[string]string)) {
 	a.openModal(client.Modal{Title: title, Components: fields})
-	a.submitModal, a.message, a.reactor, a.serverMenu = submit, nil, nil, false
+	a.submitModal, a.message, a.reactor = submit, nil, nil
 }
 
 func input(id, label, value string) client.Component {
@@ -87,60 +84,7 @@ func (a *App) forwardDialog(m *message) {
 }
 
 type serverActions struct {
-	serverMenu               bool
-	serverClick, serverShade widget.Clickable
-	joinClick                widget.Clickable
-	invitePeople             bool
-	serverItems              [8]widget.Clickable
-}
-
-var serverEntries = [8]string{"Invite People", "Server Settings", "Create Channel", "Create Voice Channel", "Events", "Server Boosts", "Copy Server ID", "Leave Server"}
-
-func (a *App) serverView(gtx layout.Context) layout.Dimensions {
-	if !a.serverMenu || !a.guild.IsValid() {
-		return layout.Dimensions{}
-	}
-	c, guild, name, size := a.client, a.guild, a.guildName, gtx.Constraints.Max
-	if a.serverShade.Clicked(gtx) {
-		a.serverMenu = false
-		gtx.Execute(op.InvalidateCmd{})
-	}
-	for i := range a.serverItems {
-		if !a.serverItems[i].Clicked(gtx) {
-			continue
-		}
-		a.serverMenu = false
-		switch i {
-		case 0:
-			a.invitePeople = true
-		case 1:
-			a.post(func() { a.openServerSettings(guild, "Server Profile") })
-		case 2, 3:
-			voice := i == 3
-			a.dialog(serverEntries[i], []client.Component{input("name", "Channel name", "")}, func(v map[string]string) { a.async(func() error { return c.NewChannel(guild, v["name"], voice) }) })
-		case 4:
-			a.info("Events", func() (string, error) { return c.Events(guild) })
-		case 5:
-			a.info("Server Boosts", func() (string, error) { return c.Boosts(guild) })
-		case 6:
-			a.copy = guild.String()
-		case 7:
-			a.post(func() { a.askLeave(target{guild: guild, name: name}) })
-		}
-		gtx.Execute(op.InvalidateCmd{})
-	}
-	a.serverShade.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: size} })
-	defer op.Offset(image.Pt(gtx.Dp(82), gtx.Dp(84))).Push(gtx.Ops).Pop()
-	gtx.Constraints = layout.Constraints{Max: size}
-	gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(220), gtx.Dp(220)
-	background(gtx, sideColor, 8, func(gtx layout.Context) layout.Dimensions {
-		var parts []layout.FlexChild
-		for i, entry := range serverEntries {
-			parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.menuRow(gtx, &a.serverItems[i], entry, "") }))
-		}
-		return layout.UniformInset(6).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
-		})
-	})
-	return layout.Dimensions{Size: size}
+	serverClick  widget.Clickable
+	joinClick    widget.Clickable
+	invitePeople bool
 }

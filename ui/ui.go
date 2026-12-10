@@ -63,6 +63,8 @@ type App struct {
 	memberPage
 	channelMenu
 	uploads []*upload
+	deletePrompt
+	sideResize
 	newMessage
 	imageViewer
 	serverSettings
@@ -298,6 +300,7 @@ func (a *App) alert(ev *gateway.MessageCreateEvent) {
 }
 
 func (a *App) layout(gtx layout.Context) {
+	a.trackShift(gtx)
 	gtx.Metric.PxPerSp = gtx.Metric.PxPerSp * 16 / 15
 	fill(gtx, chatColor, gtx.Constraints.Max, 0)
 	for a.client != nil {
@@ -338,13 +341,13 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.overlayView),
 				layout.Expanded(a.contextView),
 				layout.Expanded(a.popupView),
-				layout.Expanded(a.serverView),
+
 				layout.Expanded(a.modalView),
 				layout.Expanded(a.favoritesMenu),
 				layout.Expanded(a.statusView),
 				layout.Expanded(a.memberMenuView),
 				layout.Expanded(a.serverSettingsView),
-				layout.Expanded(a.newMessageView), layout.Expanded(a.viewerView),
+				layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.viewerView),
 			)
 		}),
 	)

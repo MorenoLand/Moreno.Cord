@@ -168,7 +168,7 @@ func (a *App) rail() []railItem {
 }
 
 func (a *App) leftView(gtx layout.Context) layout.Dimensions {
-	size := image.Pt(gtx.Dp(312), gtx.Constraints.Max.Y)
+	size := image.Pt(gtx.Dp(72+a.sideWidth()), gtx.Constraints.Max.Y)
 	gtx.Constraints = layout.Exact(size)
 	fill(gtx, railColor, size, 0)
 	panel := gtx.Dp(70)
@@ -190,6 +190,9 @@ func (a *App) leftView(gtx layout.Context) layout.Dimensions {
 	card := gtx
 	card.Constraints = layout.Exact(image.Pt(size.X-gtx.Dp(16), panel-gtx.Dp(12)))
 	a.userPanel(card)
+	offset := op.Offset(image.Pt(-gtx.Dp(8), -(size.Y - panel + gtx.Dp(4)))).Push(gtx.Ops)
+	a.sideHandle(gtx, size.X, size.Y)
+	offset.Pop()
 	return layout.Dimensions{Size: size}
 }
 
@@ -409,7 +412,7 @@ func (a *App) channelColumn(gtx layout.Context) layout.Dimensions {
 			visible = append(visible, ch)
 		}
 	}
-	return column(gtx, 240, railColor, func(gtx layout.Context) layout.Dimensions {
+	return column(gtx, a.sideWidth(), railColor, func(gtx layout.Context) layout.Dimensions {
 		fill(gtx, borderColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
 		fill(gtx, borderColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

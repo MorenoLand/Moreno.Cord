@@ -50,7 +50,7 @@ func (a *App) loadListings(query string) {
 }
 
 func (a *App) discoverColumn(gtx layout.Context) layout.Dimensions {
-	return column(gtx, 240, railColor, func(gtx layout.Context) layout.Dimensions {
+	return column(gtx, a.sideWidth(), railColor, func(gtx layout.Context) layout.Dimensions {
 		fill(gtx, borderColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
 		fill(gtx, borderColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
