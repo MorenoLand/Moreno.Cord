@@ -496,6 +496,13 @@ func (a *App) directHeader(gtx layout.Context) layout.Dimensions {
 			return a.linkRow(gtx, &a.storeClicks[2], iconQuest, "Quests", "https://discord.com/quest-home")
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: 8, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				size := image.Pt(gtx.Constraints.Max.X, 1)
+				fill(gtx, menuEdge, size, 0)
+				return layout.Dimensions{Size: size}
+			})
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 12, Left: 18, Right: 8, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
