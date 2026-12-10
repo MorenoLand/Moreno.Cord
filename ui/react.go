@@ -95,7 +95,7 @@ func (a *App) openMessageMenu(m *message) {
 }
 
 func (a *App) openReactor(m *message) {
-	a.message, a.reactor, a.popupAt, a.composing = nil, m, a.mouse, false
+	a.message, a.reactor, a.popupAt, a.composing, a.pickInto = nil, m, a.mouse, false, nil
 	a.pickSearch.SetText("")
 }
 
@@ -134,7 +134,14 @@ func (a *App) popupView(gtx layout.Context) layout.Dimensions {
 	gtx.Constraints = layout.Exact(size)
 	if m := a.reactor; m != nil {
 		a.place(gtx, func(gtx layout.Context) layout.Dimensions {
-			return a.emojiPicker(gtx, false, func(e choice) { a.react(m, e.API) })
+			return a.emojiPicker(gtx, false, func(e choice) {
+				if into := a.pickInto; into != nil {
+					into(e.Text)
+					a.reactor = nil
+					return
+				}
+				a.react(m, e.API)
+			})
 		})
 		return layout.Dimensions{Size: size}
 	}

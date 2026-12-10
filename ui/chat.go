@@ -46,6 +46,7 @@ type chat struct {
 	allTags, sortOpen       bool
 	profiles                map[discord.UserID]*client.Profile
 	sideList                widget.List
+	pickInto                func(string)
 	hushed                  map[discord.UserID]bool
 	textMenu                byte
 	keepPicking             bool

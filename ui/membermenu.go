@@ -24,6 +24,8 @@ type memberMenu struct {
 	menuName       string
 	menuRoles      bool
 	menuInvite     bool
+	menuCard       bool
+	menuInfo       bool
 	inviteList     widget.List
 	memberAt       image.Point
 	memberShade    widget.Clickable
@@ -49,7 +51,7 @@ func (a *App) userContext(gtx layout.Context, tag *discord.UserID, id discord.Us
 			break
 		}
 		if e, ok := e.(pointer.Event); ok && e.Buttons.Contain(pointer.ButtonSecondary) {
-			a.menuMember, a.menuName, a.memberAt, a.menuRoles = id, name, a.mouse, false
+			a.menuMember, a.menuName, a.memberAt, a.menuRoles, a.menuCard = id, name, a.mouse, false, false
 			a.menuInvite = false
 			gtx.Execute(op.InvalidateCmd{})
 		}
@@ -143,6 +145,43 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 			})
 		}
 	}
+	copyText := func(value string) func(layout.Context) {
+		return func(gtx layout.Context) {
+			gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(value))})
+		}
+	}
+	ignore := func() {
+		item("Ignore", false, confirm("Ignore "+name, "You won't be notified about messages from "+name+".", func() error { return c.Ignore(id) }))
+		item("Block", true, confirm("Block "+name+"?", "They won't be able to message you or send you friend requests.", func() error { return c.Block(id) }))
+	}
+	flyout := func() {
+		main := parts
+		parts = nil
+		if a.menuInvite {
+			for _, f := range a.folders {
+				for _, g := range f.Guilds {
+					row("invite/"+g.ID.String(), g.Name, "", "", false, false, func(layout.Context) { a.async(func() error { return c.InviteTo(g.ID, id) }) })
+				}
+			}
+		}
+		if a.menuInfo {
+			row("copy/id", "Copy User ID", "", "", false, false, copyText(id.String()))
+			row("copy/name", "Copy Username", "", "", false, false, copyText(c.User(id).Username))
+		}
+		a.menuAt = a.memberAt.Add(image.Pt(0, gtx.Dp(32)))
+		a.flyout(gtx, size, main, parts, &a.inviteList, 0.5)
+	}
+	if a.menuCard {
+		item("View Full Profile", false, func(layout.Context) { a.post(func() { a.showProfile(id) }) })
+		item("Share Profile", false, copyText("https://discord.com/users/"+id.String()))
+		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite, a.menuInfo = !a.menuInvite, false })
+		line()
+		ignore()
+		line()
+		row("copyinfo", "Copy User Info", "", "›", false, true, func(layout.Context) { a.menuInfo, a.menuInvite = !a.menuInfo, false })
+		flyout()
+		return layout.Dimensions{Size: size}
+	}
 	item("Profile", false, func(layout.Context) { a.post(func() { a.showProfile(id) }) })
 	if a.channel.IsValid() && a.canSend {
 		item("Mention", false, func(layout.Context) {
@@ -172,7 +211,7 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 			item("Add Friend Nickname", false, form("Add Friend Nickname", input("friend", "Friend Nickname", ""), func(v string) error { return c.FriendNickname(id, v) }))
 		}
 		line()
-		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite = !a.menuInvite })
+		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite, a.menuInfo = !a.menuInvite, false })
 		if c.IsFriend(id) {
 			item("Remove Friend", false, confirm("Remove "+name, "Are you sure you want to remove "+name+" from your friends?", func() error { return c.RemoveFriend(id) }))
 		}
@@ -186,8 +225,7 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		}))
 	}
 	if other {
-		item("Ignore", false, confirm("Ignore "+name, "You won't be notified about messages from "+name+".", func() error { return c.Ignore(id) }))
-		item("Block", true, confirm("Block "+name+"?", "They won't be able to message you or send you friend requests.", func() error { return c.Block(id) }))
+		ignore()
 	}
 	if ch, err := c.Cabinet.Channel(a.channel); other && !guild.IsValid() && err == nil && ch.Type == discord.GroupDM && ch.OwnerID == me.ID && slices.ContainsFunc(ch.DMRecipients, func(u discord.User) bool { return u.ID == id }) {
 		line()
@@ -227,19 +265,8 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	line()
-	item("Copy User ID", false, func(gtx layout.Context) {
-		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(id.String()))})
-	})
-	main := parts
-	parts = nil
-	if a.menuInvite {
-		for _, f := range a.folders {
-			for _, g := range f.Guilds {
-				row("invite/"+g.ID.String(), g.Name, "", "", false, false, func(layout.Context) { a.async(func() error { return c.InviteTo(g.ID, id) }) })
-			}
-		}
-	}
-	a.menuAt = a.memberAt.Add(image.Pt(0, gtx.Dp(32)))
-	a.flyout(gtx, size, main, parts, &a.inviteList, 0.5)
+	item("Copy User ID", false, copyText(id.String()))
+	a.menuInfo = false
+	flyout()
 	return layout.Dimensions{Size: size}
 }

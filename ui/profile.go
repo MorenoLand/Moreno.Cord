@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"strconv"
 	"strings"
 
@@ -108,25 +109,54 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 	}
 	add(func(gtx layout.Context) layout.Dimensions {
 		banner := image.Pt(gtx.Constraints.Max.X, gtx.Dp(105))
-		color := rgb(0x404249)
+		tint := rgb(0x404249)
 		if p.Details.Color != nil {
-			color = rgb(uint32(*p.Details.Color))
+			tint = rgb(uint32(*p.Details.Color))
 		}
-		fill(gtx, color, banner, 0)
+		fill(gtx, tint, banner, 0)
 		if url := client.BannerURL(p.User.ID, p.User.Banner); url != "" {
 			if pic := a.images.get(url); pic.ready {
 				a.cover(gtx, pic, banner)
 			}
 		}
-		if a.guild.IsValid() {
-			click := a.part("moderate")
-			if click.Clicked(gtx) {
-				user, who := p.User.ID, name
-				a.post(func() { a.moderate(user, who) })
+		if me, err := a.client.Cabinet.Me(); err == nil && me.ID != p.User.ID {
+			more, friend := a.part("card/more"), a.part("card/friend")
+			id, c, who := p.User.ID, a.client, name
+			is := c.IsFriend(id)
+			if more.Clicked(gtx) {
+				a.menuMember, a.menuName, a.memberAt, a.menuRoles, a.menuInvite, a.menuCard, a.menuInfo = id, who, a.mouse, false, false, true, false
+				gtx.Execute(op.InvalidateCmd{})
 			}
-			offset := op.Offset(image.Pt(banner.X-gtx.Dp(40), gtx.Dp(8))).Push(gtx.Ops)
-			iconButton(gtx, click, iconMore, image.Pt(gtx.Dp(32), gtx.Dp(32)), 20, activeColor, false)
-			offset.Pop()
+			if friend.Clicked(gtx) {
+				if is {
+					a.post(func() {
+						a.dialog("Remove "+who, []client.Component{{Type: 10, Content: "Are you sure you want to remove " + who + " from your friends?"}}, func(map[string]string) { a.async(func() error { return c.RemoveFriend(id) }) })
+					})
+				} else {
+					username := p.User.Username
+					a.async(func() error { return c.AddFriend(username, "") })
+				}
+			}
+			round := func(x int, click *widget.Clickable, icon string) {
+				defer op.Offset(image.Pt(x, gtx.Dp(8))).Push(gtx.Ops).Pop()
+				local := gtx
+				local.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(32), gtx.Dp(32))}
+				clickable(local, click, func(gtx layout.Context) layout.Dimensions {
+					size := image.Pt(gtx.Dp(32), gtx.Dp(32))
+					fill(gtx, color.NRGBA{A: 150}, size, size.X/2)
+					defer op.Offset(image.Pt(gtx.Dp(7), gtx.Dp(7))).Push(gtx.Ops).Pop()
+					glyph(gtx, icon, 18, brightColor)
+					return layout.Dimensions{Size: size}
+				})
+			}
+			icon := "UserPlusIcon"
+			if is {
+				icon = "UserCheckIcon"
+			}
+			if !p.User.Bot {
+				round(banner.X-gtx.Dp(80), friend, icon)
+			}
+			round(banner.X-gtx.Dp(40), more, "MoreHorizontalIcon")
 		}
 		offset := op.Offset(image.Pt(gtx.Dp(16), banner.Y-gtx.Dp(40))).Push(gtx.Ops)
 		status := a.client.Status()
@@ -157,19 +187,27 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 				if look.Tag == "" {
 					return layout.Dimensions{}
 				}
-				return a.tag(gtx, look.Badge, look.Tag)
+				return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.tag(gtx, look.Badge, look.Tag) })
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if len(p.Badges) == 0 {
+					return layout.Dimensions{}
+				}
+				var icons []layout.Widget
+				for _, b := range p.Badges {
+					icons = append(icons, func(gtx layout.Context) layout.Dimensions {
+						return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, client.BadgeURL(b.Icon), "", 18, 0) })
+					})
+				}
+				return background(gtx, activeColor, 6, func(gtx layout.Context) layout.Dimensions {
+					return layout.UniformInset(2).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min = image.Point{}
+						return wrapWidgets(gtx, icons)
+					})
+				})
 			}),
 		)
 	})
-	if len(p.Badges) > 0 {
-		var icons []layout.Widget
-		for _, b := range p.Badges {
-			icons = append(icons, func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Right: 3, Bottom: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, client.BadgeURL(b.Icon), "", 18, 0) })
-			})
-		}
-		pad(func(gtx layout.Context) layout.Dimensions { return wrapWidgets(gtx, icons) })
-	}
 	var mutual []string
 	if p.Friends > 0 {
 		mutual = append(mutual, plural(p.Friends, "Mutual Friend"))
@@ -179,7 +217,25 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 	}
 	if len(mutual) > 0 {
 		line := strings.Join(mutual, "  •  ")
-		pad(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 13, mutedColor, font.Normal, 1, line) })
+		pad(func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					shown := p.Mutuals[:min(len(p.Mutuals), 3)]
+					if len(shown) == 0 {
+						return layout.Dimensions{}
+					}
+					for i, u := range shown {
+						offset := op.Offset(image.Pt(i*gtx.Dp(11), 0)).Push(gtx.Ops)
+						local := gtx
+						local.Constraints.Min = image.Point{}
+						a.avatar(local, client.AvatarURL(u), a.client.Name(u), 16, 8)
+						offset.Pop()
+					}
+					return layout.Dimensions{Size: image.Pt((len(shown)-1)*gtx.Dp(11)+gtx.Dp(22), gtx.Dp(16))}
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, mutedColor, font.Normal, 1, line) }),
+			)
+		})
 	}
 	if p.User.Bot {
 		pad(func(gtx layout.Context) layout.Dimensions {
@@ -245,7 +301,22 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 	}
 	if me, err := a.client.Cabinet.Me(); err == nil && me.ID != p.User.ID {
 		pad(func(gtx layout.Context) layout.Dimensions {
-			return a.field(gtx, material.Editor(a.theme, &a.profileInput, "Message @"+name))
+			emoji := a.part("card/emoji")
+			if emoji.Clicked(gtx) {
+				a.openReactor(&message{})
+				a.pickInto = func(s string) { a.profileInput.Insert(s) }
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			return layout.Stack{Alignment: layout.E}.Layout(gtx,
+				layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+					return a.field(gtx, material.Editor(a.theme, &a.profileInput, "Message @"+name))
+				}),
+				layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Right: 10, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return clickable(gtx, emoji, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ReactionIcon", 20, textColor) })
+					})
+				}),
+			)
 		})
 	}
 	add(layout.Spacer{Height: 14}.Layout)

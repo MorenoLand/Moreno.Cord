@@ -21,7 +21,8 @@ type Friend struct {
 }
 
 type Profile struct {
-	User    discord.User `json:"user"`
+	Mutuals []discord.User `json:"-"`
+	User    discord.User   `json:"user"`
 	Details struct {
 		Bio      string `json:"bio"`
 		Pronouns string `json:"pronouns"`
@@ -87,6 +88,9 @@ func (c *Client) Profile(userID discord.UserID, guildID discord.GuildID) (Profil
 		url += "&guild_id=" + guildID.String()
 	}
 	err := c.RequestJSON(&p, "GET", url)
+	if err == nil && p.Friends > 0 {
+		c.RequestJSON(&p.Mutuals, "GET", api.Endpoint+"users/"+userID.String()+"/relationships")
+	}
 	return p, err
 }
 
