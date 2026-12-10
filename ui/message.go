@@ -94,9 +94,9 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	grouped := i > 0 && a.messages[i-1].Author.ID == m.Author.ID && (a.messages[i-1].Type == discord.DefaultMessage || a.messages[i-1].Type == discord.InlinedReplyMessage) && m.ReferencedMessage == nil && m.Timestamp.Time().Sub(a.messages[i-1].Timestamp.Time()) < 7*time.Minute
 	day := i == 0 || m.Timestamp.Time().Local().Format(time.DateOnly) != a.messages[i-1].Timestamp.Time().Local().Format(time.DateOnly)
 	grouped = grouped && !day
-	top := unit.Dp(16)
+	margin, pad := unit.Dp(12), unit.Dp(2)
 	if grouped {
-		top = 2
+		margin, pad = 0, 1
 	}
 	for {
 		e, ok := gtx.Event(pointer.Filter{Target: m, Kinds: pointer.Enter | pointer.Leave | pointer.Press})
@@ -118,10 +118,11 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	separator := 0
 	if day && i > 0 {
 		separator = a.dateLine(gtx, m.Timestamp.Time().Local()).Size.Y
-		defer op.Offset(image.Pt(0, separator)).Push(gtx.Ops).Pop()
 	}
+	separator += gtx.Dp(margin)
+	defer op.Offset(image.Pt(0, separator)).Push(gtx.Ops).Pop()
 	record := op.Record(gtx.Ops)
-	dims := layout.Inset{Top: top, Left: 16, Right: 24}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	dims := layout.Inset{Top: pad, Bottom: pad, Left: 16, Right: 24}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if grouped {
