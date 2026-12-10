@@ -143,6 +143,9 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 		}))
 	}
 	main.line()
+	if ch, err := c.Cabinet.Channel(id); err == nil && strings.TrimSpace(ch.Topic) != "" {
+		main.row(gtx, "topic", "Copy Topic", "", "", false, copyText(ch.Topic))
+	}
 	main.row(gtx, "id", "Copy Channel ID", "", "", false, copyText(id.String()))
 	if t.category {
 		main.parts = nil
