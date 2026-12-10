@@ -61,6 +61,7 @@ type App struct {
 	statusForm
 	memberMenu
 	memberPage
+	guildMenu
 	previews map[io.ReadCloser]*paint.ImageOp
 	splashed bool
 	splash   *splashAnim

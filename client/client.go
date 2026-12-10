@@ -25,6 +25,7 @@ const buildNumber = 649389
 var channelTypes = []discord.ChannelType{discord.GuildText, discord.GuildAnnouncement, discord.GuildVoice, discord.GuildForum, discord.GuildCategory}
 
 type Client struct {
+	hidden sync.Map
 	*ningen.State
 	users, looks, stickers, nicks sync.Map
 	indexes                       sync.Map
@@ -223,6 +224,9 @@ func (c *Client) GuildChannels(guildID discord.GuildID) ([]Channel, error) {
 			list = append(list, Channel{ID: id, Name: names[id], Category: true})
 		}
 		for _, ch := range children[id] {
+			if hide, _ := c.hidden.Load(guildID); hide == true && c.MutedState.Channel(ch.ID) {
+				continue
+			}
 			entry := c.entry(ch, ch.Name)
 			if ch.Type == discord.GuildVoice {
 				entry.Connected = c.connected(guildID, ch.ID)

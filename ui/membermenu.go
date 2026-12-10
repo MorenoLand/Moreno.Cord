@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"io"
+	"slices"
 	"strings"
 
 	"gioui.org/font"
@@ -14,11 +15,14 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/widget"
 	"github.com/diamondburned/arikawa/v3/discord"
+
+	"morenocord/client"
 )
 
 type memberMenu struct {
 	menuMember     discord.UserID
 	menuName       string
+	menuRoles      bool
 	memberAt       image.Point
 	memberShade    widget.Clickable
 	memberContexts map[discord.UserID]*discord.UserID
@@ -39,7 +43,7 @@ func (a *App) memberContext(gtx layout.Context, id discord.UserID, name string, 
 			break
 		}
 		if e, ok := e.(pointer.Event); ok && e.Buttons.Contain(pointer.ButtonSecondary) {
-			a.menuMember, a.menuName, a.memberAt = id, name, a.mouse
+			a.menuMember, a.menuName, a.memberAt, a.menuRoles = id, name, a.mouse, false
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
@@ -68,10 +72,17 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 	me, err := a.client.Cabinet.Me()
 	other := err == nil && me.ID != id
 	var parts []layout.FlexChild
-	item := func(label string, danger bool, run func(gtx layout.Context)) {
-		click := a.part("member/" + label)
+	c, guild := a.client, a.guild
+	can := discord.Permissions(0)
+	if guild.IsValid() {
+		can = c.GuildPermissions(guild)
+	}
+	row := func(key, label, sub, mark string, danger, stay bool, run func(gtx layout.Context)) {
+		click := a.part("member/" + key)
 		if click.Clicked(gtx) {
-			a.menuMember = 0
+			if !stay {
+				a.menuMember = 0
+			}
 			run(gtx)
 			gtx.Execute(op.InvalidateCmd{})
 		}
@@ -82,9 +93,48 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: 3, Bottom: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, color, font.Medium, 1, label) })
+				return layout.Inset{Top: 3, Bottom: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							if sub != "" {
+								return a.twoLines(gtx, label, sub, color)
+							}
+							return a.label(gtx, 14, color, font.Medium, 1, label)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min = image.Point{}
+							return a.label(gtx, 14, mutedColor, font.Normal, 1, mark)
+						}),
+					)
+				})
 			})
 		}))
+	}
+	item := func(label string, danger bool, run func(gtx layout.Context)) {
+		row(label, label, "", "", danger, false, run)
+	}
+	line := func() {
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: 5, Bottom: 5, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				s := image.Pt(gtx.Constraints.Max.X, gtx.Dp(1))
+				fill(gtx, menuEdge, s, 0)
+				return layout.Dimensions{Size: s}
+			})
+		}))
+	}
+	form := func(title string, field client.Component, submit func(string) error) func(layout.Context) {
+		return func(layout.Context) {
+			a.post(func() {
+				a.dialog(title, []client.Component{field}, func(v map[string]string) { a.async(func() error { return submit(v[field.CustomID]) }) })
+			})
+		}
+	}
+	confirm := func(title, body string, work func() error) func(layout.Context) {
+		return func(layout.Context) {
+			a.post(func() {
+				a.dialog(title, []client.Component{{Type: 10, Content: body}}, func(map[string]string) { a.async(work) })
+			})
+		}
 	}
 	item("Profile", false, func(layout.Context) { a.post(func() { a.showProfile(id) }) })
 	if a.channel.IsValid() && a.canSend {
@@ -99,20 +149,65 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 	}
 	if other {
 		item("Message", false, func(layout.Context) { a.post(func() { a.direct(id) }) })
-		item("Call", false, func(layout.Context) {
-			c := a.client
-			a.async(func() error {
-				channel, err := c.DirectMessage(id)
-				if err == nil {
-					a.post(func() { a.direct(id); a.joinCall(channel, name, true) })
-				}
-				return err
+		if !guild.IsValid() {
+			item("Call", false, func(layout.Context) {
+				a.async(func() error {
+					channel, err := c.DirectMessage(id)
+					if err == nil {
+						a.post(func() { a.direct(id); a.joinCall(channel, name, true) })
+					}
+					return err
+				})
 			})
-		})
+		}
+		row("note", "Add Note", "Only visible to you", "", false, false, form("Add Note", input("note", "Note", ""), func(v string) error { return c.SetNote(id, v) }))
+		line()
 	}
-	if other && a.guild.IsValid() {
-		item("Moderate "+strings.TrimSpace(name), true, func(layout.Context) { a.post(func() { a.moderate(id, name) }) })
+	if guild.IsValid() && (other && can.Has(discord.PermissionManageNicknames) || !other && can.Has(discord.PermissionChangeNickname)) {
+		item("Change Nickname", false, form("Change Nickname", input("nick", "Nickname", ""), func(v string) error {
+			if other {
+				return c.Nickname(guild, id, v)
+			}
+			return c.ServerNick(guild, v)
+		}))
 	}
+	if other {
+		item("Ignore", false, confirm("Ignore "+name, "You won't be notified about messages from "+name+".", func() error { return c.Ignore(id) }))
+		item("Block", true, confirm("Block "+name+"?", "They won't be able to message you or send you friend requests.", func() error { return c.Block(id) }))
+	}
+	if can.Has(discord.PermissionManageRoles) {
+		line()
+		row("roles", "Roles", "", "›", false, true, func(layout.Context) { a.menuRoles = !a.menuRoles })
+		if member, err := c.Cabinet.Member(guild, id); a.menuRoles && err == nil {
+			roles, _ := c.Cabinet.Roles(guild)
+			slices.SortFunc(roles, func(x, y discord.Role) int { return y.Position - x.Position })
+			shown := 0
+			for _, r := range roles {
+				if r.ID == discord.RoleID(guild) || r.Managed || shown == 12 {
+					continue
+				}
+				shown++
+				has, mark := slices.Contains(member.RoleIDs, r.ID), "☐"
+				if has {
+					mark = "☑"
+				}
+				row("role/"+r.ID.String(), "    "+r.Name, "", mark, false, false, func(layout.Context) {
+					a.async(func() error { return c.SetRole(guild, id, r.ID, !has) })
+				})
+			}
+		}
+	}
+	if other && can&(discord.PermissionKickMembers|discord.PermissionBanMembers|discord.PermissionModerateMembers) != 0 {
+		line()
+		item("Open in Mod View", false, func(layout.Context) { a.post(func() { a.moderate(id, name) }) })
+		if can.Has(discord.PermissionKickMembers) {
+			item("Kick "+name, true, confirm("Kick "+name, "Remove "+name+" from the server? They can rejoin with a new invite.", func() error { return c.Kick(guild, id) }))
+		}
+		if can.Has(discord.PermissionBanMembers) {
+			item("Ban "+name, true, confirm("Ban "+name, "Ban "+name+" from the server?", func() error { return c.BanUser(guild, id) }))
+		}
+	}
+	line()
 	item("Copy User ID", false, func(gtx layout.Context) {
 		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(id.String()))})
 	})
