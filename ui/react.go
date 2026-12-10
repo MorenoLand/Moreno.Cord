@@ -5,6 +5,7 @@ import (
 	"image"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gioui.org/font"
@@ -40,6 +41,7 @@ const (
 	menuLink
 	menuID
 	menuAuthorID
+	menuInteraction
 	menuDelete
 	menuSpeak
 	menuClear
@@ -241,6 +243,13 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			copyText(id.String())
 		case menuAuthorID:
 			copyText(m.Author.ID.String())
+		case menuInteraction:
+			a.message = nil
+			info := "Name: " + m.Interaction.Name
+			info += "\nType: " + strconv.Itoa(int(m.Interaction.Type))
+			info += "\nID: " + m.Interaction.ID.String()
+			info += "\nUser: " + m.Interaction.User.Username
+			a.post(func() { a.dialog("Interaction Info", []client.Component{{Type: 10, Content: info}}, nil) })
 		case menuDelete:
 			a.message = nil
 			a.post(func() { a.requestDelete(m) })
@@ -369,6 +378,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			line()
 			item(menuID, "Copy Message ID", "IdIcon")
 			item(menuAuthorID, "Copy Author ID", "IdIcon")
+			if !a.prefs.NoDeveloper && m.Interaction != nil {
+				item(menuInteraction, "View Interaction Info", "CircleInformationIcon")
+			}
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 		})
 	}
