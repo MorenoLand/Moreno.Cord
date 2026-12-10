@@ -47,3 +47,19 @@ func (c *Client) ReportUser(menu ReportMenu, path []int, userID discord.UserID, 
 	}
 	return c.FastRequest("POST", api.Endpoint+"reporting/user", httputil.WithJSONBody(body))
 }
+
+func (c *Client) ApplicationReportMenu() (menu ReportMenu, err error) {
+	err = c.RequestJSON(&menu, "GET", api.Endpoint+"reporting/menu/application")
+	return menu, err
+}
+
+func (c *Client) ReportApplication(menu ReportMenu, path []int, id discord.UserID, guildID discord.GuildID, channelID discord.ChannelID) error {
+	body := map[string]any{"version": menu.Version, "variant": menu.Variant, "language": menu.Language, "breadcrumbs": path, "elements": map[string]any{}, "name": menu.Name, "application_id": id.String()}
+	if guildID.IsValid() {
+		body["guild_id"] = guildID.String()
+	}
+	if channelID.IsValid() {
+		body["channel_id"] = channelID.String()
+	}
+	return c.FastRequest("POST", api.Endpoint+"reporting/application", httputil.WithJSONBody(body))
+}

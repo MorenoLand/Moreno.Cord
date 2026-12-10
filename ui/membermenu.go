@@ -174,6 +174,9 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 			row("copy/name", "Copy Username", "", "", false, false, copyText(c.User(id).Username))
 			row("copy/profile", "Copy Profile Link", "", "", false, false, copyText("https://discord.com/users/"+id.String()))
 			user := c.User(id)
+			if user.Bot {
+				row("copy/app", "Copy App ID", "", "", false, false, copyText(id.String()))
+			}
 			avatar := ""
 			if guild.IsValid() {
 				if m, err := c.Cabinet.Member(guild, id); err == nil && m.Avatar != "" {
@@ -217,7 +220,11 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite, a.menuInfo = !a.menuInvite, false })
 		line()
 		ignore()
-		item("Report User Profile", true, func(layout.Context) { a.startReportUser(id, guild) })
+		if c.User(id).Bot {
+			item("Report App", true, func(layout.Context) { a.startReportApplication(id, guild, a.channel) })
+		} else {
+			item("Report User Profile", true, func(layout.Context) { a.startReportUser(id, guild) })
+		}
 		line()
 		row("copyinfo", "Copy User Info", "", "›", false, true, func(layout.Context) { a.menuInfo, a.menuInvite = !a.menuInfo, false })
 		flyout()

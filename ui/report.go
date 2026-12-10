@@ -14,11 +14,13 @@ import (
 )
 
 type report struct {
-	message *message
-	user    discord.UserID
-	guild   discord.GuildID
-	menu    client.ReportMenu
-	path    []int
+	message     *message
+	user        discord.UserID
+	application discord.UserID
+	guild       discord.GuildID
+	channel     discord.ChannelID
+	menu        client.ReportMenu
+	path        []int
 }
 
 func (a *App) startReport(m *message) {
@@ -48,6 +50,22 @@ func (a *App) startReportUser(id discord.UserID, guild discord.GuildID) {
 				a.chatError = err.Error()
 			default:
 				a.reporting = &report{user: id, guild: guild, menu: menu, path: []int{menu.Root}}
+			}
+		})
+	}()
+}
+
+func (a *App) startReportApplication(id discord.UserID, guild discord.GuildID, channel discord.ChannelID) {
+	c, session := a.client, a.session
+	go func() {
+		menu, err := c.ApplicationReportMenu()
+		a.post(func() {
+			switch {
+			case session != a.session:
+			case err != nil:
+				a.chatError = err.Error()
+			default:
+				a.reporting = &report{application: id, guild: guild, channel: channel, menu: menu, path: []int{menu.Root}}
 			}
 		})
 	}()
@@ -96,11 +114,14 @@ func (a *App) reportView(gtx layout.Context) {
 			list.row(gtx, "submit", "Submit Report", "", "", true, func() {
 				c, path, menu := a.client, r.path, r.menu
 				target := r.message
-				user, guild := r.user, r.guild
+				user, application, guild, channel := r.user, r.application, r.guild, r.channel
 				a.reporting = nil
 				a.async(func() error {
-					if target != nil {
+					switch {
+					case target != nil:
 						return c.Report(menu, path, target.ChannelID, target.ID)
+					case application.IsValid():
+						return c.ReportApplication(menu, path, application, guild, channel)
 					}
 					return c.ReportUser(menu, path, user, guild)
 				})
