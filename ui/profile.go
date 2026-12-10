@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"gioui.org/op/clip"
 	"image"
 	"strconv"
 
@@ -24,7 +25,12 @@ func (a *App) profileView(gtx layout.Context, size image.Point) {
 	local.Constraints = layout.Constraints{Min: image.Pt(gtx.Dp(300), 0), Max: image.Pt(gtx.Dp(300), size.Y-gtx.Dp(16))}
 	record := op.Record(gtx.Ops)
 	dims := a.card.Layout(local, func(gtx layout.Context) layout.Dimensions {
-		return background(gtx, sideColor, 10, a.profileCard)
+		record := op.Record(gtx.Ops)
+		dims := background(gtx, sideColor, 10, a.profileCard)
+		body := record.Stop()
+		defer clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(10)).Push(gtx.Ops).Pop()
+		body.Add(gtx.Ops)
+		return dims
 	})
 	call := record.Stop()
 	x := a.profileAt.X - dims.Size.X - gtx.Dp(24)

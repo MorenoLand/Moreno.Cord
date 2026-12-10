@@ -30,6 +30,7 @@ type message struct {
 	chips      map[discord.APIEmoji]*widget.Clickable
 	actions    [5]widget.Clickable
 	hovered    bool
+	overBar    bool
 	author     widget.Clickable
 	richClicks map[string]map[int]*widget.Clickable
 	revealed   map[string]bool
@@ -148,14 +149,9 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 		fill(gtx, rgb(0x2e3035), dims.Size, 0)
 	}
 	call.Add(gtx.Ops)
-	if m.hovered {
-		layout.NE.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min = image.Point{}
-			return layout.Inset{Right: 60}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.toolbar(gtx, m) })
-		})
-	}
 	pass.Pop()
 	area.Pop()
+	a.floatingBar(gtx, m, dims.Size)
 	dims.Size.Y += separator
 	return dims
 }
@@ -181,22 +177,6 @@ func (a *App) act(gtx layout.Context, m *message) {
 		a.editing, a.focus = m.ID, true
 		a.composer.SetText(m.Content)
 	}
-}
-
-func (a *App) toolbar(gtx layout.Context, m *message) layout.Dimensions {
-	var parts []layout.FlexChild
-	for _, b := range []struct {
-		action int
-		glyph  *widget.Icon
-	}{{actReact, iconEmoji}, {actReply, iconReply}, {actEdit, iconEdit}, {actMore, iconMore}} {
-		if b.action == actEdit && !a.mine(m) {
-			continue
-		}
-		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return iconButton(gtx, &m.actions[b.action], b.glyph, image.Pt(gtx.Dp(32), gtx.Dp(32)), 20, activeColor, false)
-		}))
-	}
-	return background(gtx, sideColor, 8, func(gtx layout.Context) layout.Dimensions { return layout.Flex{}.Layout(gtx, parts...) })
 }
 
 func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.Dimensions {
