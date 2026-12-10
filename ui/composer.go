@@ -189,7 +189,8 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 		}
 	}
 	if a.attachClick.Clicked(gtx) && a.canSend {
-		a.attach()
+		a.composerMenu, a.menuAt = !a.composerMenu, a.mouse
+		gtx.Execute(op.InvalidateCmd{})
 	}
 	if a.cancelClick.Clicked(gtx) {
 		a.cancelCompose()

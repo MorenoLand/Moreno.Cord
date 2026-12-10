@@ -70,6 +70,21 @@ func (c *Client) ToggleReaction(channelID discord.ChannelID, id discord.MessageI
 	return c.React(channelID, id, emoji)
 }
 
+func (c *Client) SendPoll(channelID discord.ChannelID, question string, answers []string, hours int, multi bool) error {
+	media := make([]map[string]any, 0, len(answers))
+	for _, answer := range answers {
+		media = append(media, map[string]any{"poll_media": map[string]any{"text": answer}})
+	}
+	poll := map[string]any{
+		"question":         map[string]any{"text": question},
+		"answers":          media,
+		"duration":         hours,
+		"allow_multiselect": multi,
+		"layout_type":      1,
+	}
+	return c.FastRequest("POST", api.EndpointChannels+channelID.String()+"/messages", httputil.WithJSONBody(map[string]any{"poll": poll}))
+}
+
 func (c *Client) Pins(channelID discord.ChannelID) ([]discord.Message, error) {
 	return c.PinnedMessages(channelID)
 }

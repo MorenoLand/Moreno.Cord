@@ -338,6 +338,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.switcherView),
 				layout.Expanded(a.overlayView),
 				layout.Expanded(a.contextView),
+				layout.Expanded(a.composerMenuView),
 				layout.Expanded(a.popupView),
 
 				layout.Expanded(a.modalView),

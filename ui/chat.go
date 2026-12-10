@@ -59,6 +59,7 @@ type chat struct {
 	composing               bool
 	files                   []client.File
 	attachClick, emojiClick widget.Clickable
+	composerMenu            bool
 	cancelClick             widget.Clickable
 	membersClick            widget.Clickable
 	inviting                discord.ChannelID
