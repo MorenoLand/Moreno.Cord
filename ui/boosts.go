@@ -209,7 +209,12 @@ func (a *App) boostsView(gtx layout.Context) layout.Dimensions {
 				layout.Rigid(layout.Spacer{Height: 12}.Layout),
 				a.copyLine(15, brightColor, font.Bold, perk.Name),
 				a.copyLine(13, textColor, font.Normal, perk.About),
-				a.priceLine(perk.Price, perk.Active),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if !perk.Active {
+						return layout.Dimensions{}
+					}
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, a.priceLine(perk.Price, true))
+				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					if perk.Active {
 						return layout.Dimensions{}
