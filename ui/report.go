@@ -8,12 +8,15 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
+	"github.com/diamondburned/arikawa/v3/discord"
 
 	"morenocord/client"
 )
 
 type report struct {
 	message *message
+	user    discord.UserID
+	guild   discord.GuildID
 	menu    client.ReportMenu
 	path    []int
 }
@@ -29,6 +32,22 @@ func (a *App) startReport(m *message) {
 				a.chatError = err.Error()
 			default:
 				a.reporting = &report{message: m, menu: menu, path: []int{menu.Root}}
+			}
+		})
+	}()
+}
+
+func (a *App) startReportUser(id discord.UserID, guild discord.GuildID) {
+	c, session := a.client, a.session
+	go func() {
+		menu, err := c.UserReportMenu()
+		a.post(func() {
+			switch {
+			case session != a.session:
+			case err != nil:
+				a.chatError = err.Error()
+			default:
+				a.reporting = &report{user: id, guild: guild, menu: menu, path: []int{menu.Root}}
 			}
 		})
 	}()
@@ -75,9 +94,16 @@ func (a *App) reportView(gtx layout.Context) {
 		switch node.Button.Type {
 		case "submit":
 			list.row(gtx, "submit", "Submit Report", "", "", true, func() {
-				c, m, path, menu := a.client, r.message, r.path, r.menu
+				c, path, menu := a.client, r.path, r.menu
+				target := r.message
+				user, guild := r.user, r.guild
 				a.reporting = nil
-				a.async(func() error { return c.Report(menu, path, m.ChannelID, m.ID) })
+				a.async(func() error {
+					if target != nil {
+						return c.Report(menu, path, target.ChannelID, target.ID)
+					}
+					return c.ReportUser(menu, path, user, guild)
+				})
 			})
 		case "done", "cancel":
 			list.row(gtx, "done", "Done", "", "", false, func() { a.reporting = nil })

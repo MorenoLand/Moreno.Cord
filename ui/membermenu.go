@@ -172,6 +172,23 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		if a.menuInfo {
 			row("copy/id", "Copy User ID", "", "", false, false, copyText(id.String()))
 			row("copy/name", "Copy Username", "", "", false, false, copyText(c.User(id).Username))
+			row("copy/profile", "Copy Profile Link", "", "", false, false, copyText("https://discord.com/users/"+id.String()))
+			user := c.User(id)
+			avatar := ""
+			if guild.IsValid() {
+				if m, err := c.Cabinet.Member(guild, id); err == nil && m.Avatar != "" {
+					avatar = m.AvatarURLWithType(discord.PNGImage, guild)
+				}
+			}
+			if avatar == "" && user.Avatar != "" {
+				avatar = user.AvatarURLWithType(discord.PNGImage)
+			}
+			if avatar != "" {
+				row("copy/avatar", "Copy Avatar Image Link", "", "", false, false, copyText(avatar))
+			}
+			if banner := client.BannerURL(id, string(user.Banner)); banner != "" {
+				row("copy/banner", "Copy Banner Image Link", "", "", false, false, copyText(banner))
+			}
 		}
 		if member, err := c.Cabinet.Member(guild, id); a.menuRoles && err == nil {
 			roles, _ := c.Cabinet.Roles(guild)
@@ -200,6 +217,7 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		row("invite", "Invite to Server", "", "›", false, true, func(layout.Context) { a.menuInvite, a.menuInfo = !a.menuInvite, false })
 		line()
 		ignore()
+		item("Report User Profile", true, func(layout.Context) { a.startReportUser(id, guild) })
 		line()
 		row("copyinfo", "Copy User Info", "", "›", false, true, func(layout.Context) { a.menuInfo, a.menuInvite = !a.menuInfo, false })
 		flyout()
