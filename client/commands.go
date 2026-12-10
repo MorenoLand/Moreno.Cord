@@ -96,6 +96,8 @@ func (c *Client) Commands(channelID discord.ChannelID, guildID discord.GuildID) 
 	url := api.EndpointChannels + channelID.String() + "/application-command-index"
 	if guildID.IsValid() {
 		url = api.EndpointGuilds + guildID.String() + "/application-command-index"
+	} else if ch, err := c.Cabinet.Channel(channelID); err == nil && ch.Type == discord.GroupDM {
+		return c.commandIndex(api.EndpointMe + "/application-command-index")
 	}
 	return append(c.commandIndex(url), c.commandIndex(api.EndpointMe+"/application-command-index")...)
 }

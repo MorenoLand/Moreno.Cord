@@ -25,6 +25,10 @@ type chat struct {
 	channel                 discord.ChannelID
 	lastRead, firstNew      discord.MessageID
 	newCount                int
+	mentionAt               int
+	emojiTags               map[string]string
+	barOwner                discord.MessageID
+	mentioned               map[string]discord.UserID
 	boostsFor               discord.ChannelID
 	boostsGuild             discord.GuildID
 	boostList               widget.List

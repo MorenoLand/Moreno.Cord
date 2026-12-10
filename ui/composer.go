@@ -64,7 +64,7 @@ func closeFiles(files []client.File) {
 }
 
 func (a *App) submit() {
-	content := strings.TrimSpace(a.composer.Text())
+	content := a.resolveMentions(strings.TrimSpace(a.composer.Text()))
 	c, id := a.client, a.channel
 	switch {
 	case a.threading != 0:
@@ -139,6 +139,7 @@ func (a *App) editLast() {
 }
 
 func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimensions {
+	a.mentionKeys(gtx)
 	for a.composer.Len() == 0 {
 		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: key.NameUpArrow})
 		if !ok {
@@ -217,7 +218,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			)
 		}))
 	}
-	parts = append(parts, layout.Rigid(a.commandView))
+	parts = append(parts, layout.Rigid(a.commandView), layout.Rigid(a.mentionView))
 	if len(a.files) > 0 {
 		parts = append(parts, layout.Rigid(a.attachments))
 	}
@@ -231,7 +232,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 				dims = a.launcherPanel(local)
 			} else {
 				dims = a.emojiPickerAt(local, func(c choice) {
-					a.composer.Insert(c.Text)
+					a.insertEmoji(c.Text)
 					a.composing, a.focus = false, true
 					gtx.Execute(op.InvalidateCmd{})
 				})

@@ -95,7 +95,9 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 		}
 		if e, ok := e.(pointer.Event); ok {
 			if e.Kind != pointer.Press {
-				m.hovered = e.Kind == pointer.Enter
+				if m.hovered = e.Kind == pointer.Enter; m.hovered {
+					a.barOwner = m.ID
+				}
 			} else if e.Buttons.Contain(pointer.ButtonSecondary) {
 				a.post(func() { a.openMessageMenu(m) })
 			}

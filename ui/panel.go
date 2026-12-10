@@ -232,31 +232,33 @@ func (a *App) membersView(gtx layout.Context) layout.Dimensions {
 		if (m.Status == "" || m.Status == discord.OfflineStatus || m.Status == discord.InvisibleStatus) && !c.Hovered() {
 			defer paint.PushOpacity(gtx.Ops, 0.4).Pop()
 		}
-		return a.nameplate(gtx, m.ID, func(gtx layout.Context) layout.Dimensions {
-			return a.row(gtx, c, false, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, m.ID, m.Avatar, m.Name, 32, m.Status) }),
-					layout.Rigid(layout.Spacer{Width: 12}.Layout),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						name := func(gtx layout.Context) layout.Dimensions {
-							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									name := m.Name
-									if m.Owner {
-										name += " 👑"
-									}
-									return a.userName(gtx, m.ID, name, 15, color, true, true)
-								}),
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, a.client.User(m.ID).Bot) }),
-							)
-						}
-						act := a.client.Activity(a.guild, m.ID)
-						if act.Text == "" || m.Status == discord.OfflineStatus || m.Status == "" {
-							return name(gtx)
-						}
-						return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(name), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.activityLine(gtx, act, "", 12) }))
-					}),
-				)
+		return a.memberContext(gtx, m.ID, m.Name, func(gtx layout.Context) layout.Dimensions {
+			return a.nameplate(gtx, m.ID, func(gtx layout.Context) layout.Dimensions {
+				return a.row(gtx, c, false, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, m.ID, m.Avatar, m.Name, 32, m.Status) }),
+						layout.Rigid(layout.Spacer{Width: 12}.Layout),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							name := func(gtx layout.Context) layout.Dimensions {
+								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										name := m.Name
+										if m.Owner {
+											name += " 👑"
+										}
+										return a.userName(gtx, m.ID, name, 15, color, true, true)
+									}),
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, a.client.User(m.ID).Bot) }),
+								)
+							}
+							act := a.client.Activity(a.guild, m.ID)
+							if act.Text == "" || m.Status == discord.OfflineStatus || m.Status == "" {
+								return name(gtx)
+							}
+							return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(name), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.activityLine(gtx, act, "", 12) }))
+						}),
+					)
+				})
 			})
 		})
 	})

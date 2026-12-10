@@ -1,0 +1,188 @@
+package ui
+
+import (
+	"image"
+	"slices"
+	"strings"
+
+	"gioui.org/font"
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"github.com/diamondburned/arikawa/v3/discord"
+)
+
+type mentionPick struct {
+	id                  discord.UserID
+	name, extra, avatar string
+}
+
+func (a *App) mentionQuery() (string, bool) {
+	text := a.composer.Text()
+	_, caret := a.composer.Selection()
+	runes := []rune(text)
+	head := string(runes[:min(max(caret, 0), len(runes))])
+	at := strings.LastIndex(head, "@")
+	if at < 0 || at > 0 && !strings.ContainsRune(" \n(", rune(head[at-1])) || strings.ContainsAny(head[at:], " \n") {
+		return "", false
+	}
+	return head[at+1:], true
+}
+
+func (a *App) mentionMatches() (found []mentionPick) {
+	query, ok := a.mentionQuery()
+	if !ok {
+		return nil
+	}
+	query = strings.ToLower(query)
+	seen := map[discord.UserID]bool{}
+	add := func(id discord.UserID, name, username, avatar string) {
+		if !seen[id] && len(found) < 8 && (strings.Contains(strings.ToLower(name), query) || strings.Contains(strings.ToLower(username), query)) {
+			seen[id] = true
+			found = append(found, mentionPick{id, name, username, avatar})
+		}
+	}
+	for _, m := range a.members {
+		if !m.Header {
+			add(m.ID, m.Name, a.client.User(m.ID).Username, m.Avatar)
+		}
+	}
+	for i := len(a.messages) - 1; i >= 0; i-- {
+		u := a.messages[i].Author
+		add(u.ID, a.client.AuthorName(a.guild, u), u.Username, "")
+	}
+	for _, word := range []string{"everyone", "here"} {
+		if a.guild.IsValid() && strings.HasPrefix(word, query) && len(found) < 10 {
+			found = append(found, mentionPick{name: word, extra: "Notify members of this channel"})
+		}
+	}
+	return found
+}
+
+func (a *App) pickMention(p mentionPick) {
+	query, ok := a.mentionQuery()
+	if !ok {
+		return
+	}
+	_, caret := a.composer.Selection()
+	a.composer.SetCaret(caret, caret-len([]rune(query)))
+	a.composer.Insert(p.name + " ")
+	if p.id.IsValid() {
+		if a.mentioned == nil {
+			a.mentioned = map[string]discord.UserID{}
+		}
+		a.mentioned[p.name] = p.id
+	}
+	a.focus, a.mentionAt = true, 0
+}
+
+func (a *App) insertEmoji(text string) {
+	if parts := strings.Split(strings.Trim(text, "<>"), ":"); strings.HasPrefix(text, "<") && len(parts) == 3 {
+		if a.emojiTags == nil {
+			a.emojiTags = map[string]string{}
+		}
+		short := ":" + parts[1] + ":"
+		a.emojiTags[short] = text
+		text = short + " "
+	}
+	a.composer.Insert(text)
+}
+
+func (a *App) resolveMentions(content string) string {
+	for short, tag := range a.emojiTags {
+		content = strings.ReplaceAll(content, short, tag)
+	}
+	names := make([]string, 0, len(a.mentioned))
+	for name := range a.mentioned {
+		names = append(names, name)
+	}
+	slices.SortFunc(names, func(x, y string) int { return len(y) - len(x) })
+	for _, name := range names {
+		content = strings.ReplaceAll(content, "@"+name, "<@"+a.mentioned[name].String()+">")
+	}
+	return content
+}
+
+func (a *App) mentionKeys(gtx layout.Context) {
+	found := a.mentionMatches()
+	if len(found) == 0 {
+		a.mentionAt = 0
+		return
+	}
+	for {
+		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: key.NameUpArrow}, key.Filter{Focus: &a.composer, Name: key.NameDownArrow}, key.Filter{Focus: &a.composer, Name: key.NameTab}, key.Filter{Focus: &a.composer, Name: key.NameReturn})
+		if !ok {
+			return
+		}
+		press, ok := e.(key.Event)
+		if !ok || press.State != key.Press {
+			continue
+		}
+		switch press.Name {
+		case key.NameUpArrow:
+			a.mentionAt = (a.mentionAt + len(found) - 1) % len(found)
+		case key.NameDownArrow:
+			a.mentionAt = (a.mentionAt + 1) % len(found)
+		default:
+			a.pickMention(found[min(a.mentionAt, len(found)-1)])
+		}
+		gtx.Execute(op.InvalidateCmd{})
+	}
+}
+
+func (a *App) mentionView(gtx layout.Context) layout.Dimensions {
+	found := a.mentionMatches()
+	width := gtx.Constraints.Max.X
+	if len(found) == 0 {
+		return layout.Dimensions{}
+	}
+	parts := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Left: 8, Top: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 12, mutedColor, font.Bold, 1, "MEMBERS")
+		})
+	})}
+	for i, p := range found {
+		click := a.part("mention/" + p.id.String() + p.name)
+		if click.Clicked(gtx) {
+			a.pickMention(p)
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return a.row(gtx, click, i == a.mentionAt, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if !p.id.IsValid() {
+							gtx.Constraints.Min = image.Point{}
+							return a.label(gtx, 15, textColor, font.Medium, 1, "@")
+						}
+						return a.avatar(gtx, p.avatar, p.name, 24, 12)
+					}),
+					layout.Rigid(layout.Spacer{Width: 10}.Layout),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 15, brightColor, font.Medium, 1, p.name)
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min = image.Point{}
+						return a.label(gtx, 13, mutedColor, font.Normal, 1, p.extra)
+					}),
+				)
+			})
+		}))
+	}
+	local := gtx
+	local.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, gtx.Dp(460))}
+	record := op.Record(gtx.Ops)
+	dims := framed(local, menuEdge, sideColor, func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+		})
+	})
+	call := record.Stop()
+	deferred := op.Record(gtx.Ops)
+	offset := op.Offset(image.Pt(0, -dims.Size.Y-gtx.Dp(8))).Push(gtx.Ops)
+	call.Add(gtx.Ops)
+	offset.Pop()
+	op.Defer(gtx.Ops, deferred.Stop())
+	return layout.Dimensions{Size: image.Pt(width, 0)}
+}

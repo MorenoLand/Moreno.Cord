@@ -70,10 +70,15 @@ func (a *App) floatingBar(gtx layout.Context, m *message, row image.Point) {
 			break
 		}
 		if e, ok := e.(pointer.Event); ok {
-			m.overBar = e.Kind == pointer.Enter
+			if m.overBar = e.Kind == pointer.Enter; m.overBar {
+				a.barOwner = m.ID
+			}
 		}
 	}
-	if !m.hovered && !m.overBar {
+	if a.barOwner != m.ID {
+		m.overBar = false
+	}
+	if a.barOwner != m.ID || !m.hovered && !m.overBar {
 		return
 	}
 	local := gtx
