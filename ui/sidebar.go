@@ -45,6 +45,7 @@ type railItem struct {
 	folder    *client.Folder
 	bubble    *client.Bubble
 	favorites bool
+	divider   bool
 }
 
 func (a *App) initSidebar() {
@@ -125,6 +126,7 @@ func (a *App) rail() []railItem {
 	for i := range a.bubbles {
 		items = append(items, railItem{bubble: &a.bubbles[i]})
 	}
+	items = append(items, railItem{divider: true})
 	for i := range a.folders {
 		f := &a.folders[i]
 		if f.ID == 0 || len(f.Guilds) == 0 {
@@ -193,6 +195,13 @@ func (a *App) guildRail(gtx layout.Context) layout.Dimensions {
 				return a.railSlot(gtx, &a.discoverClick, marker, 0, func(gtx layout.Context) layout.Dimensions {
 					return railTile(gtx, iconQuest, a.discoverOpen || a.discoverClick.Hovered())
 				})
+			}
+			if items[i].divider {
+				defer op.Offset(image.Pt(gtx.Dp(20), 0)).Push(gtx.Ops).Pop()
+				line := op.Offset(image.Pt(0, gtx.Dp(2))).Push(gtx.Ops)
+				fill(gtx, activeColor, image.Pt(gtx.Dp(32), gtx.Dp(2)), gtx.Dp(1))
+				line.Pop()
+				return layout.Dimensions{Size: image.Pt(gtx.Dp(52), gtx.Dp(14))}
 			}
 			if items[i].favorites {
 				if a.favoriteClick.Clicked(gtx) {

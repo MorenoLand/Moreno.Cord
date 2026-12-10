@@ -135,6 +135,10 @@ func (a *App) folderPill(gtx layout.Context, items []railItem) {
 			fill(gtx, sideColor, image.Pt(gtx.Dp(48), slot*(len(f.Guilds)+1)), gtx.Dp(14))
 			offset.Pop()
 		}
+		if items[i].divider {
+			y += gtx.Dp(14)
+			continue
+		}
 		y += slot
 	}
 }
