@@ -3,6 +3,7 @@ package ui
 import (
 	"errors"
 	"image"
+	"image/color"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +12,8 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -32,6 +35,11 @@ type picker struct {
 	pickClicks    map[string]*widget.Clickable
 	pickRail      widget.List
 	gifs          []client.Pick
+	gifCats       []client.Pick
+	gifCatsDone   bool
+	gifTrend      bool
+	pickBack      widget.Clickable
+	pickClear     widget.Clickable
 	gifQuery      string
 	gifLoaded     bool
 	gifChanged    time.Time
@@ -166,12 +174,26 @@ func (a *App) loadGIFs(query string) {
 	})
 }
 
+func (a *App) loadGIFCategories() {
+	c, session := a.client, a.session
+	a.gifCatsDone = true
+	a.async(func() error {
+		list, err := c.GIFCategories()
+		a.post(func() {
+			if session == a.session {
+				a.gifCats = list
+			}
+		})
+		return err
+	})
+}
+
 func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layout.Dimensions {
 	tab := tabEmoji
 	if tabs {
 		for i := range a.pickTabs {
 			if a.pickTabs[i].Clicked(gtx) {
-				a.pickTab = i
+				a.pickTab, a.gifTrend = i, false
 				a.pickSearch.SetText("")
 				a.pickList.Position = layout.Position{}
 			}
@@ -190,9 +212,16 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 	}
 	query := strings.ToLower(strings.TrimSpace(a.pickSearch.Text()))
 	c, channel := a.client, a.channel
-	close := func() { a.composing, a.focus = false, true }
+	reply := discordMessage(0)
+	close := func() {
+		a.composing, a.focus = false, true
+		if a.reply != nil {
+			reply, a.reply = a.reply.ID, nil
+		}
+	}
 	var cells []cell
 	size, picture := 48, 40
+	categories := tab == tabGIFs && query == "" && !a.gifTrend
 	switch tab {
 	case tabGIFs:
 		size, picture = 136, 130
@@ -202,30 +231,52 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 		case query != a.gifQuery:
 			gtx.Execute(op.InvalidateCmd{At: a.gifChanged.Add(410 * time.Millisecond)})
 		}
-		for _, g := range a.gifs {
-			cells = append(cells, cell{key: g.URL, image: g.Image, run: func() {
-				close()
-				a.async(func() error { return c.Send(channel, g.URL, 0, nil) })
-			}})
+		if categories {
+			if !a.gifCatsDone {
+				a.loadGIFCategories()
+			}
+			trend := ""
+			if len(a.gifs) > 0 && a.gifQuery == "" {
+				trend = a.gifs[0].Image
+			}
+			cells = append(cells, cell{key: "cat/trending", name: "Trending GIFs", image: trend, run: func() { a.gifTrend = true }})
+			for _, g := range a.gifCats {
+				cells = append(cells, cell{key: "cat/" + g.Name, name: g.Name, image: g.Image, run: func() { a.pickSearch.SetText(g.Name); a.loadGIFs(g.Name) }})
+			}
+		} else {
+			for _, g := range a.gifs {
+				cells = append(cells, cell{key: g.URL, image: g.Image, run: func() {
+					close()
+					a.async(func() error { return c.Send(channel, g.URL, reply, nil) })
+				}})
+			}
 		}
 	case tabStickers:
 		size, picture = 100, 96
 		a.loadFrequent()
 		cells = a.stickerCells(query, func(id string) {
 			close()
-			a.async(func() error { return c.SendSticker(channel, id) })
+			a.async(func() error { return c.SendSticker(channel, id, reply) })
 		})
 	default:
 		a.loadFrequent()
 		cells = a.emojiCells(query, pick)
 	}
 	gtx.Constraints = layout.Exact(image.Pt(min(gtx.Constraints.Max.X, gtx.Dp(498)), min(gtx.Constraints.Max.Y, gtx.Dp(470))))
-	fill(gtx, borderColor, gtx.Constraints.Max, gtx.Dp(8))
+	panel := gtx.Constraints.Max
+	fill(gtx, rgb(0x242429), panel, gtx.Dp(8))
+	defer clip.UniformRRect(image.Rectangle{Max: panel}, gtx.Dp(8)).Push(gtx.Ops).Pop()
+	defer func() {
+		paint.FillShape(gtx.Ops, borderColor, clip.Stroke{Path: clip.UniformRRect(image.Rectangle{Max: panel}, gtx.Dp(8)).Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
+	}()
 	rail := 0
 	if tab != tabGIFs {
 		rail = gtx.Dp(48)
 	}
 	columns := max((gtx.Constraints.Max.X-gtx.Dp(32)-rail)/gtx.Dp(spDp(size)), 1)
+	if categories {
+		columns = 2
+	}
 	var rows [][]cell
 	for i := 0; i < len(cells); i++ {
 		if cells[i].header != "" || len(rows) == 0 || len(rows[len(rows)-1]) >= columns || rows[len(rows)-1][0].header != "" {
@@ -233,25 +284,108 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 		}
 		rows[len(rows)-1] = append(rows[len(rows)-1], cells[i])
 	}
-	return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return layout.Inset{Top: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		var parts []layout.FlexChild
 		if tabs {
 			parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				var buttons []layout.FlexChild
 				for i, name := range []string{"GIFs", "Stickers", "Emoji"} {
 					buttons = append(buttons, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(92), gtx.Dp(92)
-						return a.row(gtx, &a.pickTabs[i], a.pickTab == i, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, textColor, font.Medium, 1, name) })
+						return layout.Inset{Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							click := &a.pickTabs[i]
+							return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+								bg := color.NRGBA{}
+								switch {
+								case a.pickTab == i:
+									bg = rgb(0x36363c)
+									if click.Hovered() {
+										bg = rgb(0x3f3f46)
+									}
+								case click.Hovered():
+									bg = rgb(0x2e2e34)
+								}
+								return background(gtx, bg, 4, func(gtx layout.Context) layout.Dimensions {
+									return layout.Inset{Top: 8, Bottom: 8, Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+										c := textColor
+										if a.pickTab == i {
+											c = brightColor
+										}
+										return a.label(gtx, 14, c, font.SemiBold, 1, name)
+									})
+								})
+							})
+						})
 					}))
 				}
-				return layout.Flex{}.Layout(gtx, buttons...)
-			}), layout.Rigid(layout.Spacer{Height: 6}.Layout))
+				return layout.Inset{Left: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Flex{}.Layout(gtx, buttons...) })
+			}), layout.Rigid(layout.Spacer{Height: 12}.Layout))
 		}
 		parts = append(parts,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return a.field(gtx, material.Editor(a.theme, &a.pickSearch, [...]string{"Search GIFs", "Find the perfect sticker", "Find the perfect emoji"}[tab]))
+				back := tab == tabGIFs && (query != "" || a.gifTrend)
+				if a.pickBack.Clicked(gtx) {
+					a.gifTrend = false
+					a.pickSearch.SetText("")
+					a.gifLoaded = false
+					a.pickList.Position = layout.Position{}
+				}
+				if a.pickClear.Clicked(gtx) {
+					a.pickSearch.SetText("")
+					a.gifChanged = time.Time{}
+					a.pickList.Position = layout.Position{}
+				}
+				return layout.Inset{Left: 16, Right: 16, Bottom: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if !back {
+								return layout.Dimensions{}
+							}
+							return layout.Inset{Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return clickable(gtx, &a.pickBack, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ArrowLargeLeftIcon", 24, mutedColor) })
+							})
+						}),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							height := gtx.Dp(40)
+							gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, height))
+							fill(gtx, rgb(0x202024), gtx.Constraints.Max, gtx.Dp(8))
+							if gtx.Focused(&a.pickSearch) {
+								paint.FillShape(gtx.Ops, accentColor, clip.Stroke{Path: clip.UniformRRect(image.Rectangle{Max: gtx.Constraints.Max}, gtx.Dp(8)).Path(gtx.Ops), Width: float32(gtx.Dp(2))}.Op())
+							}
+							return layout.Inset{Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								gtx.Constraints.Min.Y = 0
+								editor := material.Editor(a.theme, &a.pickSearch, [...]string{"Search Klipy", "Find the perfect sticker", "Find the perfect emoji"}[tab])
+								editor.HintColor, editor.TextSize = mutedColor, 16
+								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										defer op.Offset(image.Pt(0, (height-gtx.Dp(20))/2)).Push(gtx.Ops).Pop()
+										glyph(gtx, "MagnifyingGlassIcon", 20, mutedColor)
+										return layout.Dimensions{Size: image.Pt(gtx.Dp(20), height)}
+									}),
+									layout.Rigid(layout.Spacer{Width: 8}.Layout),
+									layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+										record := op.Record(gtx.Ops)
+										dims := editor.Layout(gtx)
+										call := record.Stop()
+										defer op.Offset(image.Pt(0, (height-dims.Size.Y)/2)).Push(gtx.Ops).Pop()
+										call.Add(gtx.Ops)
+										return layout.Dimensions{Size: image.Pt(dims.Size.X, height)}
+									}),
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										if a.pickSearch.Text() == "" {
+											return layout.Dimensions{}
+										}
+										return clickable(gtx, &a.pickClear, func(gtx layout.Context) layout.Dimensions {
+											defer op.Offset(image.Pt(0, (height-gtx.Dp(20))/2)).Push(gtx.Ops).Pop()
+											glyph(gtx, "CircleXIcon", 20, mutedColor)
+											return layout.Dimensions{Size: image.Pt(gtx.Dp(20), height)}
+										})
+									}),
+								)
+							})
+						}),
+					)
+				})
 			}),
-			layout.Rigid(layout.Spacer{Height: 8}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min = gtx.Constraints.Max
 				var jumps []int
@@ -260,6 +394,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 						jumps = append(jumps, i)
 					}
 				}
+				paint.FillShape(gtx.Ops, chatColor, clip.RRect{Rect: image.Rectangle{Min: image.Pt(rail, 0), Max: gtx.Constraints.Max}, NW: gtx.Dp(8)}.Op(gtx.Ops))
 				side := func(gtx layout.Context) layout.Dimensions {
 					if rail == 0 {
 						return layout.Dimensions{}
@@ -298,6 +433,19 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 						}
 						var line []layout.FlexChild
 						for _, item := range rows[i] {
+							if categories {
+								click := a.pickClicks[item.key]
+								if click == nil {
+									click = new(widget.Clickable)
+									a.pickClicks[item.key] = click
+								}
+								if click.Clicked(gtx) {
+									item.run()
+									gtx.Execute(op.InvalidateCmd{})
+								}
+								line = append(line, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.categoryTile(gtx, click, item) }))
+								continue
+							}
 							click := a.pickClicks[item.key]
 							if click == nil {
 								click = new(widget.Clickable)
@@ -373,5 +521,31 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 			}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+	})
+}
+
+func (a *App) categoryTile(gtx layout.Context, click *widget.Clickable, item cell) layout.Dimensions {
+	return layout.UniformInset(4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+			size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(110))
+			gtx.Constraints = layout.Exact(size)
+			defer clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(4)).Push(gtx.Ops).Pop()
+			fill(gtx, rgb(0x36363c), size, 0)
+			if item.image != "" {
+				if p := a.images.get(item.image); p.ready {
+					a.cover(gtx, p, size)
+				}
+			}
+			shade := color.NRGBA{A: 0x99}
+			if click.Hovered() {
+				shade = color.NRGBA{A: 0xcc}
+			}
+			fill(gtx, shade, size, 0)
+			layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return a.label(gtx, 16, rgb(0xffffff), font.SemiBold, 1, item.name)
+			})
+			return layout.Dimensions{Size: size}
+		})
 	})
 }

@@ -175,8 +175,12 @@ func (c *Client) GIFs(query string) ([]Pick, error) {
 	return list, nil
 }
 
-func (c *Client) SendSticker(channelID discord.ChannelID, id string) error {
-	return c.FastRequest("POST", api.EndpointChannels+channelID.String()+"/messages", httputil.WithJSONBody(map[string]any{"content": "", "sticker_ids": []string{id}}))
+func (c *Client) SendSticker(channelID discord.ChannelID, id string, reply discord.MessageID) error {
+	body := map[string]any{"content": "", "sticker_ids": []string{id}}
+	if reply.IsValid() {
+		body["message_reference"] = map[string]any{"message_id": reply.String()}
+	}
+	return c.FastRequest("POST", api.EndpointChannels+channelID.String()+"/messages", httputil.WithJSONBody(body))
 }
 
 func (c *Client) MarkUnread(channelID discord.ChannelID, id discord.MessageID) error {
@@ -198,4 +202,21 @@ func (c *Client) SetCustomStatus(text, emoji string, expires time.Time) error {
 		status = fields
 	}
 	return c.FastRequest("PATCH", api.EndpointMe+"/settings", httputil.WithJSONBody(map[string]any{"custom_status": status}))
+}
+
+func (c *Client) GIFCategories() ([]Pick, error) {
+	var found struct {
+		Categories []struct {
+			Name string `json:"name"`
+			Src  string `json:"src"`
+		} `json:"categories"`
+	}
+	if err := c.RequestJSON(&found, "GET", api.Endpoint+"gifs/trending?media_format=gif&provider=tenor"); err != nil {
+		return nil, err
+	}
+	list := make([]Pick, 0, len(found.Categories))
+	for _, g := range found.Categories {
+		list = append(list, Pick{Name: g.Name, Image: g.Src})
+	}
+	return list, nil
 }
