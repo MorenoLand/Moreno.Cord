@@ -56,10 +56,12 @@ type tabbing struct {
 		offset   int
 		moved    bool
 		settling bool
+		onClose  bool
 	}
 	tabTags    map[int]*int
 	ctrl       bool
 	tabHot     int
+	tabPos     int
 	tabPicking bool
 	tabQuery   widget.Editor
 	tabResults widget.List
@@ -486,16 +488,9 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 	t := a.tabList[index]
 	name, icon, voice := a.tabLabel(t.at())
 	active := id == a.tabActive
-	shut := a.part("tabs/close/" + strconv.Itoa(id))
 	a.tabPointer(gtx, id, box)
-	hot := a.tabHot == id || shut.Hovered()
-	if shut.Clicked(gtx) {
-		if t.pinned {
-			a.menu, a.menuAt = &target{tabID: id}, a.mouse
-		} else {
-			a.post(func() { a.tabClose(id) })
-		}
-	}
+	hot := a.tabHot == id
+	overX := hot && a.tabPos >= box.X-gtx.Dp(28)
 	gtx.Constraints = layout.Exact(box)
 	if a.tabDrag.id == id && a.tabDrag.moved {
 		defer op.Offset(image.Pt(a.tabDrag.offset, 0)).Push(gtx.Ops).Pop()
@@ -513,7 +508,7 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 		return layout.Inset{Left: 8, Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y = box.Y
 			return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return a.tabRow(gtx, t, name, icon, voice, active, hot, shut, box.X)
+				return a.tabRow(gtx, t, name, icon, voice, active, hot, overX, box.X)
 			})
 		})
 	}(gtx)
@@ -524,7 +519,7 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 	return dims
 }
 
-func (a *App) tabRow(gtx layout.Context, t channelTab, name, icon string, voice, active, hot bool, shut *widget.Clickable, wide int) layout.Dimensions {
+func (a *App) tabRow(gtx layout.Context, t channelTab, name, icon string, voice, active, hot, overX bool, wide int) layout.Dimensions {
 	{
 		{
 			fg := mutedColor
@@ -586,18 +581,17 @@ func (a *App) tabRow(gtx layout.Context, t channelTab, name, icon string, voice,
 					if t.pinned {
 						glyphName = "MoreHorizontalIcon"
 					}
-					dims := clickable(gtx, shut, func(gtx layout.Context) layout.Dimensions {
-						side := gtx.Dp(24)
-						if shut.Hovered() {
-							fill(gtx, hoverColor, image.Pt(side, side), gtx.Dp(4))
-						}
-						gtx.Constraints = layout.Exact(image.Pt(side, side))
-						return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, glyphName, 16, mutedColor) })
-					})
+					side := gtx.Dp(24)
+					if overX {
+						fill(gtx, hoverColor, image.Pt(side, side), gtx.Dp(4))
+					}
+					gtx.Constraints = layout.Exact(image.Pt(side, side))
+					dims := layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, glyphName, 16, mutedColor) })
+					dims.Size = image.Pt(side, side)
 					if t.pinned {
-						a.tip(gtx, shut, dims.Size, "Channel Tab Menu", false)
+						a.keyTip(gtx, overX, dims.Size, "Channel Tab Menu")
 					} else {
-						a.keyTip(gtx, shut, dims.Size, "Close Tab", "CTRL", "W")
+						a.keyTip(gtx, overX, dims.Size, "Close Tab", "CTRL", "W")
 					}
 					return dims
 				}),
@@ -641,7 +635,7 @@ func (a *App) tabPointer(gtx layout.Context, id int, box image.Point) {
 		}
 	}()
 	for {
-		e, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel | pointer.Enter | pointer.Leave})
+		e, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel | pointer.Enter | pointer.Leave | pointer.Move})
 		if !ok {
 			return
 		}
@@ -650,8 +644,8 @@ func (a *App) tabPointer(gtx layout.Context, id int, box image.Point) {
 			continue
 		}
 		switch {
-		case p.Kind == pointer.Enter:
-			a.tabHot = id
+		case p.Kind == pointer.Enter || p.Kind == pointer.Move:
+			a.tabHot, a.tabPos = id, int(p.Position.X)
 		case p.Kind == pointer.Leave && a.tabHot == id:
 			a.tabHot = 0
 		case p.Kind == pointer.Press && p.Buttons == pointer.ButtonTertiary:
@@ -660,10 +654,17 @@ func (a *App) tabPointer(gtx layout.Context, id int, box image.Point) {
 			a.menu, a.menuAt = &target{tabID: id}, a.mouse
 		case p.Kind == pointer.Press && p.Buttons == pointer.ButtonPrimary:
 			a.tabDrag.id, a.tabDrag.start, a.tabDrag.moved = id, int(p.Position.X), false
+			a.tabDrag.onClose = int(p.Position.X) >= box.X-gtx.Dp(28)
 		case p.Kind == pointer.Drag && a.tabDrag.id == id:
 			dragX, dragging = int(p.Position.X), true
 		case p.Kind == pointer.Release && a.tabDrag.id == id:
-			if !a.tabDrag.moved {
+			if !a.tabDrag.moved && a.tabDrag.onClose && int(p.Position.X) >= box.X-gtx.Dp(28) && len(a.tabList) > 0 {
+				if slices.ContainsFunc(a.tabList, func(t channelTab) bool { return t.id == id && t.pinned }) {
+					a.menu, a.menuAt = &target{tabID: id}, a.mouse
+				} else {
+					a.post(func() { a.tabClose(id) })
+				}
+			} else if !a.tabDrag.moved {
 				a.post(func() { a.tabSwitch(id) })
 			}
 			a.tabDrag.id, a.tabDrag.moved, a.tabDrag.offset = 0, false, 0
@@ -913,8 +914,8 @@ func (a *App) openTabKeys(gtx layout.Context) {
 	}
 }
 
-func (a *App) keyTip(gtx layout.Context, c *widget.Clickable, size image.Point, text string, keys ...string) {
-	if !c.Hovered() {
+func (a *App) keyTip(gtx layout.Context, hovered bool, size image.Point, text string, keys ...string) {
+	if !hovered {
 		return
 	}
 	local := gtx
