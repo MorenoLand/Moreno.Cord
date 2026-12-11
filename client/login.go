@@ -3,8 +3,11 @@ package client
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -36,7 +39,26 @@ var (
 	remembered string
 )
 
+var launchID = uuid()
+
+func uuid() string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+func plainProperties() string {
+	props, _ := json.Marshal(map[string]any{
+		"os": "Windows", "browser": "Chrome", "device": "", "system_locale": "en-US", "has_client_mods": false, "browser_user_agent": userAgent, "browser_version": "140.0.0.0",
+		"os_version": "10", "referrer": "", "referring_domain": "", "referrer_current": "", "referring_domain_current": "", "release_channel": "stable", "client_build_number": buildNumber,
+		"client_launch_id": launchID, "client_app_state": "focused", "client_heartbeat_session_id": uuid(), "launch_signature": uuid(),
+	})
+	return base64.StdEncoding.EncodeToString(props)
+}
+
 func authenticate(ctx context.Context, path string, body any, solve Solver) (out signedIn, err error) {
+	plain := strings.Contains(path, "auth/login") || strings.Contains(path, "auth/mfa")
 	headers := http.Header{}
 	var experiments struct {
 		Fingerprint string `json:"fingerprint"`
@@ -50,10 +72,27 @@ func authenticate(ctx context.Context, path string, body any, solve Solver) (out
 		maps.Copy(req.Header, headers)
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Referer", origin+"/login")
+		if plain {
+			req.Header.Set("Referer", origin+"/channels/@me")
+			req.Header.Set("Accept", "*/*")
+			req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+			req.Header.Set("Sec-Fetch-Dest", "empty")
+			req.Header.Set("Sec-Fetch-Mode", "cors")
+			req.Header.Set("Sec-Fetch-Site", "same-origin")
+			req.Header.Set("Sec-Ch-Ua", `"Not_A Brand";v="8", "Chromium";v="140", "Google Chrome";v="140"`)
+			req.Header.Set("Sec-Ch-Ua-Mobile", "?0")
+			req.Header.Set("Sec-Ch-Ua-Platform", `"Windows"`)
+			req.Header.Set("X-Debug-Options", "bugReporterEnabled")
+			req.Header.Set("X-Super-Properties", plainProperties())
+		}
 		if experiments.Fingerprint != "" {
 			req.Header.Set("X-Fingerprint", experiments.Fingerprint)
 		}
-		res, err := (&http.Client{Timeout: 30 * time.Second, Jar: authJar}).Do(req)
+		client := &http.Client{Timeout: 30 * time.Second, Jar: authJar}
+		if plain {
+			client.Jar = nil
+		}
+		res, err := client.Do(req)
 		if err != nil {
 			return "", err
 		}
@@ -64,7 +103,8 @@ func authenticate(ctx context.Context, path string, body any, solve Solver) (out
 		}
 		return res.Status, err
 	}
-	if remembered != "" && strings.Contains(path, "mfa") {
+	if plain {
+	} else if remembered != "" && strings.Contains(path, "mfa") {
 		experiments.Fingerprint = remembered
 	} else if _, err = call(http.MethodGet, "experiments", nil, &experiments); err != nil {
 		return out, err
