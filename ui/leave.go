@@ -54,6 +54,7 @@ type leaving struct {
 	dialogShade, dialogCard, cancelLeave, doLeave widget.Clickable
 	dialogClose                                   widget.Clickable
 	silent                                        widget.Bool
+	lengthLimit
 }
 
 func (a *App) trackMouse(gtx layout.Context) {
@@ -124,6 +125,9 @@ func (a *App) contextView(gtx layout.Context) layout.Dimensions {
 	size := gtx.Constraints.Max
 	if a.confirm != nil {
 		return a.leaveDialog(gtx)
+	}
+	if a.tooLong > 0 {
+		return a.tooLongDialog(gtx)
 	}
 	if a.menu == nil {
 		return layout.Dimensions{}

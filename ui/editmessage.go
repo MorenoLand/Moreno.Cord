@@ -23,6 +23,9 @@ func (a *App) startEdit(m *message) {
 func (a *App) saveEdit(m *message) {
 	content := a.outgoing(strings.TrimSpace(a.editBox.Text()))
 	c, channel, id := a.client, m.ChannelID, m.ID
+	if a.overLimit(content) {
+		return
+	}
 	a.editing, a.editPicking, a.focus = 0, false, true
 	switch {
 	case content == "" && len(m.Attachments) == 0:

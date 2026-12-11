@@ -15,7 +15,7 @@ import (
 func (a *App) paste(gtx layout.Context) {
 	files := clipboardFiles()
 	if len(files) == 0 {
-		gtx.Execute(clipboard.ReadCmd{Tag: &a.composer})
+		gtx.Execute(clipboard.ReadCmd{Tag: &a.pasteTag})
 	}
 	for _, f := range files {
 		if len(a.files) < 10 {

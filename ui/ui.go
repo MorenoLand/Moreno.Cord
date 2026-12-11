@@ -366,6 +366,8 @@ func (a *App) dismiss() {
 	switch {
 	case a.open:
 		a.open = false
+	case a.tooLong > 0:
+		a.tooLong, a.focus = 0, true
 	case a.confirm != nil || a.menu != nil:
 		a.confirm, a.menu = nil, nil
 	case a.overlayOpen():

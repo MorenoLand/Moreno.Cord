@@ -62,6 +62,9 @@ func closeFiles(files []client.File) {
 func (a *App) submit() {
 	content := a.outgoing(strings.TrimSpace(a.resolveMentions(a.composer.Text())))
 	c, id := a.client, a.channel
+	if (a.threading != 0 || a.canSend) && a.overLimit(content) {
+		return
+	}
 	switch {
 	case a.threading != 0:
 		if content != "" {
@@ -145,6 +148,7 @@ func (a *App) editLast() {
 func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimensions {
 	a.commandKeys(gtx)
 	a.mentionKeys(gtx)
+	a.pasted(gtx)
 	for a.composer.Len() == 0 {
 		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: key.NameUpArrow})
 		if !ok {
@@ -293,6 +297,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 					layout.Rigid(a.composerButtons),
 				)
 			}
+			row = a.counted(row)
 			if len(a.files) == 0 {
 				return row(gtx)
 			}
