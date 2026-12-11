@@ -650,12 +650,16 @@ func (a *App) channelRow(gtx layout.Context, ch client.Channel) layout.Dimension
 					if ch.Icon != "" {
 						return layout.Inset{Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							var dims layout.Dimensions
+							typing, status := a.someoneTyping(gtx, ch.ID), ch.Status
+							if typing {
+								status = ""
+							}
 							if ch.Group {
 								dims = a.avatar(gtx, ch.Icon, ch.Name, 32, 16)
 							} else {
-								dims = a.face(gtx, ch.User, ch.Icon, ch.Name, 32, ch.Status)
+								dims = a.face(gtx, ch.User, ch.Icon, ch.Name, 32, status)
 							}
-							if a.someoneTyping(gtx, ch.ID) {
+							if typing {
 								a.typingBadge(gtx, dims.Size, ch.Status)
 							}
 							return dims
