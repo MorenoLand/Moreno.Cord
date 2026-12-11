@@ -16,7 +16,14 @@ import (
 
 const Flag, prefix = "--captcha", "token:"
 
-const Width, Height, Header = 420, 600, 90
+const (
+	Width, Height       = 400, 431
+	widgetTop           = 319
+	widgetWidth         = 304
+	widgetHeight        = 79
+	challengeWidthLimit = 420
+	challengeHeight     = 600
+)
 
 var dpiFor = user32.NewProc("GetDpiForWindow")
 
@@ -28,10 +35,21 @@ func Scale(window uintptr) func(int) int {
 	return func(v int) int { return v * int(dpi) / 96 }
 }
 
-func Place(window uintptr, client image.Point) image.Rectangle {
+func Card(window uintptr, client image.Point) image.Rectangle {
 	px := Scale(window)
-	size := image.Pt(min(px(Width), client.X), min(px(Height), client.Y-px(Header)))
-	at := image.Pt((client.X-size.X)/2, (client.Y-size.Y+px(Header))/2)
+	size := image.Pt(px(Width), px(Height))
+	at := image.Pt((client.X-size.X)/2, (client.Y-size.Y)/2)
+	return image.Rectangle{Min: at, Max: at.Add(size)}
+}
+
+func Place(window uintptr, client image.Point, challenge bool) image.Rectangle {
+	px, card := Scale(window), Card(window, client)
+	if !challenge {
+		at := card.Min.Add(image.Pt((card.Dx()-px(widgetWidth))/2, px(widgetTop)))
+		return image.Rectangle{Min: at, Max: at.Add(image.Pt(px(widgetWidth), px(widgetHeight)))}
+	}
+	size := image.Pt(min(px(challengeWidthLimit), client.X), min(px(challengeHeight), client.Y))
+	at := image.Pt((client.X-size.X)/2, (client.Y-size.Y)/2)
 	return image.Rectangle{Min: at, Max: at.Add(size)}
 }
 

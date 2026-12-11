@@ -82,11 +82,11 @@ func Run(args []string) error {
 	chromium := edge.NewChromium()
 	chromium.DataPath = path
 	name := windows.StringToUTF16Ptr("MorenoCordCaptcha")
-	ready, placed := false, image.Rectangle{}
+	ready, challenge, placed := false, false, image.Rectangle{}
 	place := func(window uintptr) {
 		var r windows.Rect
 		clientRect.Call(parent, uintptr(unsafe.Pointer(&r)))
-		next := Place(parent, image.Pt(int(r.Right), int(r.Bottom)))
+		next := Place(parent, image.Pt(int(r.Right), int(r.Bottom)), challenge)
 		if next != placed {
 			placed = next
 			moveWindow.Call(window, uintptr(next.Min.X), uintptr(next.Min.Y), uintptr(next.Dx()), uintptr(next.Dy()), 1)
@@ -123,7 +123,11 @@ func Run(args []string) error {
 		postQuitMessage.Call(0)
 	}
 	chromium.MessageCallback = func(value string, _ *edge.ICoreWebView2, _ *edge.ICoreWebView2WebMessageReceivedEventArgs) {
-		if !sent && value != "" {
+		switch {
+		case value == "challenge:open" || value == "challenge:close":
+			challenge = value == "challenge:open"
+			place(window)
+		case !sent && value != "":
 			deliver(value)
 		}
 	}
@@ -162,9 +166,9 @@ func captchaScript(sitekey, rqdata string) string {
   const [sitekey, rqdata] = ` + string(values) + `;
   addEventListener("DOMContentLoaded", () => {
     document.body.innerHTML = "<div id=captcha></div>";
-    document.body.style.cssText = "margin:0;height:100vh;display:flex;justify-content:center;align-items:center;background:#313338";
+    document.body.style.cssText = "margin:0;height:100vh;display:flex;justify-content:center;align-items:center;overflow:hidden;background:#26262b";
     window.onCaptcha = () => {
-      const id = hcaptcha.render("captcha", { sitekey, theme: "dark", callback: token => window.chrome.webview.postMessage(token) });
+      const id = hcaptcha.render("captcha", { sitekey, theme: "light", callback: token => window.chrome.webview.postMessage(token), "open-callback": () => window.chrome.webview.postMessage("challenge:open"), "close-callback": () => window.chrome.webview.postMessage("challenge:close") });
       if (rqdata) hcaptcha.setData(id, { rqdata });
     };
     const script = document.createElement("script");
