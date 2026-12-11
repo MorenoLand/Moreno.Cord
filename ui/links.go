@@ -39,28 +39,34 @@ func (p *parser) channelLink(url string, s style) bool {
 	if err != nil {
 		return false
 	}
-	var parts []string
-	if ch.GuildID.IsValid() && ch.GuildID != p.guild {
+	var parts []span
+	other := ch.GuildID.IsValid() && ch.GuildID != p.guild
+	if other {
 		if g, err := p.client.Cabinet.Guild(ch.GuildID); err == nil {
-			parts = append(parts, g.Name)
 			if icon := g.IconURL(); icon != "" {
-				p.add(span{image: icon + "?size=64"}, s)
+				parts = append(parts, span{image: icon + "?size=64"}, span{text: " "})
 			}
+			parts = append(parts, span{text: g.Name})
 		}
 	}
 	name := ch.Name
 	if name == "" && len(ch.DMRecipients) > 0 {
 		name = p.client.Name(ch.DMRecipients[0])
 	}
-	if !ch.GuildID.IsValid() {
-		parts = append(parts, "@"+name)
-	} else if ch.GuildID == p.guild || !message.IsValid() {
-		parts = append(parts, "# "+name)
+	if !other || !message.IsValid() {
+		if len(parts) > 0 {
+			parts = append(parts, span{text: " › "})
+		}
+		symbol := span{icon: "TextIcon"}
+		if !ch.GuildID.IsValid() {
+			symbol = span{text: "@"}
+		}
+		parts = append(parts, symbol, span{text: " " + name})
 	}
 	if message.IsValid() {
-		parts = append(parts, "💬")
+		parts = append(parts, span{text: " › "}, span{icon: "ChatIcon"})
 	}
-	p.mention(strings.Join(parts, " › "), s)
+	p.pill(s, parts...)
 	return true
 }
 

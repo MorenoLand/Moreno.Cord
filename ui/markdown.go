@@ -171,6 +171,9 @@ func (p *parser) add(out span, s style) {
 			if out.image != "" {
 				out.image, out.text = "", "xx"
 			}
+			if out.icon != "" {
+				out.icon, out.text = "", "x"
+			}
 			out.text = strings.Map(func(r rune) rune {
 				if unicode.IsSpace(r) {
 					return r
@@ -185,6 +188,13 @@ func (p *parser) add(out span, s style) {
 
 func (p *parser) mention(text string, s style) {
 	p.add(span{text: text, url: s.url, color: rgb(0xc9cdfb), bg: mentionColor, font: font.Font{Weight: font.Medium}, scale: s.scale}, s)
+}
+
+func (p *parser) pill(s style, parts ...span) {
+	for _, part := range parts {
+		part.url, part.color, part.bg, part.scale, part.font = s.url, rgb(0xc9cdfb), mentionColor, s.scale, font.Font{Weight: font.Medium}
+		p.add(part, s)
+	}
 }
 
 func closing(src, mark string) int {
@@ -347,7 +357,7 @@ func (p *parser) entity(m []string, s style) {
 			name = ch.Name
 			s.url = channelPrefix + guildPart(ch.GuildID) + "/" + ch.ID.String()
 		}
-		p.mention("#"+name, s)
+		p.pill(s, span{icon: "TextIcon"}, span{text: " " + name})
 	case m[6] != "":
 		unix, _ := strconv.ParseInt(m[6], 10, 64)
 		p.add(span{text: stamp(time.Unix(unix, 0), m[7]), color: textColor, bg: codeColor}, s)

@@ -18,6 +18,7 @@ import (
 
 type span struct {
 	text, url, image  string
+	icon              string
 	block             bool
 	lang              string
 	font              font.Font
@@ -72,7 +73,7 @@ func twemoji(cluster string) string {
 func tokenize(spans []span) []token {
 	var out []token
 	for _, s := range spans {
-		if s.image != "" || s.block {
+		if s.image != "" || s.icon != "" || s.block {
 			out = append(out, token{span: s})
 			continue
 		}
@@ -161,6 +162,17 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 					outline(gtx, image.Rectangle{Max: area.Size()}, gtx.Dp(4))
 					shift.Pop()
 				}
+			case p.style.bg == mentionColor:
+				if i == 0 || line[i-1].style.bg != mentionColor || line[i-1].style.url != p.style.url {
+					end, up, down := p.x+p.dims.Size.X, 0, 0
+					for j := i; j < len(line) && line[j].style.bg == mentionColor && line[j].style.url == p.style.url; j++ {
+						end, up, down = line[j].x+line[j].dims.Size.X, max(up, line[j].dims.Size.Y-line[j].dims.Baseline), max(down, line[j].dims.Baseline)
+					}
+					area := image.Rect(p.x-gtx.Dp(2), y+ascent-up, end+gtx.Dp(2), y+ascent+down)
+					shift := op.Offset(area.Min).Push(gtx.Ops)
+					fill(gtx, mentionColor, area.Size(), gtx.Dp(3))
+					shift.Pop()
+				}
 			case p.style.bg.A > 0:
 				rule(top, p.style.bg, p.dims.Size.Y)
 			}
@@ -196,13 +208,22 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 			y, width = y+dims.Size.Y+gtx.Dp(6), max(width, dims.Size.X)
 			continue
 		}
-		if t.newline || t.text != "" || t.image != "" {
+		if t.newline || t.text != "" || t.image != "" || t.icon != "" {
 			record := op.Record(gtx.Ops)
 			local := gtx
 			local.Constraints = layout.Constraints{Max: image.Pt(maxWidth, gtx.Constraints.Max.Y)}
 			draw := func(gtx layout.Context) layout.Dimensions {
+				if t.icon != "" {
+					d := glyph(gtx, t.icon, unit.Dp(size), t.color)
+					d.Baseline = d.Size.Y / 6
+					return d
+				}
 				if t.image != "" {
-					d := a.avatar(gtx, t.image, "", picture, 0)
+					side, radius := picture, unit.Dp(0)
+					if t.bg == mentionColor {
+						side, radius = unit.Dp(size), unit.Dp(size)/4
+					}
+					d := a.avatar(gtx, t.image, "", side, radius)
 					d.Baseline = d.Size.Y / 6
 					return d
 				}
