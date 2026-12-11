@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"errors"
 	"strconv"
+	"strings"
 
 	"gioui.org/widget"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -31,11 +33,24 @@ func (a *App) info(title string, load func() (string, error)) {
 	}()
 }
 
+func (a *App) joinInvite(invite string) {
+	c := a.client
+	a.async(func() error {
+		err := c.JoinServer(invite)
+		if err == nil || !strings.Contains(err.Error(), "captcha_key") {
+			return err
+		}
+		code := strings.TrimSpace(invite)
+		openURL("https://discord.com/invite/" + code[strings.LastIndexByte(code, '/')+1:])
+		return errors.New("This server asks for a captcha, so the invite was opened in your browser.")
+	})
+}
+
 func (a *App) joinDialog() {
 	c := a.client
 	a.dialog("Add a Server", []client.Component{input("invite", "Join with an invite link", ""), input("name", "Or create a server named", "")}, func(v map[string]string) {
 		if v["invite"] != "" {
-			a.async(func() error { return c.JoinServer(v["invite"]) })
+			a.joinInvite(v["invite"])
 		} else if v["name"] != "" {
 			a.async(func() error { return c.NewServer(v["name"]) })
 		}
