@@ -17,6 +17,7 @@ type report struct {
 	message     *message
 	user        discord.UserID
 	application discord.UserID
+	event       string
 	guild       discord.GuildID
 	channel     discord.ChannelID
 	menu        client.ReportMenu
@@ -71,6 +72,22 @@ func (a *App) startReportApplication(id discord.UserID, guild discord.GuildID, c
 	}()
 }
 
+func (a *App) startReportEvent(eventID string, guild discord.GuildID) {
+	c, session := a.client, a.session
+	go func() {
+		menu, err := c.EventReportMenu()
+		a.post(func() {
+			switch {
+			case session != a.session:
+			case err != nil:
+				a.chatError = err.Error()
+			default:
+				a.reporting = &report{event: eventID, guild: guild, menu: menu, path: []int{menu.Root}}
+			}
+		})
+	}()
+}
+
 func (a *App) reportView(gtx layout.Context) {
 	r := a.reporting
 	if r == nil {
@@ -114,7 +131,7 @@ func (a *App) reportView(gtx layout.Context) {
 			list.row(gtx, "submit", "Submit Report", "", "", true, func() {
 				c, path, menu := a.client, r.path, r.menu
 				target := r.message
-				user, application, guild, channel := r.user, r.application, r.guild, r.channel
+				user, application, event, guild, channel := r.user, r.application, r.event, r.guild, r.channel
 				a.reporting = nil
 				a.async(func() error {
 					switch {
@@ -122,6 +139,8 @@ func (a *App) reportView(gtx layout.Context) {
 						return c.Report(menu, path, target.ChannelID, target.ID)
 					case application.IsValid():
 						return c.ReportApplication(menu, path, application, guild, channel)
+					case event != "":
+						return c.ReportEvent(menu, path, guild, event)
 					}
 					return c.ReportUser(menu, path, user, guild)
 				})

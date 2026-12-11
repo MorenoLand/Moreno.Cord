@@ -183,6 +183,17 @@ func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
 				})
 			})
 		}
+		if event.Status == 4 {
+			menu.row(gtx, "restore/"+event.ID, "Restore Event", "", "", false, func() {
+				a.async(func() error {
+					if err := c.SetEventStatus(guild, event.ID, 1); err != nil {
+						return err
+					}
+					a.loadEvents()
+					return nil
+				})
+			})
+		}
 		menu.row(gtx, "edit/"+event.ID, "Edit Event", "", "", false, func() { a.post(func() { a.editEvent(event) }) })
 		menu.row(gtx, "link/"+event.ID, "Copy Event Link", "", "", false, copyText("https://discord.com/events/"+guild.String()+"/"+event.ID))
 		menu.row(gtx, "id/"+event.ID, "Copy Event ID", "", "", false, copyText(event.ID))
@@ -196,15 +207,22 @@ func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
 		menu.row(gtx, "outlook/"+event.ID, "Add to Outlook", "", "", false, func() { openURL(calendarURL("outlook", event)) })
 		if event.Status == 1 {
 			menu.row(gtx, "cancel/"+event.ID, "Cancel Event", "", "", true, func() {
-				a.async(func() error {
-					if err := c.SetEventStatus(guild, event.ID, 4); err != nil {
-						return err
-					}
-					a.loadEvents()
-					return nil
+				eventID := event.ID
+				a.post(func() {
+					a.dialog("Cancel Event?", []client.Component{{Type: 10, Content: "Are you sure you want to cancel this event?"}}, func(map[string]string) {
+						a.async(func() error {
+							if err := c.SetEventStatus(guild, eventID, 4); err != nil {
+								return err
+							}
+							a.loadEvents()
+							return nil
+						})
+					})
+					a.submitText = "Cancel this Event"
 				})
 			})
 		}
+		menu.row(gtx, "report/"+event.ID, "Report Event", "", "", true, func() { a.startReportEvent(event.ID, guild) })
 	}
 	local := gtx
 	local.Constraints = layout.Constraints{Min: image.Pt(gtx.Dp(440), 0), Max: image.Pt(gtx.Dp(440), size.Y-gtx.Dp(80))}
