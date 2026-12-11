@@ -114,7 +114,30 @@ func (a *App) signIn() {
 	}()
 }
 
+func (a *App) forgotPassword() {
+	login := strings.TrimSpace(a.email.Text())
+	a.status = ""
+	if login == "" {
+		a.status = "Enter your email or phone number first."
+		return
+	}
+	go func() {
+		err := client.ForgotPassword(context.Background(), login, a.solveCaptcha)
+		a.post(func() {
+			if err != nil {
+				a.status = err.Error()
+				return
+			}
+			a.dialog("Instructions Sent", []client.Component{{Type: 10, Content: "We sent instructions to change your password to " + login}}, nil)
+		})
+	}()
+}
+
 func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.loginFields), layout.Rigid(layout.Spacer{Height: 20}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.loginButton(gtx, &a.signClick, "Log In") }))
+}
+
+func (a *App) loginFields(gtx layout.Context) layout.Dimensions {
 	a.email.SingleLine, a.password.SingleLine, a.code.SingleLine = true, true, true
 	a.email.Submit, a.password.Submit, a.code.Submit, a.password.Mask = true, true, true, '•'
 	order := []*widget.Editor{&a.email, &a.password}
@@ -141,6 +164,10 @@ func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
 	}
 	if a.signClick.Clicked(gtx) {
 		a.signIn()
+	}
+	forgot := a.part("login/forgot")
+	if forgot.Clicked(gtx) {
+		a.forgotPassword()
 	}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	label := func(text string) layout.FlexChild {
@@ -222,7 +249,16 @@ func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
 	if a.mfa.Ticket != "" {
 		fields = []layout.FlexChild{label("Enter Discord Auth/Backup Code"), box(&a.code, "6-digit authentication code/8-digit backup code", false)}
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, append(fields, layout.Rigid(layout.Spacer{Height: 20}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.loginButton(gtx, &a.signClick, "Log In") }))...)
+	if a.mfa.Ticket == "" {
+		fields = append(fields, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return clickable(gtx, forgot, func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 14, linkColor, font.Normal, 1, "Forgot your password?")
+				})
+			})
+		}))
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, fields...)
 }
 
 func (a *App) loginTag(e *widget.Editor) *int {

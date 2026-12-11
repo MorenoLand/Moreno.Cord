@@ -4,6 +4,7 @@ import (
 	"image"
 
 	"gioui.org/font"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"golang.org/x/exp/shiny/materialdesign/icons"
@@ -14,8 +15,8 @@ import (
 var iconAccount, iconTick = icon(icons.ActionAccountCircle), icon(icons.ActionCheckCircle)
 
 type accountsUI struct {
-	managing, adding, switchOpen bool
-	accountMenu                  string
+	managing, adding, switchOpen, addFocus bool
+	accountMenu                            string
 }
 
 func (a *App) switchAccount(id string) {
@@ -29,13 +30,18 @@ func (a *App) switchAccount(id string) {
 }
 
 func (a *App) addAccount() {
-	a.dropSession("")
-	a.adding = true
+	a.adding, a.addFocus, a.status, a.mfa = true, true, "", client.Ticket{}
+	a.email.SetText("")
+	a.password.SetText("")
 	a.startQR()
 }
 
 func (a *App) cancelAdd() {
 	a.adding = false
+	a.stopQR()
+	if a.client != nil {
+		return
+	}
 	if token := client.SavedToken(); token != "" {
 		a.connect(token)
 	}
@@ -194,6 +200,124 @@ func (a *App) manageView(gtx layout.Context) layout.Dimensions {
 									})
 								})
 							})
+						}),
+					)
+				})
+			})
+		})
+	})
+}
+
+func (a *App) addView(gtx layout.Context) layout.Dimensions {
+	if !a.adding || a.client == nil {
+		return layout.Dimensions{}
+	}
+	size := gtx.Constraints.Max
+	shade, box, closer, back, next := a.part("addaccount/shade"), a.part("addaccount/box"), a.part("addaccount/close"), a.part("addaccount/back"), a.part("addaccount/next")
+	box.Clicked(gtx)
+	if shade.Clicked(gtx) || closer.Clicked(gtx) || back.Clicked(gtx) {
+		a.post(a.cancelAdd)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	if next.Clicked(gtx) {
+		a.signIn()
+	}
+	if a.addFocus {
+		a.addFocus = false
+		gtx.Execute(key.FocusCmd{Tag: &a.email})
+	}
+	shade.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		dim := railColor
+		dim.A = 200
+		fill(gtx, dim, size, 0)
+		return layout.Dimensions{Size: size}
+	})
+	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		wide := size.X >= gtx.Dp(700)
+		width := min(gtx.Dp(680), size.X-gtx.Dp(32))
+		gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, size.Y)}
+		return box.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return background(gtx, rgb(0x2b2d31), 8, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return layout.UniformInset(24).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					form := func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(360))
+						gtx.Constraints.Min.X = gtx.Constraints.Max.X
+						return a.loginFields(gtx)
+					}
+					content := form
+					if wide {
+						content = func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(form),
+								layout.Rigid(layout.Spacer{Width: 32}.Layout),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									gtx.Constraints.Max.X, gtx.Constraints.Min.X = gtx.Dp(240), gtx.Dp(240)
+									return a.qrColumn(gtx)
+								}),
+							)
+						}
+					}
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{}.Layout(gtx,
+								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+									return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											return a.label(gtx, 24, brightColor, font.SemiBold, 1, "Add Account")
+										}),
+										layout.Rigid(layout.Spacer{Height: 8}.Layout),
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											return a.label(gtx, 15, mutedColor, font.Normal, 2, "Logging in to another account will let you easily switch between accounts on this device.")
+										}),
+									)
+								}),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return clickable(gtx, closer, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "XSmallIcon", 28, mutedColor) })
+								}),
+							)
+						}),
+						layout.Rigid(layout.Spacer{Height: 24}.Layout),
+						layout.Rigid(content),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if a.status == "" {
+								return layout.Dimensions{}
+							}
+							return layout.Inset{Top: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 13, alertColor, font.Normal, 3, a.status)
+							})
+						}),
+						layout.Rigid(layout.Spacer{Height: 24}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return clickable(gtx, back, func(gtx layout.Context) layout.Dimensions {
+										bg := rgb(0x2b2d31)
+										if back.Hovered() {
+											bg = activeColor
+										}
+										return background(gtx, bg, 3, func(gtx layout.Context) layout.Dimensions {
+											return layout.Inset{Top: 10, Bottom: 10, Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+												return a.label(gtx, 14, brightColor, font.Medium, 1, "Back")
+											})
+										})
+									})
+								}),
+								layout.Flexed(1, layout.Spacer{}.Layout),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return clickable(gtx, next, func(gtx layout.Context) layout.Dimensions {
+										bg := accentColor
+										if next.Hovered() {
+											bg = rgb(0x4752c4)
+										}
+										return background(gtx, bg, 3, func(gtx layout.Context) layout.Dimensions {
+											return layout.Inset{Top: 10, Bottom: 10, Left: 24, Right: 24}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+												return a.label(gtx, 14, brightColor, font.Medium, 1, "Continue")
+											})
+										})
+									})
+								}),
+							)
 						}),
 					)
 				})

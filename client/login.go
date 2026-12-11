@@ -60,7 +60,7 @@ func plainProperties() string {
 }
 
 func authenticate(ctx context.Context, path string, body any, solve Solver) (out signedIn, err error) {
-	plain := strings.Contains(path, "auth/login") || strings.Contains(path, "auth/mfa")
+	plain := strings.Contains(path, "auth/login") || strings.Contains(path, "auth/mfa") || strings.Contains(path, "auth/forgot")
 	headers := http.Header{}
 	var experiments struct {
 		Fingerprint string `json:"fingerprint"`
@@ -134,6 +134,14 @@ func authenticate(ctx context.Context, path string, body any, solve Solver) (out
 			return out, errors.New(status)
 		}
 	}
+}
+
+func ForgotPassword(ctx context.Context, login string, solve Solver) error {
+	_, err := authenticate(ctx, "auth/forgot", map[string]any{"login": login}, solve)
+	if err != nil && strings.HasPrefix(err.Error(), "204") {
+		return nil
+	}
+	return err
 }
 
 func Login(ctx context.Context, login, password string, solve Solver) (token string, mfa Ticket, err error) {
