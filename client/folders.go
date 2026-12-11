@@ -1,6 +1,8 @@
 package client
 
 import (
+	"slices"
+
 	"github.com/diamondburned/arikawa/v3/discord"
 	"google.golang.org/protobuf/encoding/protowire"
 )
@@ -92,7 +94,7 @@ func folderEdited(raw []byte, name string, color uint32) (out []byte) {
 		}
 	})
 	if name != "" {
-		out = append(out, protowire.AppendBytes(protowire.AppendTag(nil, 3, protowire.BytesType), protowire.AppendString(nil, name))...)
+		out = append(out, protowire.AppendBytes(protowire.AppendTag(nil, 3, protowire.BytesType), protowire.AppendString(protowire.AppendTag(nil, 1, protowire.BytesType), name))...)
 	}
 	if color != 0 {
 		wrapped := protowire.AppendVarint(protowire.AppendTag(nil, 1, protowire.VarintType), uint64(color))
@@ -108,13 +110,8 @@ func (c *Client) SetFolder(folder int64, name string, color uint32) error {
 	}
 	c.settingsWrite.Lock()
 	defer c.settingsWrite.Unlock()
-	c.settingsLock.Lock()
-	loaded := c.settings != nil
-	c.settingsLock.Unlock()
-	if !loaded {
-		if err := c.LoadSettings(); err != nil {
-			return err
-		}
+	if err := c.LoadSettings(); err != nil {
+		return err
 	}
 	var folders [][]byte
 	var positions [][]byte
@@ -156,13 +153,8 @@ func (c *Client) SetFolder(folder int64, name string, color uint32) error {
 func (c *Client) MoveGuild(guild discord.GuildID, folder int64) error {
 	c.settingsWrite.Lock()
 	defer c.settingsWrite.Unlock()
-	c.settingsLock.Lock()
-	loaded := c.settings != nil
-	c.settingsLock.Unlock()
-	if !loaded {
-		if err := c.LoadSettings(); err != nil {
-			return err
-		}
+	if err := c.LoadSettings(); err != nil {
+		return err
 	}
 	var folders [][]byte
 	var positions [][]byte
@@ -175,19 +167,21 @@ func (c *Client) MoveGuild(guild discord.GuildID, folder int64) error {
 		}
 	})
 	var out []byte
+	emit := func(msg []byte) {
+		out = append(out, protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), msg)...)
+	}
 	for _, f := range folders {
 		ids := fixedIDs(f)
-		kept := ids[:0]
-		for _, id := range ids {
-			if id != uint64(guild) {
-				kept = append(kept, id)
-			}
-		}
+		had := slices.Contains(ids, uint64(guild))
+		kept := slices.DeleteFunc(ids, func(id uint64) bool { return id == uint64(guild) })
 		if folder != 0 && folderID(f) == folder {
 			kept = append(kept, uint64(guild))
 		}
-		if msg := folderMessage(f, kept); len(msg) > 0 {
-			out = append(out, protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), msg)...)
+		if len(kept) > 0 {
+			emit(folderMessage(f, kept))
+		}
+		if folder == 0 && had {
+			emit(folderMessage(nil, []uint64{uint64(guild)}))
 		}
 	}
 	for _, p := range positions {
@@ -199,19 +193,25 @@ func (c *Client) MoveGuild(guild discord.GuildID, folder int64) error {
 	c.folderLock.Lock()
 	defer c.folderLock.Unlock()
 	if settings := c.Ready().UserSettings; settings != nil {
-		for i := range settings.GuildFolders {
-			f := &settings.GuildFolders[i]
-			kept := f.GuildIDs[:0]
-			for _, id := range f.GuildIDs {
-				if id != guild {
-					kept = append(kept, id)
-				}
-			}
-			f.GuildIDs = kept
+		next := settings.GuildFolders[:0:0]
+		for _, f := range settings.GuildFolders {
+			had := slices.Contains(f.GuildIDs, guild)
+			kept := slices.DeleteFunc(slices.Clone(f.GuildIDs), func(id discord.GuildID) bool { return id == guild })
 			if folder != 0 && int64(f.ID) == folder {
-				f.GuildIDs = append(f.GuildIDs, guild)
+				kept = append(kept, guild)
+			}
+			if len(kept) > 0 {
+				entry := f
+				entry.GuildIDs = kept
+				next = append(next, entry)
+			}
+			if folder == 0 && had {
+				entry := f
+				entry.ID, entry.Name, entry.Color, entry.GuildIDs = 0, "", 0, []discord.GuildID{guild}
+				next = append(next, entry)
 			}
 		}
+		settings.GuildFolders = next
 	}
 	return nil
 }

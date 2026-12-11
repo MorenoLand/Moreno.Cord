@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"unsafe"
 
 	"golang.org/x/image/bmp"
@@ -140,6 +141,8 @@ func (a *App) copyImage(url string) {
 }
 
 func writeClipboard(encoded, dib []byte) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	ok, _, err := openClipboard.Call(0)
 	if ok == 0 {
 		return err

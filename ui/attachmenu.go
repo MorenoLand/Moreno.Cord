@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"strconv"
 	"strings"
 
 	"gioui.org/layout"
@@ -36,29 +35,30 @@ func (a *App) composerMenuView(gtx layout.Context) layout.Dimensions {
 
 func (a *App) pollDialog() {
 	c, channel := a.client, a.channel
-	a.dialog("Create Poll", []client.Component{
-		input("question", "Question", ""),
-		{Type: 4, CustomID: "answers", Label: "Answers (one per line)", Style: 2},
-		input("hours", "Duration (hours)", "24"),
+	question := input("question", "Question", "")
+	question.Placeholder = "What question do you want to ask?"
+	answers := input("answers", "Answers", "")
+	answers.Style, answers.Placeholder = 2, "Type your answer"
+	var durations []client.Choice
+	hours := map[string]int{"1 hour": 1, "4 hours": 4, "8 hours": 8, "24 hours": 24, "3 days": 72, "1 week": 168, "2 weeks": 336}
+	for _, label := range []string{"1 hour", "4 hours", "8 hours", "24 hours", "3 days", "1 week", "2 weeks"} {
+		durations = append(durations, client.Choice{Label: label, Value: label})
+	}
+	a.dialog("Create a Poll", []client.Component{
+		question,
+		answers,
+		{Type: 3, CustomID: "duration", Label: "Duration", Value: "24 hours", Options: durations},
 		{Type: 3, CustomID: "multi", Label: "Allow Multiple Answers", Value: "No", Options: []client.Choice{{Label: "No", Value: "No"}, {Label: "Yes", Value: "Yes"}}},
 	}, func(v map[string]string) {
-		question := strings.TrimSpace(v["question"])
-		var answers []string
+		var list []string
 		for _, line := range strings.Split(v["answers"], "\n") {
 			if line = strings.TrimSpace(line); line != "" {
-				answers = append(answers, line)
+				list = append(list, line)
 			}
 		}
-		if question == "" || len(answers) < 2 {
-			a.chatError = "A poll needs a question and at least two answers"
-			return
-		}
-		hours, err := strconv.Atoi(strings.TrimSpace(v["hours"]))
-		if err != nil {
-			hours = 24
-		}
-		hours = min(max(hours, 1), 768)
-		a.async(func() error { return c.SendPoll(channel, question, answers, hours, v["multi"] == "Yes") })
+		a.async(func() error {
+			return c.SendPoll(channel, strings.TrimSpace(v["question"]), list, hours[v["duration"]], v["multi"] == "Yes")
+		})
 	})
-	a.submitText = "Create Poll"
+	a.submitText = "Post"
 }

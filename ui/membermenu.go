@@ -186,7 +186,8 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 			for i, cmd := range a.userApps {
 				cmd, key := cmd, "app/"+strconv.Itoa(i)
 				row(key, cmd.Name, cmd.App, "", false, false, func(layout.Context) {
-					a.async(func() error { return c.RunUserCommand(cmd, a.channel, a.guild, id) })
+					channel, guild := a.channel, a.guild
+					a.async(func() error { return c.RunUserCommand(cmd, channel, guild, id) })
 				})
 			}
 		}

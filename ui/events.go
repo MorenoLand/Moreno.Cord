@@ -1,6 +1,7 @@
-﻿package ui
+package ui
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"gioui.org/x/explorer"
 	"github.com/diamondburned/arikawa/v3/discord"
 
 	"morenocord/client"
@@ -62,31 +64,45 @@ func eventLabel(status int) string {
 	return "Scheduled"
 }
 
+func eventEnd(e client.Event) time.Time {
+	if e.End.IsZero() {
+		return e.Start.Add(time.Hour)
+	}
+	return e.End
+}
+
 func (a *App) editEvent(e client.Event) {
 	c, guild := a.client, a.guild
-	start := e.Start.Local().Format("2006-01-02 15:04")
-	end := e.Start.Local().Add(2 * time.Hour).Format("2006-01-02 15:04")
-	a.dialog("Edit Event", []client.Component{
-		input("name", "Event Name", e.Name),
-		input("description", "Description", e.Description),
-		input("start", "Start (YYYY-MM-DD HH:MM)", start),
-		input("end", "End (YYYY-MM-DD HH:MM)", end),
-	}, func(v map[string]string) {
-		begin, err := time.ParseInLocation("2006-01-02 15:04", strings.TrimSpace(v["start"]), time.Local)
-		if err != nil {
-			a.chatError = "Event start must be YYYY-MM-DD HH:MM"
-			return
+	const day, clock = "2006-01-02", "15:04"
+	external := e.Type == 3
+	start, end := e.Start.Local(), eventEnd(e).Local()
+	topic := input("name", "Event Topic", e.Name)
+	topic.Placeholder = "What's your event?"
+	about := input("description", "Description", e.Description)
+	about.Style, about.Placeholder = 2, "Tell people a little more about your event. Markdown, new lines, and links are supported."
+	fields := []client.Component{topic, input("startDate", "Start Date", start.Format(day)), input("startTime", "Start Time", start.Format(clock))}
+	if external || !e.End.IsZero() {
+		fields = append(fields, input("endDate", "End Date", end.Format(day)), input("endTime", "End Time", end.Format(clock)))
+	}
+	a.dialog("Edit Event", append(fields, about), func(v map[string]string) {
+		parse := func(date, hour string) (time.Time, error) {
+			return time.ParseInLocation(day+" "+clock, strings.TrimSpace(v[date])+" "+strings.TrimSpace(v[hour]), time.Local)
 		}
-		finish, err := time.ParseInLocation("2006-01-02 15:04", strings.TrimSpace(v["end"]), time.Local)
+		begin, err := parse("startDate", "startTime")
+		var finish time.Time
+		if err == nil && (external || !e.End.IsZero()) {
+			finish, err = parse("endDate", "endTime")
+		}
 		if err != nil {
-			finish = begin.Add(2 * time.Hour)
+			a.chatError = err.Error()
+			return
 		}
 		name := strings.TrimSpace(v["name"])
 		a.async(func() error {
-			if err := c.UpdateEvent(guild, e.ID, name, v["description"], begin, finish, e.Type == 3); err != nil {
+			if err := c.UpdateEvent(guild, e.ID, name, v["description"], begin, finish, external); err != nil {
 				return err
 			}
-			a.loadEvents()
+			a.post(a.loadEvents)
 			return nil
 		})
 	})
@@ -94,7 +110,7 @@ func (a *App) editEvent(e client.Event) {
 }
 
 func eventICS(e client.Event, guild discord.GuildID) string {
-	end := e.Start.Add(2 * time.Hour)
+	end := eventEnd(e)
 	escape := strings.NewReplacer("\\", "\\\\", ";", "\\;", ",", "\\,", "\n", "\\n").Replace
 	var b strings.Builder
 	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Moreno.Cord//EN\r\nBEGIN:VEVENT\r\n")
@@ -111,7 +127,7 @@ func eventICS(e client.Event, guild discord.GuildID) string {
 }
 
 func calendarURL(kind string, e client.Event) string {
-	end := e.Start.Add(2 * time.Hour)
+	end := eventEnd(e)
 	v := url.Values{}
 	switch kind {
 	case "google":
@@ -167,19 +183,16 @@ func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 18, brightColor, 700, 1, "Events")
 		})
 	}))
-	if len(a.eventsPage.records) == 0 {
-		menu.parts = append(menu.parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Left: 10, Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return a.label(gtx, 14, mutedColor, 400, 1, "No upcoming events.")
-			})
-		}))
-	}
 	c, guild := a.client, a.guild
+	can, me := c.GuildPermissions(guild), discord.UserID(0)
+	if self, err := c.Cabinet.Me(); err == nil {
+		me = self.ID
+	}
 	for i, e := range a.eventsPage.records {
 		index, event := i, e
 		sub := event.Start.Local().Format("Mon Jan 2, 3:04 PM") + " - " + eventLabel(event.Status)
 		if event.UserCount > 0 {
-			sub += " - " + strconv.Itoa(event.UserCount) + " interested"
+			sub += " - " + strconv.Itoa(event.UserCount)
 		}
 		menu.row(gtx, "event/"+event.ID, event.Name, sub, ">", false, func() {
 			if a.eventsPage.expanded == index {
@@ -191,29 +204,32 @@ func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
 		if a.eventsPage.expanded != index {
 			continue
 		}
-		if event.Status == 1 {
+		manage := can.Has(discord.PermissionManageEvents) || event.CreatorID == me && can&(1<<44) != 0
+		if manage && event.Status == 1 {
 			menu.row(gtx, "start/"+event.ID, "Start Event", "", "", false, func() {
 				a.async(func() error {
 					if err := c.SetEventStatus(guild, event.ID, 2); err != nil {
 						return err
 					}
-					a.loadEvents()
+					a.post(a.loadEvents)
 					return nil
 				})
 			})
 		}
-		if event.Status == 4 {
+		if manage && event.Status == 4 {
 			menu.row(gtx, "restore/"+event.ID, "Restore Event", "", "", false, func() {
 				a.async(func() error {
 					if err := c.SetEventStatus(guild, event.ID, 1); err != nil {
 						return err
 					}
-					a.loadEvents()
+					a.post(a.loadEvents)
 					return nil
 				})
 			})
 		}
-		menu.row(gtx, "edit/"+event.ID, "Edit Event", "", "", false, func() { a.post(func() { a.editEvent(event) }) })
+		if manage && event.Status < 3 {
+			menu.row(gtx, "edit/"+event.ID, "Edit Event", "", "", false, func() { a.post(func() { a.editEvent(event) }) })
+		}
 		menu.row(gtx, "link/"+event.ID, "Copy Event Link", "", "", false, copyText("https://discord.com/events/"+guild.String()+"/"+event.ID))
 		menu.row(gtx, "id/"+event.ID, "Copy Event ID", "", "", false, copyText(event.ID))
 		if event.CreatorID.IsValid() {
@@ -229,20 +245,18 @@ func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
 		menu.row(gtx, "yahoo/"+event.ID, "Add to Yahoo", "", "", false, func() { openURL(calendarURL("yahoo", event)) })
 		menu.row(gtx, "outlook/"+event.ID, "Add to Outlook", "", "", false, func() { openURL(calendarURL("outlook", event)) })
 		menu.row(gtx, "ics/"+event.ID, "Download ICS file", "", "", false, func() {
-			event := event
-			a.post(func() {
+			go func() {
 				w, err := a.explorer.CreateFile(strings.ReplaceAll(event.Name, " ", "_") + ".ics")
-				if err != nil {
-					a.chatError = err.Error()
-					return
+				if err == nil {
+					_, err = io.WriteString(w, eventICS(event, guild))
+					err = errors.Join(err, w.Close())
 				}
-				defer w.Close()
-				if _, err := io.WriteString(w, eventICS(event, guild)); err != nil {
-					a.chatError = err.Error()
+				if err != nil && !errors.Is(err, explorer.ErrUserDecline) {
+					a.post(func() { a.chatError = err.Error() })
 				}
-			})
+			}()
 		})
-		if event.Status == 1 {
+		if manage && event.Status == 1 {
 			menu.row(gtx, "cancel/"+event.ID, "Cancel Event", "", "", true, func() {
 				eventID := event.ID
 				a.post(func() {
@@ -251,7 +265,7 @@ func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
 							if err := c.SetEventStatus(guild, eventID, 4); err != nil {
 								return err
 							}
-							a.loadEvents()
+							a.post(a.loadEvents)
 							return nil
 						})
 					})
@@ -278,5 +292,3 @@ func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
 	call.Add(gtx.Ops)
 	return layout.Dimensions{Size: size}
 }
-
-

@@ -59,7 +59,7 @@ func (a *App) folderMenuView(gtx layout.Context, t target) layout.Dimensions {
 				if hex != "" {
 					parsed, err := strconv.ParseUint(hex, 16, 32)
 					if err != nil {
-						a.chatError = "Folder color must be a hex value"
+						a.chatError = err.Error()
 						return
 					}
 					folderColor = uint32(parsed)

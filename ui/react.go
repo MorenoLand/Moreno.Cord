@@ -5,7 +5,6 @@ import (
 	"image"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 
 	"gioui.org/font"
@@ -251,12 +250,8 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 		case menuAuthorID:
 			copyText(m.Author.ID.String())
 		case menuInteraction:
-			a.message = nil
-			info := "Name: " + m.Interaction.Name
-			info += "\nType: " + strconv.Itoa(int(m.Interaction.Type))
-			info += "\nID: " + m.Interaction.ID.String()
-			info += "\nUser: " + m.Interaction.User.Username
-			a.post(func() { a.dialog("Interaction Info", []client.Component{{Type: 10, Content: info}}, nil) })
+			a.submenu = menuInteraction + 1
+			gtx.Execute(op.InvalidateCmd{})
 		case menuDelete:
 			a.message = nil
 			a.post(func() { a.requestDelete(m) })
@@ -299,7 +294,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 					color = alertColor
 				}
 				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					nested, open := i == menuReact || i == menuRemind || i == menuApps || i == menuClearEmoji, 0
+					nested, open := i == menuReact || i == menuRemind || i == menuApps || i == menuClearEmoji || i == menuInteraction, 0
 					if nested {
 						open = i + 1
 					}
@@ -351,7 +346,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			} else if guild && c.Offline().HasPermissions(channel, discord.PermissionCreatePublicThreads) {
 				item(menuThread, "Create Thread", "ThreadIcon")
 			}
-			if e := c.Extra(id); e.HasPoll && !e.PollEnded && (mine || manage) {
+			if e := c.Extra(id); e.HasPoll && !e.PollEnded && mine {
 				item(menuEndPoll, "End Poll Now", "ChatIcon")
 			}
 			if ch, err := c.Cabinet.Channel(channel); err == nil && ch.Type == discord.GuildAnnouncement && m.GuildID.IsValid() && c.GuildPermissions(m.GuildID)&discord.Permissions(1<<53) != 0 {
@@ -410,6 +405,18 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				list := &menuList{a: a, scope: "messagesub/"}
 				if a.submenu == menuRemind+1 {
 					a.reminderRows(gtx, list, m)
+				} else if a.submenu == menuInteraction+1 && m.Interaction != nil {
+					user, click := m.Interaction.User, a.part("messagesub/interaction")
+					if click.Clicked(gtx) {
+						a.message, a.submenu = nil, 0
+						a.post(func() { a.openFullProfile(user.ID) })
+					}
+					list.parts = append(list.parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min.X = gtx.Constraints.Max.X
+						return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
+							return a.label(gtx, 14, textColor, font.Medium, 1, user.Username)
+						})
+					}))
 				} else if a.submenu == menuClearEmoji+1 {
 					for _, r := range m.Reactions {
 						click := a.part("messagesub/clear/" + string(r.Emoji.APIString()))
