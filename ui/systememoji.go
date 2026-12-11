@@ -20,6 +20,7 @@ import (
 	"github.com/go-text/typesetting/di"
 	"github.com/go-text/typesetting/font"
 	"github.com/go-text/typesetting/font/opentype"
+	"github.com/go-text/typesetting/font/opentype/tables"
 	"github.com/go-text/typesetting/shaping"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
@@ -31,6 +32,7 @@ type colorFont struct {
 	face   *font.Face
 	colr   []byte
 	colors []color.NRGBA
+	colr1  tables.COLR1
 	idle   *time.Timer
 	shaper shaping.HarfbuzzShaper
 }
@@ -74,7 +76,11 @@ func loadEmojiFont() (*colorFont, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &colorFont{face: face, colr: slices.Clone(colr), colors: colors, idle: time.AfterFunc(time.Hour, dropEmojiFont)}, nil
+	colr1, err := tables.ParseCOLR(colr)
+	if err != nil {
+		return nil, err
+	}
+	return &colorFont{face: face, colr: slices.Clone(colr), colr1: colr1, colors: colors, idle: time.AfterFunc(time.Hour, dropEmojiFont)}, nil
 }
 
 func dropEmojiFont() {
@@ -114,6 +120,9 @@ func drawSystemEmoji(cluster string) ([]paint.ImageOp, error) {
 	shaped := f.shaper.Shape(shaping.Input{Text: text, RunEnd: len(text), Direction: di.DirectionLTR, Face: f.face, Size: fixed.I(96)})
 	if len(shaped.Glyphs) == 0 {
 		return nil, errors.New("emoji: no glyph")
+	}
+	if painted := f.painted(uint16(shaped.Glyphs[0].GlyphID)); painted != nil {
+		return []paint.ImageOp{paint.NewImageOp(painted)}, nil
 	}
 	layers := f.layers(uint16(shaped.Glyphs[0].GlyphID))
 	if len(layers) == 0 {
