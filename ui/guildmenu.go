@@ -83,6 +83,7 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 			return
 		}
 		click := a.part("guildmenu/" + key)
+		a.hoverOpen(gtx, click, "guild", mark, run)
 		if click.Clicked(gtx) {
 			if !stay {
 				closeMenu()
@@ -130,9 +131,6 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	}
 	expand := func(key string) func() {
 		return func() {
-			if a.guildExpanded == key {
-				key = ""
-			}
 			a.guildExpanded = key
 		}
 	}

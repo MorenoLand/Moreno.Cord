@@ -17,9 +17,6 @@ func (a *App) threadRows(gtx layout.Context, main, side *menuList, t target, don
 	act := func(work func() error) func() { return done(func() { a.async(work) }) }
 	expand := func(key string) func() {
 		return func() {
-			if a.channelExpanded == key {
-				key = ""
-			}
 			a.channelExpanded = key
 		}
 	}
@@ -123,7 +120,13 @@ func (a *App) threadRows(gtx layout.Context, main, side *menuList, t target, don
 			if tag.Moderated && !manage {
 				continue
 			}
-			side.row(gtx, "tag/"+tag.ID.String(), tag.Name, "", checkMark(on), false, act(func() error {
+			label := tag.Name
+			if tag.EmojiID.IsValid() {
+				side.icon = discord.Emoji{ID: tag.EmojiID}.EmojiURL() + "?size=48"
+			} else if tag.EmojiName != nil {
+				label = string(*tag.EmojiName) + " " + label
+			}
+			side.row(gtx, "tag/"+tag.ID.String(), label, "", checkMark(on), false, act(func() error {
 				applied := slices.DeleteFunc(slices.Clone(ch.AppliedTags), func(t discord.TagID) bool { return t == tag.ID })
 				if !on {
 					applied = append(applied, tag.ID)

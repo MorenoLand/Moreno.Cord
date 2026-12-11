@@ -25,6 +25,7 @@ type Tag struct {
 	ID    discord.TagID
 	Name  string
 	Emoji string
+	Image string
 }
 
 type Post struct {
@@ -141,6 +142,9 @@ func (c *Client) Posts(forumID discord.ChannelID, byCreation bool) ([]Post, []Ta
 		tag := Tag{ID: t.ID, Name: t.Name}
 		if t.EmojiName != nil {
 			tag.Emoji = string(*t.EmojiName)
+		}
+		if t.EmojiID.IsValid() {
+			tag.Emoji, tag.Image = "", discord.Emoji{ID: t.EmojiID}.EmojiURL()+"?size=48"
 		}
 		tags, byID[t.ID] = append(tags, tag), tag
 	}

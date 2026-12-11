@@ -16,6 +16,44 @@ type menuList struct {
 	a     *App
 	scope string
 	parts []layout.FlexChild
+	icon  string
+}
+
+func (a *App) checkBox(gtx layout.Context, on bool) layout.Dimensions {
+	size := image.Pt(gtx.Dp(20), gtx.Dp(20))
+	gtx.Constraints = layout.Exact(size)
+	if !on {
+		fill(gtx, mutedColor, size, gtx.Dp(5))
+		defer op.Offset(image.Pt(gtx.Dp(1), gtx.Dp(1))).Push(gtx.Ops).Pop()
+		fill(gtx, menuColor, image.Pt(size.X-2*gtx.Dp(1), size.Y-2*gtx.Dp(1)), gtx.Dp(4))
+		return layout.Dimensions{Size: size}
+	}
+	fill(gtx, accentColor, size, gtx.Dp(5))
+	layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min = image.Point{}
+		return a.label(gtx, 14, brightColor, font.Bold, 1, "✓")
+	})
+	return layout.Dimensions{Size: size}
+}
+
+func (a *App) hoverOpen(gtx layout.Context, click *widget.Clickable, scope, mark string, run func()) {
+	if !click.Hovered() {
+		return
+	}
+	if mark == "›" || mark == "❯" {
+		if a.hovered != click {
+			a.hovered = click
+			run()
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		return
+	}
+	switch scope {
+	case "channelmenu/":
+		a.hovered, a.channelExpanded = nil, ""
+	case "":
+		a.hovered, a.guildExpanded = nil, ""
+	}
 }
 
 func (m *menuList) row(gtx layout.Context, key, label, sub, mark string, danger bool, run func()) {
@@ -28,15 +66,23 @@ func (m *menuList) row(gtx layout.Context, key, label, sub, mark string, danger 
 		run()
 		gtx.Execute(op.InvalidateCmd{})
 	}
+	a.hoverOpen(gtx, click, m.scope, mark, run)
 	color := textColor
 	if danger {
 		color = alertColor
 	}
+	icon := m.icon
+	m.icon = ""
 	m.parts = append(m.parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return menuIcon(gtx, label, color) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if icon == "" {
+						return menuIcon(gtx, label, color)
+					}
+					return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, icon, "", 20, 0) })
+				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					if sub != "" {
 						return a.twoLines(gtx, label, sub, color)
@@ -45,6 +91,9 @@ func (m *menuList) row(gtx layout.Context, key, label, sub, mark string, danger 
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = image.Point{}
+					if mark == checkMark(true) || mark == checkMark(false) {
+						return a.checkBox(gtx, mark == checkMark(true))
+					}
 					return a.label(gtx, 14, mutedColor, font.Normal, 1, mark)
 				}),
 			)

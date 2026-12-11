@@ -52,6 +52,7 @@ type chat struct {
 	textMenu                byte
 	keepPicking             bool
 	quiet                   bool
+	hovered                 *widget.Clickable
 	sentTyping              time.Time
 	chatError               string
 	reply                   *message

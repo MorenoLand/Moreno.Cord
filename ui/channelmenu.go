@@ -75,9 +75,6 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 	done := func(run func()) func() { return func() { closeMenu(); run() } }
 	expand := func(key string) func() {
 		return func() {
-			if a.channelExpanded == key {
-				key = ""
-			}
 			a.channelExpanded = key
 		}
 	}
