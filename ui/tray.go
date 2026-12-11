@@ -15,6 +15,8 @@ var trayIcon []byte
 
 const wmClose, wmPositioned, wmFrame, swHide, swShow, swRestore = 0x10, 0x47, 0x8001, 0, 5, 9
 
+const wmDropFiles = 0x233
+
 var (
 	setWindowLong    = user32.NewProc("SetWindowLongPtrW")
 	callWindowProc   = user32.NewProc("CallWindowProcW")
@@ -58,6 +60,12 @@ func (a *App) hook(hwnd uintptr) {
 			go a.trim()
 			return 0
 		}
+		if message == wmDropFiles {
+			files := dropped(wparam)
+			dragFinish.Call(wparam)
+			a.post(func() { a.drop(files) })
+			return 0
+		}
 		if message == wmFrame {
 			margins := [4]int32{0, 0, 1, 0}
 			extendFrame.Call(window, uintptr(unsafe.Pointer(&margins)))
@@ -72,6 +80,7 @@ func (a *App) hook(hwnd uintptr) {
 	index := -4
 	previous, _, _ = setWindowLong.Call(hwnd, uintptr(index), proc)
 	postMessage.Call(hwnd, wmFrame, 0, 0)
+	dragAcceptFiles.Call(hwnd, 1)
 }
 
 func (a *App) reveal() {

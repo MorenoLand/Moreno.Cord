@@ -38,8 +38,28 @@ var (
 	globalSize       = kernel32.NewProc("GlobalSize")
 	globalAlloc      = kernel32.NewProc("GlobalAlloc")
 	globalFree       = kernel32.NewProc("GlobalFree")
-	dragQueryFile    = windows.NewLazySystemDLL("shell32.dll").NewProc("DragQueryFileW")
+	shell32          = windows.NewLazySystemDLL("shell32.dll")
+	dragQueryFile    = shell32.NewProc("DragQueryFileW")
+	dragAcceptFiles  = shell32.NewProc("DragAcceptFiles")
+	dragFinish       = shell32.NewProc("DragFinish")
 )
+
+func dropped(drop uintptr) []client.File {
+	var files []client.File
+	count, _, _ := dragQueryFile.Call(drop, 0xFFFFFFFF, 0, 0)
+	for i := uintptr(0); i < count; i++ {
+		name := make([]uint16, 1024)
+		dragQueryFile.Call(drop, i, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)))
+		path := windows.UTF16ToString(name)
+		if info, err := os.Stat(path); err != nil || info.IsDir() {
+			continue
+		}
+		if f, err := os.Open(path); err == nil {
+			files = append(files, client.File{Name: filepath.Base(path), Reader: f})
+		}
+	}
+	return files
+}
 
 func clipboardBytes(format uintptr) []byte {
 	handle, _, _ := clipboardData.Call(format)
@@ -88,16 +108,7 @@ func clipboardFiles() (files []client.File) {
 	}
 	defer closeClipboard.Call()
 	if drop, _, _ := clipboardData.Call(cfHDROP); drop != 0 {
-		count, _, _ := dragQueryFile.Call(drop, 0xFFFFFFFF, 0, 0)
-		for i := uintptr(0); i < count; i++ {
-			name := make([]uint16, 1024)
-			dragQueryFile.Call(drop, i, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)))
-			path := windows.UTF16ToString(name)
-			if f, err := os.Open(path); err == nil {
-				files = append(files, client.File{Name: filepath.Base(path), Reader: f})
-			}
-		}
-		return files
+		return dropped(drop)
 	}
 	name, _ := windows.UTF16PtrFromString("PNG")
 	format, _, _ := registerFormat.Call(uintptr(unsafe.Pointer(name)))

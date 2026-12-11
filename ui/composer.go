@@ -51,6 +51,15 @@ func (a *App) attach() {
 	}()
 }
 
+func (a *App) drop(files []client.File) {
+	room := 0
+	if a.canSend {
+		room = max(0, min(10-len(a.files), len(files)))
+	}
+	a.files = append(a.files, files[:room]...)
+	closeFiles(files[room:])
+}
+
 func closeFiles(files []client.File) {
 	for _, f := range files {
 		if c, ok := f.Reader.(io.Closer); ok {
