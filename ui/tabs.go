@@ -51,10 +51,12 @@ type tabbing struct {
 	tabClosed []place
 	tabSaved  string
 	tabDrag   struct {
-		id    int
-		start int
-		moved bool
+		id     int
+		start  int
+		offset int
+		moved  bool
 	}
+	tabTags    map[int]*int
 	ctrl       bool
 	tabHot     int
 	tabPicking bool
@@ -494,6 +496,9 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 		}
 	}
 	gtx.Constraints = layout.Exact(box)
+	if a.tabDrag.id == id && a.tabDrag.moved {
+		defer op.Offset(image.Pt(a.tabDrag.offset, 0)).Push(gtx.Ops).Pop()
+	}
 	dims := func(gtx layout.Context) layout.Dimensions {
 		switch {
 		case active:
@@ -602,7 +607,13 @@ func (a *App) tabRow(gtx layout.Context, t channelTab, name, icon string, voice,
 
 func (a *App) tabPointer(gtx layout.Context, id int, box image.Point) {
 	defer clip.Rect{Max: box}.Push(gtx.Ops).Pop()
-	tag := &a.tabList[slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id })]
+	if a.tabTags == nil {
+		a.tabTags = map[int]*int{}
+	}
+	if a.tabTags[id] == nil {
+		a.tabTags[id] = new(int)
+	}
+	tag := a.tabTags[id]
 	event.Op(gtx.Ops, tag)
 	pointer.CursorPointer.Add(gtx.Ops)
 	for {
@@ -628,20 +639,21 @@ func (a *App) tabPointer(gtx layout.Context, id int, box image.Point) {
 		case p.Kind == pointer.Drag && a.tabDrag.id == id:
 			step := box.X + gtx.Dp(8)
 			if d := int(p.Position.X) - a.tabDrag.start; d > 3 || d < -3 || a.tabDrag.moved {
-				a.tabDrag.moved = true
-				if shift := d / step; shift != 0 {
-					to := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id }) + shift
-					a.post(func() { a.tabMove(id, to) })
-					a.tabDrag.start += shift * step
+				a.tabDrag.moved, a.tabDrag.offset = true, d
+				if shift := (d + step/2*sign(d)) / step; shift != 0 {
+					at := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id })
+					a.tabMove(id, at+shift)
+					a.tabDrag.offset -= (slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id }) - at) * step
 				}
+				gtx.Execute(op.InvalidateCmd{})
 			}
 		case p.Kind == pointer.Release && a.tabDrag.id == id:
 			if !a.tabDrag.moved {
 				a.post(func() { a.tabSwitch(id) })
 			}
-			a.tabDrag.id = 0
+			a.tabDrag.id, a.tabDrag.moved, a.tabDrag.offset = 0, false, 0
 		case p.Kind == pointer.Cancel:
-			a.tabDrag.id = 0
+			a.tabDrag.id, a.tabDrag.moved, a.tabDrag.offset = 0, false, 0
 		}
 	}
 }
@@ -918,4 +930,11 @@ func (a *App) keyTip(gtx layout.Context, c *widget.Clickable, size image.Point, 
 	call.Add(gtx.Ops)
 	offset.Pop()
 	op.Defer(gtx.Ops, deferred.Stop())
+}
+
+func sign(v int) int {
+	if v < 0 {
+		return -1
+	}
+	return 1
 }
