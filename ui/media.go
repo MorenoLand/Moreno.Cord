@@ -126,7 +126,7 @@ func (a *App) saveImage(ref *mediaRef) {
 	}()
 }
 
-func (a *App) viewerPress(gtx layout.Context, size image.Point) {
+func (a *App) viewerPress(gtx layout.Context, size, origin image.Point) {
 	tag := &a.viewCtx
 	for {
 		e, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press})
@@ -134,7 +134,7 @@ func (a *App) viewerPress(gtx layout.Context, size image.Point) {
 			break
 		}
 		if e, ok := e.(pointer.Event); ok && e.Buttons.Contain(pointer.ButtonSecondary) {
-			a.viewCtx, a.viewCtxAt, a.viewMenu = true, a.mouse, false
+			a.viewCtx, a.viewCtxAt, a.viewMenu = true, origin.Add(e.Position.Round()), false
 		}
 	}
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()

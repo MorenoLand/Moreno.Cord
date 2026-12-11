@@ -125,7 +125,7 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 		}
 		area2.Pop()
 		clickable(local, picked, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: shown} })
-		a.viewerPress(local, shown)
+		a.viewerPress(local, shown, at)
 		offset.Pop()
 	}
 	name := a.client.Name(a.viewAuthor)
