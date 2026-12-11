@@ -280,6 +280,9 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 								gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(32), gtx.Dp(32)))
 								return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 									gtx.Constraints.Min = image.Point{}
+									if isEmoji(head.text) {
+										return a.avatar(gtx, twemoji(head.text), "", 24, 0)
+									}
 									return a.label(gtx, 20, textColor, font.Normal, 1, head.text)
 								})
 							})
@@ -323,6 +326,9 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 											return a.avatar(gtx, item.image, "", spDp(picture), 4)
 										}
 										gtx.Constraints.Min = image.Point{}
+										if item.text != "" && isEmoji(item.text) {
+											return a.avatar(gtx, twemoji(item.text), "", 32, 0)
+										}
 										return a.label(gtx, 28, textColor, font.Normal, 1, item.text)
 									})
 								})
@@ -343,6 +349,9 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 								return a.avatar(gtx, a.hover.image, "", 28, 4)
 							}
 							gtx.Constraints.Min = image.Point{}
+							if a.hover.text != "" && isEmoji(a.hover.text) {
+								return a.avatar(gtx, twemoji(a.hover.text), "", 28, 0)
+							}
 							return a.label(gtx, 22, textColor, font.Normal, 1, a.hover.text)
 						}),
 						layout.Rigid(layout.Spacer{Width: 10}.Layout),
