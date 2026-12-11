@@ -39,6 +39,7 @@ type picker struct {
 	gifCats       []client.Pick
 	gifCatsDone   bool
 	gifTrend      bool
+	pickFocus     bool
 	pickBack      widget.Clickable
 	pickClear     widget.Clickable
 	gifQuery      string
@@ -194,7 +195,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 	if tabs {
 		for i := range a.pickTabs {
 			if a.pickTabs[i].Clicked(gtx) {
-				a.pickTab, a.gifTrend = i, false
+				a.pickTab, a.gifTrend, a.pickFocus = i, false, true
 				a.pickSearch.SetText("")
 				a.pickList.Position = layout.Position{}
 			}
@@ -210,6 +211,10 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 			a.gifChanged = gtx.Now
 			a.pickList.Position = layout.Position{}
 		}
+	}
+	if a.pickFocus {
+		a.pickFocus = false
+		gtx.Execute(key.FocusCmd{Tag: &a.pickSearch})
 	}
 	query := strings.ToLower(strings.TrimSpace(a.pickSearch.Text()))
 	c, channel := a.client, a.channel
@@ -265,10 +270,14 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 	}
 	gtx.Constraints = layout.Exact(image.Pt(min(gtx.Constraints.Max.X, gtx.Dp(498)), min(gtx.Constraints.Max.Y, gtx.Dp(470))))
 	panel := gtx.Constraints.Max
+	for i := 1; i <= 10; i++ {
+		grow := gtx.Dp(unit.Dp(i))
+		paint.FillShape(gtx.Ops, color.NRGBA{A: 7}, clip.UniformRRect(image.Rectangle{Min: image.Pt(-grow, -grow/2), Max: image.Pt(panel.X+grow, panel.Y+grow+grow/2)}, gtx.Dp(8)+grow).Op(gtx.Ops))
+	}
 	fill(gtx, rgb(0x242429), panel, gtx.Dp(8))
 	defer clip.UniformRRect(image.Rectangle{Max: panel}, gtx.Dp(8)).Push(gtx.Ops).Pop()
 	defer func() {
-		paint.FillShape(gtx.Ops, borderColor, clip.Stroke{Path: clip.UniformRRect(image.Rectangle{Max: panel}, gtx.Dp(8)).Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
+		paint.FillShape(gtx.Ops, rgb(0x323237), clip.Stroke{Path: clip.UniformRRect(image.Rectangle{Max: panel}, gtx.Dp(8)).Path(gtx.Ops), Width: float32(gtx.Dp(1))}.Op())
 	}()
 	rail := 0
 	if tab != tabGIFs {
@@ -348,9 +357,9 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 							height := gtx.Dp(40)
 							gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, height))
-							fill(gtx, rgb(0x202024), gtx.Constraints.Max, gtx.Dp(8))
+							fill(gtx, rgb(0x202024), gtx.Constraints.Max, gtx.Dp(4))
 							if gtx.Focused(&a.pickSearch) {
-								paint.FillShape(gtx.Ops, accentColor, clip.Stroke{Path: clip.UniformRRect(image.Rectangle{Max: gtx.Constraints.Max}, gtx.Dp(8)).Path(gtx.Ops), Width: float32(gtx.Dp(2))}.Op())
+								paint.FillShape(gtx.Ops, accentColor, clip.Stroke{Path: clip.UniformRRect(image.Rectangle{Max: gtx.Constraints.Max}, gtx.Dp(4)).Path(gtx.Ops), Width: float32(gtx.Dp(2))}.Op())
 							}
 							return layout.Inset{Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 								gtx.Constraints.Min.Y = 0
@@ -397,10 +406,9 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 				}
 				fill(gtx, chatColor, gtx.Constraints.Max, 0)
 				if rail > 0 {
-					paint.FillShape(gtx.Ops, rgb(0x242429), clip.RRect{Rect: image.Rectangle{Min: image.Pt(rail, 0), Max: gtx.Constraints.Max}, NW: gtx.Dp(8)}.Op(gtx.Ops))
-				} else {
-					fill(gtx, rgb(0x323237), image.Pt(gtx.Constraints.Max.X, gtx.Dp(1)), 0)
+					paint.FillShape(gtx.Ops, rgb(0x242429), clip.Rect{Min: image.Pt(rail, 0), Max: gtx.Constraints.Max}.Op())
 				}
+				fill(gtx, rgb(0x323237), image.Pt(gtx.Constraints.Max.X, gtx.Dp(1)), 0)
 				side := func(gtx layout.Context) layout.Dimensions {
 					if rail == 0 {
 						return layout.Dimensions{}
@@ -457,6 +465,9 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 									layout.Rigid(layout.Spacer{Width: 6}.Layout),
 									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 										return a.label(gtx, 14, textColor, font.SemiBold, 1, header)
+									}),
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										return glyph(gtx, "ChevronSmallDownIcon", 16, textColor)
 									}),
 								)
 							})
@@ -571,7 +582,7 @@ func (a *App) categoryTile(gtx layout.Context, click *widget.Clickable, item cel
 					a.cover(gtx, p, size)
 				}
 			}
-			shade := color.NRGBA{A: 0x99}
+			shade := color.NRGBA{A: 0xb3}
 			if click.Hovered() {
 				shade = color.NRGBA{A: 0xcc}
 			}

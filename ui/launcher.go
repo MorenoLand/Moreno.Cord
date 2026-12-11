@@ -43,7 +43,7 @@ func (a *App) composerButtons(gtx layout.Context) layout.Dimensions {
 	picker := func(tab int) func() {
 		return func() {
 			a.composing = !a.composing || a.pickTab != tab
-			a.pickTab, a.launching, a.reactor = tab, false, nil
+			a.pickTab, a.launching, a.reactor, a.pickFocus = tab, false, nil, true
 			a.pickSearch.SetText("")
 			a.pickList.Position = layout.Position{}
 		}
