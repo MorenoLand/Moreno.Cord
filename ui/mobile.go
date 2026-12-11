@@ -44,7 +44,6 @@ func (a *App) mobileShell(gtx layout.Context) layout.Dimensions {
 	main := gtx
 	main.Constraints = layout.Exact(size)
 	a.mainView(main)
-	a.swipes(gtx, size, width)
 	if a.drawerShift > 0 {
 		if a.drawerScrim.Clicked(gtx) {
 			a.drawer = false
@@ -62,6 +61,7 @@ func (a *App) mobileShell(gtx layout.Context) layout.Dimensions {
 		a.leftView(drawer)
 		offset.Pop()
 	}
+	a.swipes(gtx, size, width)
 	return layout.Dimensions{Size: size}
 }
 
