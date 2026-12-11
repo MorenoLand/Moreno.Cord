@@ -1,7 +1,12 @@
 package ui
 
 import (
+	"image/color"
+	"math"
+
 	"errors"
+	"gioui.org/f32"
+	"gioui.org/op/paint"
 	"io"
 	"net/url"
 	"path"
@@ -182,4 +187,31 @@ func (a *App) viewerContext(gtx layout.Context, size image.Point) {
 	at.X, at.Y = min(at.X, size.X-dims.Size.X-gtx.Dp(8)), min(at.Y, size.Y-dims.Size.Y-gtx.Dp(8))
 	defer op.Offset(at).Push(gtx.Ops).Pop()
 	call.Add(gtx.Ops)
+}
+
+func squircleCorner(gtx layout.Context, r int, outside, edge color.NRGBA) {
+	var path clip.Path
+	path.Begin(gtx.Ops)
+	path.MoveTo(f32.Pt(0, 0))
+	path.LineTo(f32.Pt(float32(r), 0))
+	const steps = 24
+	var curve []f32.Point
+	for i := 0; i <= steps; i++ {
+		t := float64(i) / steps * math.Pi / 2
+		dx, dy := float64(r)*math.Pow(math.Cos(t), 0.4), float64(r)*math.Pow(math.Sin(t), 0.4)
+		p := f32.Pt(float32(float64(r)-dx), float32(float64(r)-dy))
+		curve = append(curve, p)
+	}
+	for i := len(curve) - 1; i >= 0; i-- {
+		path.LineTo(curve[i])
+	}
+	path.Close()
+	paint.FillShape(gtx.Ops, outside, clip.Outline{Path: path.End()}.Op())
+	var line clip.Path
+	line.Begin(gtx.Ops)
+	line.MoveTo(curve[0])
+	for _, p := range curve[1:] {
+		line.LineTo(p)
+	}
+	paint.FillShape(gtx.Ops, edge, clip.Stroke{Path: line.End(), Width: float32(max(gtx.Dp(1), 1))}.Op())
 }

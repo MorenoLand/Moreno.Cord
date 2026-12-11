@@ -446,7 +446,7 @@ func (a *App) tabStrip(gtx layout.Context) layout.Dimensions {
 			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "MagnifyingGlassIcon", 18, mutedColor) })
 		})
 	}))
-	room := size.X - gtx.Dp(36+32) - gap
+	room := size.X - gtx.Dp(36+32+48) - gap
 	count := len(a.tabList)
 	each := min(gtx.Dp(240), (room-gap*(count-1))/max(count, 1))
 	for i := range a.tabList {
