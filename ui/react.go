@@ -65,6 +65,7 @@ const (
 )
 
 type popups struct {
+	screen                  image.Point
 	menuScroll              widget.List
 	viewCtx                 bool
 	viewCtxAt               image.Point

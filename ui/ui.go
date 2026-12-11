@@ -335,6 +335,7 @@ func (a *App) alert(ev *gateway.MessageCreateEvent) {
 }
 
 func (a *App) layout(gtx layout.Context) {
+	a.screen = gtx.Constraints.Max
 	a.trackShift(gtx)
 	gtx.Metric.PxPerSp = gtx.Metric.PxPerSp * 16 / 15
 	fill(gtx, chatColor, gtx.Constraints.Max, 0)

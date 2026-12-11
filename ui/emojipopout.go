@@ -77,7 +77,7 @@ func (a *App) emojiTip(gtx layout.Context, e emojiInfo, size image.Point) {
 	})
 	call := record.Stop()
 	deferred := op.Record(gtx.Ops)
-	offset := op.Offset(image.Pt((size.X-dims.Size.X)/2, -dims.Size.Y-gtx.Dp(6))).Push(gtx.Ops)
+	offset := op.Offset(a.tipPlace(gtx, dims.Size, size, true)).Push(gtx.Ops)
 	call.Add(gtx.Ops)
 	offset.Pop()
 	op.Defer(gtx.Ops, deferred.Stop())

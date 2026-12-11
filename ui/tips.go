@@ -20,10 +20,7 @@ func (a *App) tip(gtx layout.Context, c *widget.Clickable, size image.Point, tex
 		return layout.Inset{Left: 10, Right: 10, Top: 6, Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, brightColor, font.Medium, 1, text) })
 	})
 	call := record.Stop()
-	at := image.Pt((size.X-dims.Size.X)/2, size.Y+gtx.Dp(6))
-	if above {
-		at.Y = -dims.Size.Y - gtx.Dp(6)
-	}
+	at := a.tipPlace(gtx, dims.Size, size, above)
 	deferred := op.Record(gtx.Ops)
 	offset := op.Offset(at).Push(gtx.Ops)
 	call.Add(gtx.Ops)
@@ -62,4 +59,24 @@ func (a *App) railTip(gtx layout.Context, c *widget.Clickable, size image.Point,
 	call.Add(gtx.Ops)
 	offset.Pop()
 	op.Defer(gtx.Ops, deferred.Stop())
+}
+
+func (a *App) tipPlace(gtx layout.Context, tip, size image.Point, above bool) image.Point {
+	at := image.Pt((size.X-tip.X)/2, size.Y+gtx.Dp(6))
+	if a.screen.Y > 0 && a.mouse.Y+tip.Y+size.Y+gtx.Dp(12) > a.screen.Y {
+		above = true
+	}
+	if above {
+		at.Y = -tip.Y - gtx.Dp(6)
+	}
+	if a.screen.X > 0 {
+		left := a.mouse.X + at.X - size.X/2
+		if left < gtx.Dp(8) {
+			at.X += gtx.Dp(8) - left
+		}
+		if right := a.mouse.X + at.X - size.X/2 + tip.X; right > a.screen.X-gtx.Dp(8) {
+			at.X -= right - (a.screen.X - gtx.Dp(8))
+		}
+	}
+	return at
 }
