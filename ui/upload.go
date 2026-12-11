@@ -53,7 +53,8 @@ func newUpload(channel discord.ChannelID, text string, files []client.File) (*up
 			s.Seek(0, io.SeekStart)
 			u.size += end
 		}
-		wrapped[i] = client.File{Name: f.Name, Reader: counted{f.Reader, u}}
+		f.Reader = counted{f.Reader, u}
+		wrapped[i] = f
 	}
 	return u, wrapped
 }

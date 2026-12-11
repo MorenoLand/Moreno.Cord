@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"maps"
 	"slices"
 	"strings"
 
@@ -99,17 +100,40 @@ func (a *App) insertEmoji(text string) {
 	a.composer.Insert(text)
 }
 
+func (a *App) mentionNames() map[string]discord.UserID {
+	text, known := a.composer.Text(), map[string]discord.UserID{}
+	if !strings.Contains(text, "@") {
+		return a.mentioned
+	}
+	add := func(name string, id discord.UserID) {
+		if name != "" && strings.Contains(text, "@"+name) {
+			known[name] = id
+		}
+	}
+	for _, m := range a.members {
+		if !m.Header {
+			add(a.client.User(m.ID).Username, m.ID)
+		}
+	}
+	for _, m := range a.messages {
+		add(m.Author.Username, m.Author.ID)
+	}
+	maps.Copy(known, a.mentioned)
+	return known
+}
+
 func (a *App) resolveMentions(content string) string {
 	for short, tag := range a.emojiTags {
 		content = strings.ReplaceAll(content, short, tag)
 	}
-	names := make([]string, 0, len(a.mentioned))
-	for name := range a.mentioned {
+	known := a.mentionNames()
+	names := make([]string, 0, len(known))
+	for name := range known {
 		names = append(names, name)
 	}
 	slices.SortFunc(names, func(x, y string) int { return len(y) - len(x) })
 	for _, name := range names {
-		content = strings.ReplaceAll(content, "@"+name, "<@"+a.mentioned[name].String()+">")
+		content = strings.ReplaceAll(content, "@"+name, "<@"+known[name].String()+">")
 	}
 	return content
 }

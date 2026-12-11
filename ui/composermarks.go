@@ -42,6 +42,16 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 	for _, m := range codeMarks.FindAllStringIndex(text, -1) {
 		paintRange(m[0], m[1], func(r image.Rectangle) { box(r, railColor, gtx.Dp(3)) })
 	}
+	for name := range a.mentionNames() {
+		for from := 0; ; {
+			i := strings.Index(text[from:], "@"+name)
+			if i < 0 {
+				break
+			}
+			from += i + len(name) + 1
+			paintRange(from-len(name)-1, from, func(r image.Rectangle) { box(r, mentionColor, gtx.Dp(3)) })
+		}
+	}
 	var colons []image.Rectangle
 	if a.typedCommand() {
 		for _, o := range a.writtenOptions() {

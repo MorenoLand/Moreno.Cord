@@ -222,9 +222,6 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 		}))
 	}
 	parts = append(parts, layout.Rigid(a.commandView), layout.Rigid(a.mentionView), layout.Rigid(a.attachedBar))
-	if len(a.files) > 0 {
-		parts = append(parts, layout.Rigid(a.attachments))
-	}
 	if a.composing || a.launching {
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			record := op.Record(gtx.Ops)
@@ -274,34 +271,52 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			}
 			editor := material.Editor(a.theme, &a.composer, "")
 			editor.HintColor, editor.TextSize = mutedColor, 15
-			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			row := func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							if a.typedCommand() {
+								return layout.Inset{Left: 6, Right: 6, Top: 6, Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return a.avatar(gtx, a.command.Icon, a.command.App, 24, 12)
+								})
+							}
+							return iconButton(gtx, &a.attachClick, iconAttach, image.Pt(gtx.Dp(36), gtx.Dp(36)), 22, inputColor, false)
+						})
+					}),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Top: 15, Bottom: 15, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							if a.composer.Len() == 0 {
+								ghost := material.Label(a.theme, editor.TextSize, hint)
+								ghost.Color, ghost.MaxLines = mutedColor, 1
+								record := op.Record(gtx.Ops)
+								ghost.Layout(gtx)
+								call := record.Stop()
+								defer func() {
+									defer op.Offset(image.Pt(0, gtx.Dp(3))).Push(gtx.Ops).Pop()
+									call.Add(gtx.Ops)
+								}()
+							}
+							return a.textTarget(func(gtx layout.Context) layout.Dimensions { return a.composerText(gtx, editor) })(gtx)
+						})
+					}),
+					layout.Rigid(a.composerButtons),
+				)
+			}
+			if len(a.files) == 0 {
+				return row(gtx)
+			}
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						if a.typedCommand() {
-							return layout.Inset{Left: 6, Right: 6, Top: 6, Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return a.avatar(gtx, a.command.Icon, a.command.App, 24, 12)
-							})
-						}
-						return iconButton(gtx, &a.attachClick, iconAttach, image.Pt(gtx.Dp(36), gtx.Dp(36)), 22, inputColor, false)
-					})
+					local := gtx
+					local.Constraints.Max.Y = gtx.Dp(260)
+					return layout.Inset{Left: 12, Right: 4, Top: 12, Bottom: 4}.Layout(local, a.attachments)
 				}),
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Top: 15, Bottom: 15, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						if a.composer.Len() == 0 {
-							ghost := material.Label(a.theme, editor.TextSize, hint)
-							ghost.Color, ghost.MaxLines = mutedColor, 1
-							record := op.Record(gtx.Ops)
-							ghost.Layout(gtx)
-							call := record.Stop()
-							defer func() {
-								defer op.Offset(image.Pt(0, gtx.Dp(3))).Push(gtx.Ops).Pop()
-								call.Add(gtx.Ops)
-							}()
-						}
-						return a.textTarget(func(gtx layout.Context) layout.Dimensions { return a.composerText(gtx, editor) })(gtx)
-					})
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					line := image.Pt(gtx.Constraints.Max.X, 1)
+					fill(gtx, borderColor, line, 0)
+					return layout.Dimensions{Size: line}
 				}),
-				layout.Rigid(a.composerButtons),
+				layout.Rigid(row),
 			)
 		})
 	}))
@@ -318,7 +333,15 @@ func (a *App) attachments(gtx layout.Context) layout.Dimensions {
 	var cards []layout.FlexChild
 	for i, f := range a.files {
 		cards = append(cards, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			remove := a.part("attachment/" + strconv.Itoa(i))
+			key := strconv.Itoa(i)
+			spoiler, edit, remove := a.part("attachment/spoiler/"+key), a.part("attachment/edit/"+key), a.part("attachment/"+key)
+			if spoiler.Clicked(gtx) && i < len(a.files) {
+				a.files[i].Spoiler = !a.files[i].Spoiler
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			if edit.Clicked(gtx) {
+				a.post(func() { a.editFile(i) })
+			}
 			if remove.Clicked(gtx) {
 				a.post(func() {
 					if i < len(a.files) {
@@ -327,34 +350,77 @@ func (a *App) attachments(gtx layout.Context) layout.Dimensions {
 					}
 				})
 			}
-			return layout.Inset{Right: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return background(gtx, sideColor, 8, func(gtx layout.Context) layout.Dimensions {
-					width := gtx.Dp(180)
-					gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, gtx.Dp(200))}
+			return layout.Inset{Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				width := gtx.Dp(216)
+				gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, gtx.Dp(240))}
+				dims := framed(gtx, menuEdge, sideColor, func(gtx layout.Context) layout.Dimensions {
 					return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return layout.Flex{Axis: layout.Vertical, Alignment: layout.End}.Layout(gtx,
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(layout.Spacer{Height: 28}.Layout),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								return iconButton(gtx, remove, iconDelete, image.Pt(gtx.Dp(28), gtx.Dp(28)), 18, activeColor, false)
-							}),
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								box := image.Pt(gtx.Constraints.Max.X, gtx.Dp(110))
-								if p := a.preview(f); p != nil {
+								box := image.Pt(gtx.Constraints.Max.X, gtx.Dp(116))
+								if p := a.preview(f); p != nil && !f.Spoiler {
 									gtx.Constraints = layout.Exact(box)
 									widget.Image{Src: *p, Fit: widget.Contain, Position: layout.Center}.Layout(gtx)
+								} else if f.Spoiler {
+									fill(gtx, spoilerColor, box, gtx.Dp(8))
+									gtx.Constraints = layout.Exact(box)
+									layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+										gtx.Constraints.Min = image.Point{}
+										return a.label(gtx, 13, brightColor, font.Bold, 1, "SPOILER")
+									})
 								}
 								return layout.Dimensions{Size: box}
 							}),
+							layout.Rigid(layout.Spacer{Height: 16}.Layout),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								gtx.Constraints.Min.X = gtx.Constraints.Max.X
-								return a.label(gtx, 13, textColor, font.Normal, 1, f.Name)
+								return a.label(gtx, 14, textColor, font.Normal, 1, f.Name)
 							}),
 						)
 					})
 				})
+				bar := gtx
+				bar.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(120), gtx.Dp(40))}
+				record := op.Record(gtx.Ops)
+				size := framed(bar, menuEdge, menuColor, func(gtx layout.Context) layout.Dimensions {
+					eye := "EyeIcon"
+					if f.Spoiler {
+						eye = "EyeSlashIcon"
+					}
+					icon := func(c *widget.Clickable, name, tip string) layout.FlexChild {
+						return layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.glyphButton(gtx, c, name, tip, false) })
+					}
+					return layout.Flex{}.Layout(gtx, icon(spoiler, eye, "Spoiler Attachment"), icon(edit, "PencilIcon", "Modify Attachment"), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return clickable(gtx, remove, func(gtx layout.Context) layout.Dimensions {
+							return layout.Inset{Top: 7, Bottom: 7, Left: 9, Right: 9}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "TrashIcon", 18, alertColor) })
+						})
+					}))
+				})
+				call := record.Stop()
+				defer op.Offset(image.Pt(dims.Size.X-size.Size.X+gtx.Dp(8), -gtx.Dp(6))).Push(gtx.Ops).Pop()
+				call.Add(gtx.Ops)
+				return dims
 			})
 		}))
 	}
 	return layout.Flex{}.Layout(gtx, cards...)
+}
+
+func (a *App) editFile(i int) {
+	if i >= len(a.files) {
+		return
+	}
+	f := a.files[i]
+	a.dialog("Modify Attachment", []client.Component{input("name", "Filename", f.Name), input("description", "Description (Alt Text)", f.Description)}, func(v map[string]string) {
+		if i < len(a.files) && a.files[i].Reader == f.Reader {
+			if v["name"] != "" {
+				a.files[i].Name = v["name"]
+			}
+			a.files[i].Description = v["description"]
+		}
+	})
+	a.submitText = "Save"
 }
 
 func (a *App) preview(f client.File) *paint.ImageOp {

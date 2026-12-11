@@ -4,6 +4,7 @@ import (
 	"github.com/diamondburned/arikawa/v3/utils/json/option"
 	"github.com/twmb/murmur3"
 	"io"
+	"mime/multipart"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,8 +18,10 @@ import (
 )
 
 type File struct {
-	Name   string
-	Reader io.ReadCloser
+	Name        string
+	Reader      io.ReadCloser
+	Description string
+	Spoiler     bool
 }
 
 type Tag struct {
@@ -61,8 +64,30 @@ func (c *Client) Send(channelID discord.ChannelID, content string, reply discord
 		}
 		data.Files = append(data.Files, sendpart.File{Name: f.Name, Reader: f.Reader})
 	}
-	_, err := c.SendMessageComplex(channelID, data)
-	return err
+	attachments, described := []map[string]any{}, false
+	for i, f := range files {
+		name := f.Name
+		if f.Spoiler {
+			name = "SPOILER_" + name
+		}
+		data.Files[i].Name, described = name, described || f.Description != ""
+		attachments = append(attachments, map[string]any{"id": i, "filename": name, "description": f.Description})
+	}
+	if !described {
+		_, err := c.SendMessageComplex(channelID, data)
+		return err
+	}
+	var sent discord.Message
+	return sendpart.POST(c.Client.Client, describedMessage{data, attachments}, &sent, api.EndpointChannels+channelID.String()+"/messages")
+}
+
+type describedMessage struct {
+	api.SendMessageData
+	Attachments []map[string]any `json:"attachments"`
+}
+
+func (m describedMessage) WriteMultipart(w *multipart.Writer) error {
+	return sendpart.Write(w, m, m.Files)
 }
 
 func (c *Client) ToggleReaction(channelID discord.ChannelID, id discord.MessageID, emoji discord.APIEmoji, mine bool) error {
