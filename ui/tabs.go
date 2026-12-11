@@ -556,17 +556,29 @@ func (a *App) tabRow(gtx layout.Context, t channelTab, name, icon string, voice,
 					return layout.Inset{Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, glyphName, 12, mutedColor) })
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Top: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, fg, font.Medium, 1, name) })
+					row := gtx.Dp(32)
+					record := op.Record(gtx.Ops)
+					dims := a.label(gtx, 14, fg, font.Medium, 1, name)
+					call := record.Stop()
+					shift := op.Offset(image.Pt(0, row/2-(dims.Size.Y-dims.Baseline)+int(0.36*float32(gtx.Sp(14))))).Push(gtx.Ops)
+					call.Add(gtx.Ops)
+					shift.Pop()
+					return layout.Dimensions{Size: image.Pt(dims.Size.X, row)}
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					if !hot || wide < gtx.Dp(56) {
+					if !hot && !active && a.someoneTyping(gtx, t.at().channel) {
+						side := image.Pt(gtx.Dp(32), gtx.Dp(24))
+						a.typingDots(gtx, image.Pt(0, side.Y/2))
+						return layout.Dimensions{Size: side}
+					}
+					if !hot {
 						return layout.Dimensions{}
 					}
 					glyphName := "XSmallIcon"
 					if t.pinned {
 						glyphName = "MoreHorizontalIcon"
 					}
-					return clickable(gtx, shut, func(gtx layout.Context) layout.Dimensions {
+					dims := clickable(gtx, shut, func(gtx layout.Context) layout.Dimensions {
 						side := gtx.Dp(24)
 						if shut.Hovered() {
 							fill(gtx, hoverColor, image.Pt(side, side), gtx.Dp(4))
@@ -574,6 +586,12 @@ func (a *App) tabRow(gtx layout.Context, t channelTab, name, icon string, voice,
 						gtx.Constraints = layout.Exact(image.Pt(side, side))
 						return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, glyphName, 16, mutedColor) })
 					})
+					if t.pinned {
+						a.tip(gtx, shut, dims.Size, "Channel Tab Menu", false)
+					} else {
+						a.keyTip(gtx, shut, dims.Size, "Close Tab", "CTRL", "W")
+					}
+					return dims
 				}),
 			)
 		}
@@ -864,4 +882,38 @@ func (a *App) openTabKeys(gtx layout.Context) {
 			a.tabClose(a.tabActive)
 		}
 	}
+}
+
+func (a *App) keyTip(gtx layout.Context, c *widget.Clickable, size image.Point, text string, keys ...string) {
+	if !c.Hovered() {
+		return
+	}
+	local := gtx
+	local.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(240), gtx.Dp(120))}
+	record := op.Record(gtx.Ops)
+	dims := framed(local, menuEdge, menuColor, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Left: 12, Right: 12, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			var caps []layout.FlexChild
+			for _, k := range keys {
+				caps = append(caps, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return background(gtx, rgb(0x1e1f22), 4, func(gtx layout.Context) layout.Dimensions {
+							return layout.Inset{Left: 6, Right: 6, Top: 2, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 11, brightColor, font.Bold, 1, k) })
+						})
+					})
+				}))
+			}
+			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 15, brightColor, font.Medium, 1, text) }),
+				layout.Rigid(layout.Spacer{Height: 6}.Layout),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return layout.Flex{}.Layout(gtx, caps...) }),
+			)
+		})
+	})
+	call := record.Stop()
+	deferred := op.Record(gtx.Ops)
+	offset := op.Offset(image.Pt((size.X-dims.Size.X)/2, size.Y+gtx.Dp(6))).Push(gtx.Ops)
+	call.Add(gtx.Ops)
+	offset.Pop()
+	op.Defer(gtx.Ops, deferred.Stop())
 }
