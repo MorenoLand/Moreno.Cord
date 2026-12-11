@@ -9,6 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -32,6 +33,7 @@ type panel struct {
 	memberClicks map[discord.UserID]*widget.Clickable
 	search       widget.Editor
 	searchMenu
+	resultState
 }
 
 func (a *App) initPanel() {
@@ -99,19 +101,16 @@ func (a *App) panelView(gtx layout.Context) layout.Dimensions {
 	if a.tab == panelMembers && (!a.shown || !a.hasMembers()) {
 		return layout.Dimensions{}
 	}
-	return column(gtx, 264, chatColor, func(gtx layout.Context) layout.Dimensions {
+	width := unit.Dp(264)
+	if a.tab == panelSearch {
+		width = 408
+	}
+	return column(gtx, width, chatColor, func(gtx layout.Context) layout.Dimensions {
 		fill(gtx, borderColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
 		if a.tab == panelMembers {
 			return a.membersView(gtx)
 		}
-		gtx.Constraints.Min = gtx.Constraints.Max
-		return material.List(a.theme, &a.resultList).Layout(gtx, len(a.results), func(gtx layout.Context, i int) layout.Dimensions {
-			m := a.results[i]
-			return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, 0)
-				return a.messageBody(gtx, m, false)
-			})
-		})
+		return a.resultsView(gtx)
 	})
 }
 
@@ -252,7 +251,11 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 			parts = append(parts, button(&a.membersClick, "GroupIcon", text, active))
 		}
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.X, gtx.Constraints.Max.X = gtx.Dp(220), gtx.Dp(220)
+			box := gtx.Dp(220)
+			if a.tab == panelSearch || a.searching {
+				box = gtx.Dp(300)
+			}
+			gtx.Constraints.Min.X, gtx.Constraints.Max.X = box, box
 			return layout.Inset{Left: 8, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				hint := "Search"
 				if private {

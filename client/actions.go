@@ -116,13 +116,13 @@ func (c *Client) Pins(channelID discord.ChannelID) ([]discord.Message, error) {
 	return c.PinnedMessages(channelID)
 }
 
-func (c *Client) Find(channelID discord.ChannelID, query, sortBy, sortOrder string) ([]discord.Message, error) {
+func (c *Client) Find(channelID discord.ChannelID, query, sortBy, sortOrder string, offset int) ([]discord.Message, int, error) {
 	ch, err := c.Cabinet.Channel(channelID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	data := c.searchData(ch, query)
-	data.SortBy, data.SortOrder = sortBy, sortOrder
+	data.SortBy, data.SortOrder, data.Offset = sortBy, sortOrder, uint(offset)
 	var res api.SearchResponse
 	if ch.GuildID.IsValid() {
 		res, err = c.Search(ch.GuildID, data)
@@ -135,7 +135,7 @@ func (c *Client) Find(channelID discord.ChannelID, query, sortBy, sortOrder stri
 			found = append(found, group[0])
 		}
 	}
-	return found, err
+	return found, int(res.TotalResults), err
 }
 
 func (c *Client) Posts(forumID discord.ChannelID, byCreation bool) ([]Post, []Tag, error) {

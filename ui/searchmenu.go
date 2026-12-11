@@ -12,7 +12,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
-	"github.com/diamondburned/arikawa/v3/discord"
 )
 
 type searchMenu struct {
@@ -29,21 +28,13 @@ var searchFilters = []struct{ icon, title, key, hint, insert string }{
 }
 
 func (a *App) runSearch(query string) {
-	c, id := a.client, a.channel
-	a.searching = false
+	a.searching, a.sorting = false, false
 	if query = strings.TrimSpace(query); query == "" {
 		a.tab = panelMembers
 		return
 	}
-	sortBy, sortOrder := "timestamp", "desc"
-	switch a.sort {
-	case 1:
-		sortOrder = "asc"
-	case 2:
-		sortBy, sortOrder = "relevance", ""
-	}
-	a.tab = panelSearch
-	a.loadResults(func() ([]discord.Message, error) { return c.Find(id, query, sortBy, sortOrder) })
+	a.tab, a.resultQuery = panelSearch, query
+	a.searchPage(0)
 }
 
 var filterToken = regexp.MustCompile(`\b(from|in|has|mentions|before|after):("[^"]*"|\S+)`)
