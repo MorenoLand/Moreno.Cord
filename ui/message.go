@@ -301,7 +301,7 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 					m.spans = markdown(a.client, m.Message, "", m.revealed)
 					gtx.Execute(op.InvalidateCmd{})
 				} else {
-					openURL(url)
+					a.follow(url)
 				}
 			})
 		})
@@ -456,7 +456,7 @@ func (a *App) rich(gtx layout.Context, m *message, scope, content string, size u
 			m.revealed[url] = true
 			gtx.Execute(op.InvalidateCmd{})
 		} else {
-			openURL(url)
+			a.follow(url)
 		}
 	})
 }

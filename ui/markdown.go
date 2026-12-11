@@ -19,7 +19,7 @@ const spoilerLink = "spoiler:"
 
 var (
 	codeColor, spoilerColor, mentionColor = color.NRGBA{R: 88, G: 101, B: 242, A: 7}, rgb(0x45464d), rgb(0x2e3159)
-	entity                                = regexp.MustCompile(`^<(?:(a?):\w+:(\d+)|@!?(\d+)|@&(\d+)|#(\d+)|t:(-?\d+)(?::([tTdDfFR]))?|/([^:>]+):\d+|(https?://[^\s>]+))>`)
+	entity                                = regexp.MustCompile(`^<(?:(a?):\w+:(\d+)|@!?(\d+)|@&(\d+)|#(\d+)|t:(-?\d+)(?::([tTdDfFR]))?|/([^:>]+):\d+|(https?://[^\s>]+)|id:(home|browse|customize|guide|linked-roles))>`)
 	masked                                = regexp.MustCompile(`^\[((?:[^\[\]]|\[[^\]]*\])+)\]\(<?(https?://(?:[^\s<>()]|\([^\s<>()]*\))+)>?(?:\s+"[^"]*")?\)`)
 	link                                  = regexp.MustCompile(`^https?://[^\s<]+`)
 	everyone                              = regexp.MustCompile(`^@(?:everyone|here)`)
@@ -35,6 +35,7 @@ type style struct {
 type parser struct {
 	client *client.Client
 	guild  discord.GuildID
+	users  []discord.GuildUser
 	open   map[string]bool
 	scope  string
 	count  int
@@ -42,7 +43,7 @@ type parser struct {
 }
 
 func markdown(c *client.Client, m discord.Message, scope string, open map[string]bool) []span {
-	p := &parser{client: c, guild: m.GuildID, scope: scope, open: open}
+	p := &parser{client: c, guild: m.GuildID, users: m.Mentions, scope: scope, open: open}
 	p.blocks(strings.ReplaceAll(m.Content, "\r", ""))
 	for len(p.spans) > 0 && p.spans[len(p.spans)-1].text == "\n" {
 		p.spans = p.spans[:len(p.spans)-1]
@@ -183,7 +184,7 @@ func (p *parser) add(out span, s style) {
 }
 
 func (p *parser) mention(text string, s style) {
-	p.add(span{text: text, color: rgb(0xc9cdfb), bg: mentionColor, font: font.Font{Weight: font.Medium}, scale: s.scale}, s)
+	p.add(span{text: text, url: s.url, color: rgb(0xc9cdfb), bg: mentionColor, font: font.Font{Weight: font.Medium}, scale: s.scale}, s)
 }
 
 func closing(src, mark string) int {
@@ -291,7 +292,9 @@ func (p *parser) inline(src string, s style) {
 				next := s
 				next.url = url
 				plain(i + len(url))
-				p.emit(url, next)
+				if !p.channelLink(url, next) {
+					p.emit(url, next)
+				}
 				continue
 			}
 		case 'd':
@@ -325,6 +328,12 @@ func (p *parser) entity(m []string, s style) {
 		p.add(span{image: "https://cdn.discordapp.com/emojis/" + m[2] + ext + "?size=96"}, s)
 	case m[3] != "":
 		u := p.client.User(discord.UserID(id(m[3])))
+		for _, mentioned := range p.users {
+			if mentioned.ID == u.ID {
+				u = mentioned.User
+			}
+		}
+		s.url = userLink + m[3]
 		p.mention("@"+p.client.AuthorName(p.guild, u), s)
 	case m[4] != "":
 		name := "deleted-role"
@@ -336,6 +345,7 @@ func (p *parser) entity(m []string, s style) {
 		name := "unknown"
 		if ch, err := p.client.Cabinet.Channel(discord.ChannelID(id(m[5]))); err == nil {
 			name = ch.Name
+			s.url = channelPrefix + guildPart(ch.GuildID) + "/" + ch.ID.String()
 		}
 		p.mention("#"+name, s)
 	case m[6] != "":
@@ -343,6 +353,8 @@ func (p *parser) entity(m []string, s style) {
 		p.add(span{text: stamp(time.Unix(unix, 0), m[7]), color: textColor, bg: codeColor}, s)
 	case m[8] != "":
 		p.mention("/"+m[8], s)
+	case m[10] != "":
+		p.mention(map[string]string{"home": "Server Guide", "guide": "Server Guide", "browse": "Browse Channels", "customize": "Channels & Roles", "linked-roles": "Linked Roles"}[m[10]], s)
 	default:
 		s.url = m[9]
 		p.emit(m[9], s)
