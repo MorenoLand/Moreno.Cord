@@ -16,6 +16,8 @@ const sideMin, sideDefault, sideMax = 184, 240, 440
 type sideResize struct {
 	sideDrag   gesture.Drag
 	sideAnchor float32
+	sideOrigin float32
+	sideStart  float32
 }
 
 func (a *App) sideWidth() unit.Dp {
@@ -33,15 +35,16 @@ func (a *App) sideHandle(gtx layout.Context, edge, height int) {
 		}
 		switch e.Kind {
 		case pointer.Press:
-			a.sideAnchor = e.Position.X
+			a.sideAnchor, a.sideStart = e.Position.X+a.sideOrigin, float32(a.sideWidth())
 		case pointer.Drag:
-			width := float32(a.sideWidth()) + (e.Position.X-a.sideAnchor)/gtx.Metric.PxPerDp
+			width := a.sideStart + (e.Position.X+a.sideOrigin-a.sideAnchor)/gtx.Metric.PxPerDp
 			a.prefs.SideWidth = int(min(max(width, sideMin), sideMax))
 			gtx.Execute(op.InvalidateCmd{})
 		case pointer.Release, pointer.Cancel:
 			a.prefs.save()
 		}
 	}
+	a.sideOrigin = float32(edge - gtx.Dp(4))
 	defer op.Offset(image.Pt(edge-gtx.Dp(4), 0)).Push(gtx.Ops).Pop()
 	defer clip.Rect{Max: image.Pt(gtx.Dp(8), height)}.Push(gtx.Ops).Pop()
 	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
