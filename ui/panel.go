@@ -37,7 +37,8 @@ type panel struct {
 }
 
 func (a *App) initPanel() {
-	a.shown, a.memberList.Axis, a.resultList.Axis = true, layout.Vertical, layout.Vertical
+	a.shown, a.memberList.Axis, a.resultList.Axis = !mobile(), layout.Vertical, layout.Vertical
+	a.drawer = mobile()
 	a.memberClicks, a.search.SingleLine, a.search.Submit = map[discord.UserID]*widget.Clickable{}, true, true
 }
 

@@ -99,6 +99,9 @@ func (a *App) openChannel(id discord.ChannelID) {
 	a.cancelCompose()
 	a.clearPick()
 	a.profile = nil
+	if mobile() && id.IsValid() {
+		a.drawer = false
+	}
 	if a.channel.IsValid() {
 		a.drafts[a.channel] = a.composer.Text()
 	}

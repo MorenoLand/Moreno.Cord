@@ -72,6 +72,9 @@ func (a *App) selectGuild(id discord.GuildID) {
 	}
 	a.openChannel(a.last[id])
 	a.refresh()
+	if mobile() {
+		a.drawer = true
+	}
 }
 
 func (a *App) loadJoined() {
@@ -487,6 +490,9 @@ func (a *App) directHeader(gtx layout.Context) layout.Dimensions {
 			from := place{a.guild, a.channel}
 			a.openChannel(0)
 			a.visit(from)
+			if mobile() {
+				a.drawer = false
+			}
 		})
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

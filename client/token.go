@@ -1,3 +1,5 @@
+//go:build !android
+
 package client
 
 import "github.com/zalando/go-keyring"

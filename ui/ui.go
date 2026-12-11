@@ -73,6 +73,7 @@ type App struct {
 	newMessage
 	forwarding
 	tabbing
+	shell
 	imageViewer
 	serverSettings
 	activityFeed
@@ -345,6 +346,9 @@ func (a *App) layout(gtx layout.Context) {
 			return layout.Stack{}.Layout(gtx,
 				layout.Stacked(func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = gtx.Constraints.Max
+					if mobile() {
+						return a.mobileShell(gtx)
+					}
 					return layout.Flex{}.Layout(gtx,
 						layout.Rigid(a.leftView),
 						layout.Flexed(1, a.mainView),
