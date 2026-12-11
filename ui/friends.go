@@ -22,11 +22,12 @@ const (
 	friendsAll
 	friendsPending
 	friendsAdd
+	friendsBlocked
 )
 
 type friends struct {
 	friendTab    int
-	friendTabs   [4]widget.Clickable
+	friendTabs   [5]widget.Clickable
 	friendList   widget.List
 	friendClicks map[discord.UserID]*[3]widget.Clickable
 	friendName   widget.Editor
@@ -76,6 +77,7 @@ func (a *App) friendsView(gtx layout.Context) layout.Dimensions {
 		case a.friendTab == friendsOnline && f.Type == discord.FriendRelationship && f.Status != discord.OfflineStatus && f.Status != discord.InvisibleStatus:
 		case a.friendTab == friendsAll && f.Type == discord.FriendRelationship:
 		case a.friendTab == friendsPending && (f.Type == discord.IncomingFriendRequest || f.Type == discord.SentFriendRequest):
+		case a.friendTab == friendsBlocked && f.Type == discord.BlockedRelationship:
 		default:
 			continue
 		}
@@ -250,6 +252,8 @@ func (a *App) friendRow(gtx layout.Context, f client.Friend) layout.Dimensions {
 		act, subtitle = client.Activity{}, "Incoming Friend Request"
 	case discord.SentFriendRequest:
 		act, subtitle = client.Activity{}, "Outgoing Friend Request"
+	case discord.BlockedRelationship:
+		act, subtitle = client.Activity{}, "Blocked"
 	}
 	round := func(c *widget.Clickable, name string) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {

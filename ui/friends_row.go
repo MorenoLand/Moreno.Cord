@@ -96,7 +96,7 @@ func (a *App) friendsHeader(gtx layout.Context) layout.Dimensions {
 				break
 			}
 		}
-		parts = append(parts, tab(friendsAdd, "Add Friend"),
+		parts = append(parts, tab(friendsBlocked, "Blocked"), tab(friendsAdd, "Add Friend"),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
 			}),
@@ -116,7 +116,7 @@ func (a *App) friendsSearch(gtx layout.Context, shown int) layout.Dimensions {
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 14, Bottom: 12, Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return a.label(gtx, 14, textColor, font.Medium, 1, []string{"Online", "All", "Pending", ""}[a.friendTab]+" — "+strconv.Itoa(shown))
+				return a.label(gtx, 14, textColor, font.Medium, 1, []string{"Online", "All", "Pending", "", "Blocked"}[a.friendTab]+" — "+strconv.Itoa(shown))
 			})
 		}),
 	)
