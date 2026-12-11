@@ -44,7 +44,9 @@ func (a *App) viewable(gtx layout.Context, m *message, url, shown string, width,
 		a.view(m, url, shown, width, height)
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	return clickable(gtx, c, w)
+	dims := clickable(gtx, c, w)
+	a.mediaPress(gtx, dims.Size, newMedia(url, ""))
+	return dims
 }
 
 func (a *App) viewerView(gtx layout.Context) layout.Dimensions {

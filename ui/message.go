@@ -658,6 +658,7 @@ func (a *App) attachment(gtx layout.Context, m *message, file discord.Attachment
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		gtx.Constraints = layout.Exact(size)
+		defer func() { a.mediaPress(gtx, size, newMedia(string(file.URL), file.Filename)) }()
 		return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
 			defer clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(8)).Push(gtx.Ops).Pop()
 			if p := a.images.get(string(file.Proxy)); p.ready {

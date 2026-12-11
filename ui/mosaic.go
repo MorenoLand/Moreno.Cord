@@ -82,6 +82,7 @@ func (a *App) mosaic(gtx layout.Context, m *message, files []discord.Attachment)
 			area.Pop()
 			return layout.Dimensions{Size: cell.Size()}
 		})
+		a.mediaPress(local, cell.Size(), newMedia(string(file.URL), file.Filename))
 		offset.Pop()
 	}
 	return layout.Dimensions{Size: size}

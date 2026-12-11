@@ -56,23 +56,29 @@ const (
 	menuClone
 	menuViewAvatar
 	menuImageSearch
+	menuCopyImage
+	menuSaveImage
+	menuCopyMedia
+	menuOpenMedia
 	menuItems
 )
 
 type popups struct {
-	message, reactor      *message
-	popupAt               image.Point
-	popupShade, popupCard widget.Clickable
-	items                 [menuItems]widget.Clickable
-	bookmarks             map[discord.MessageID]bool
-	quick                 [4]widget.Clickable
-	submenuClicks         [10]widget.Clickable
-	submenu, cloning      int
-	appCommands           []client.Command
-	reporting             *report
-	viewMore              widget.Clickable
-	nestList              widget.List
-	screenWidth           int
+	menuMedia, pressedMedia *mediaRef
+	mediaTags               map[string]*mediaRef
+	message, reactor        *message
+	popupAt                 image.Point
+	popupShade, popupCard   widget.Clickable
+	items                   [menuItems]widget.Clickable
+	bookmarks               map[discord.MessageID]bool
+	quick                   [4]widget.Clickable
+	submenuClicks           [10]widget.Clickable
+	submenu, cloning        int
+	appCommands             []client.Command
+	reporting               *report
+	viewMore                widget.Clickable
+	nestList                widget.List
+	screenWidth             int
 }
 
 func (a *App) openMessageMenu(m *message) {
@@ -80,6 +86,7 @@ func (a *App) openMessageMenu(m *message) {
 		return
 	}
 	a.message, a.reactor, a.popupAt, a.deleting = m, nil, a.mouse, 0
+	a.menuMedia, a.pressedMedia = a.pressedMedia, nil
 	if a.bookmarks == nil {
 		c, session := a.client, a.session
 		go func() {
@@ -252,6 +259,20 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			copyText(id.String())
 		case menuAuthorID:
 			copyText(m.Author.ID.String())
+		case menuCopyImage:
+			link := a.menuMedia.link
+			a.message = nil
+			a.copyImage(link)
+		case menuSaveImage:
+			ref := a.menuMedia
+			a.message = nil
+			a.saveImage(ref)
+		case menuCopyMedia:
+			copyText(a.menuMedia.link)
+		case menuOpenMedia:
+			link := a.menuMedia.link
+			a.message = nil
+			openURL(link)
 		case menuClone:
 			a.submenu, a.cloning = menuClone+1, -1
 			gtx.Execute(op.InvalidateCmd{})
@@ -332,6 +353,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 								layout.Rigid(layout.Spacer{Width: 10}.Layout),
 								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, color, font.Medium, 1, text) }),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									if i == menuOpenMedia {
+										return glyph(gtx, "LinkExternalSmallIcon", 18, color)
+									}
 									if !nested {
 										return layout.Dimensions{}
 									}
@@ -424,6 +448,17 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			line()
 			item(menuID, "Copy Message ID", "IdIcon")
 			item(menuAuthorID, "Copy Author ID", "IdIcon")
+			if ref := a.menuMedia; ref != nil {
+				line()
+				if ref.kind == "image" {
+					item(menuCopyImage, "Copy Image", "ImageIcon")
+					item(menuSaveImage, "Save Image", "ImageIcon")
+					line()
+				}
+				noun := map[string]string{"image": "Image", "media": "Media", "link": ""}[ref.kind]
+				item(menuCopyMedia, strings.TrimSpace("Copy "+noun+" Link"), "LinkIcon")
+				item(menuOpenMedia, strings.TrimSpace("Open "+noun+" Link"), "BrowserIcon")
+			}
 			if !a.prefs.NoDeveloper && m.Interaction != nil {
 				item(menuInteraction, "View Interaction Info", "CircleInformationIcon")
 			}
