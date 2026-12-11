@@ -3,7 +3,6 @@ package ui
 import (
 	"fmt"
 	"image"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +26,8 @@ type slash struct {
 	autoKey        string
 	autoNonce      string
 	suggestions    []client.Suggestion
+	choiceAt       int
+	choiceMoved    bool
 }
 
 func (a *App) typedCommand() bool {
@@ -75,7 +76,9 @@ func (a *App) chooseCommand(cmd client.Command) {
 
 func (a *App) runCommand() bool {
 	if found := a.matches(); len(found) > 0 {
-		a.chooseCommand(found[0])
+		order := a.pickerOrder(found)
+		a.chooseCommand(order[min(a.choiceAt, len(order)-1)])
+		a.choiceAt = 0
 		return true
 	}
 	if !a.typedCommand() {
@@ -94,17 +97,13 @@ func (a *App) runCommand() bool {
 	return true
 }
 
-func (a *App) hasChoices() bool {
-	a.autocomplete()
-	return len(a.suggestions) > 0 || slices.ContainsFunc(a.command.Options, func(o client.Option) bool {
-		return len(o.Choices) > 0 && !strings.Contains(a.composer.Text(), " "+o.Name+":")
-	})
-}
-
 func (a *App) commandView(gtx layout.Context) layout.Dimensions {
 	found := a.matches()
 	hint := a.typedCommand() && len(a.command.Options) > 0
-	if len(found) == 0 && (!hint || !a.hasChoices()) {
+	if hint {
+		a.autocomplete()
+	}
+	if len(found) == 0 && (!hint || len(a.choiceItems()) == 0 && len(a.missingOptions()) == 0) {
 		return layout.Dimensions{}
 	}
 	a.commandList.Axis = layout.Vertical
@@ -130,20 +129,14 @@ func (a *App) commandView(gtx layout.Context) layout.Dimensions {
 }
 
 func (a *App) autocomplete() {
-	text := a.composer.Text()
-	var name, value string
-	at := -1
-	for _, o := range a.command.Options {
-		if i := strings.LastIndex(text, " "+o.Name+":"); i > at {
-			at, name, value = i, o.Name, text[i+len(o.Name)+2:]
-		}
+	if len(a.command.Options) == 0 {
+		return
 	}
-	if at < 0 {
-		if len(a.command.Options) == 0 {
-			return
-		}
-		name, value = a.command.Options[0].Name, strings.TrimPrefix(strings.TrimPrefix(text, "/"+a.command.Name), " ")
+	current, ok := a.currentOption()
+	if !ok {
+		return
 	}
+	name, value := current.option.Name, strings.TrimSpace(a.composer.Text()[current.value:current.end])
 	auto := false
 	for _, o := range a.command.Options {
 		auto = auto || o.Name == name && o.Auto
@@ -182,33 +175,32 @@ func (a *App) fillOption(name string, value any) {
 }
 
 func (a *App) optionHints(gtx layout.Context) layout.Dimensions {
-	a.autocomplete()
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	var parts []layout.FlexChild
-	add := func(option, label string, value any) {
-		click := a.part("choice/" + option + "/" + label)
+	add := func(id, label, info string, selected bool, run func()) {
+		click := a.part("choice/" + id)
 		if click.Clicked(gtx) {
-			a.fillOption(option, value)
+			run()
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
-				return a.label(gtx, 14, textColor, font.Normal, 1, label)
+			return a.row(gtx, click, selected, func(gtx layout.Context) layout.Dimensions {
+				if info == "" {
+					return a.label(gtx, 14, textColor, font.Normal, 1, label)
+				}
+				return a.twoLines(gtx, label, info, brightColor)
 			})
 		}))
 	}
-	if name := strings.Split(a.autoKey, "/"); len(a.suggestions) > 0 && len(name) > 2 {
-		for _, s := range a.suggestions[:min(len(a.suggestions), 8)] {
-			add(name[2], s.Name, s.Value)
+	if choices := a.choiceItems(); len(choices) > 0 {
+		for i, c := range choices {
+			add(c.option+"/"+c.label, c.label, "", i == min(a.choiceAt, len(choices)-1), func() { a.fillOption(c.option, c.value) })
 		}
 	} else {
-		for _, o := range a.command.Options {
-			if !strings.Contains(a.composer.Text(), " "+o.Name+":") {
-				for _, choice := range o.Choices[:min(len(o.Choices), 8)] {
-					add(o.Name, choice.Name, choice.Value)
-				}
-			}
+		missing := a.missingOptions()
+		for _, o := range missing[:min(len(missing), 8)] {
+			add("option/"+o.Name, o.Name, o.Info, false, func() { a.addOption(o.Name) })
 		}
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
@@ -217,18 +209,16 @@ func (a *App) optionHints(gtx layout.Context) layout.Dimensions {
 func (a *App) commandPicker(gtx layout.Context, found []client.Command) layout.Dimensions {
 	var apps []client.Command
 	groups := map[string][]client.Command{}
-	var frequent []client.Command
 	for _, cmd := range found {
 		if groups[cmd.App] == nil {
 			apps = append(apps, cmd)
 		}
 		groups[cmd.App] = append(groups[cmd.App], cmd)
-		if a.prefs.Used[cmd.App+"/"+cmd.Name] > 0 {
-			frequent = append(frequent, cmd)
-		}
 	}
-	slices.SortStableFunc(frequent, func(x, y client.Command) int { return a.prefs.Used[y.App+"/"+y.Name] - a.prefs.Used[x.App+"/"+x.Name] })
-	frequent = frequent[:min(len(frequent), 5)]
+	frequent := a.frequentCommands(found)
+	order := a.pickerOrder(found)
+	selected := order[min(a.choiceAt, len(order)-1)]
+	index, chosen := 0, min(a.choiceAt, len(order)-1)
 	var rows []layout.Widget
 	starts := map[string]int{}
 	section := func(key, title, icon string, list []client.Command) {
@@ -251,7 +241,15 @@ func (a *App) commandPicker(gtx layout.Context, found []client.Command) layout.D
 			})
 		})
 		for _, cmd := range list {
-			rows = append(rows, func(gtx layout.Context) layout.Dimensions { return a.commandRow(gtx, key, cmd) })
+			on := index == chosen && cmd.Name == selected.Name
+			if on && a.choiceMoved {
+				a.choiceMoved = false
+				if first := a.commandList.Position.First; len(rows) <= first || len(rows) >= first+a.commandList.Position.Count-1 {
+					a.commandList.Position = layout.Position{First: max(len(rows)-1, 0), BeforeEnd: true}
+				}
+			}
+			index++
+			rows = append(rows, func(gtx layout.Context) layout.Dimensions { return a.commandRow(gtx, key, cmd, on) })
 		}
 	}
 	section("", "Frequently Used", "", frequent)
@@ -287,14 +285,14 @@ func (a *App) commandPicker(gtx layout.Context, found []client.Command) layout.D
 	)
 }
 
-func (a *App) commandRow(gtx layout.Context, section string, cmd client.Command) layout.Dimensions {
+func (a *App) commandRow(gtx layout.Context, section string, cmd client.Command, on bool) layout.Dimensions {
 	click := a.part("command/" + section + "/" + cmd.App + "/" + cmd.Name)
 	if click.Clicked(gtx) {
 		a.chooseCommand(cmd)
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
+	return a.row(gtx, click, on, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, cmd.Icon, cmd.App, 32, 16) }),
 			layout.Rigid(layout.Spacer{Width: 12}.Layout),

@@ -143,7 +143,9 @@ func (c *Client) allCommands(channelID discord.ChannelID, guildID discord.GuildI
 	} else if ch, err := c.Cabinet.Channel(channelID); err == nil && ch.Type == discord.GroupDM {
 		return c.commandIndex(api.EndpointMe + "/application-command-index")
 	}
-	return append(c.commandIndex(url), c.commandIndex(api.EndpointMe+"/application-command-index")...)
+	mine := make(chan []Command, 1)
+	go func() { mine <- c.commandIndex(api.EndpointMe + "/application-command-index") }()
+	return append(slices.Clone(c.commandIndex(url)), <-mine...)
 }
 
 func (cmd Command) arguments(input string) ([]map[string]any, error) {
@@ -175,8 +177,8 @@ func (cmd Command) arguments(input string) ([]map[string]any, error) {
 	flush()
 	list := []map[string]any{}
 	for _, o := range cmd.Options {
-		text, ok := values[o.Name]
-		if !ok {
+		text := values[o.Name]
+		if text == "" {
 			if o.Required {
 				return nil, fmt.Errorf("/%s needs %s:", cmd.Name, o.Name)
 			}

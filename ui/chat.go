@@ -131,6 +131,9 @@ func (a *App) openChannel(id discord.ChannelID) {
 		return
 	}
 	a.loadUserApps(id)
+	if c, guild := a.client, a.guild; !a.client.IsForum(id) {
+		go c.Commands(id, guild)
+	}
 	if ch, err := a.client.Cabinet.Channel(id); err == nil && (ch.Type == discord.GuildPublicThread || ch.Type == discord.GuildPrivateThread || ch.Type == discord.GuildAnnouncementThread) {
 		c, guild := a.client, ch.GuildID
 		a.async(func() error { return c.WatchThread(guild, id) })

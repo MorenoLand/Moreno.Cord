@@ -150,6 +150,7 @@ func (a *App) editLast() {
 }
 
 func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimensions {
+	a.commandKeys(gtx)
 	a.mentionKeys(gtx)
 	for a.composer.Len() == 0 {
 		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: key.NameUpArrow})
