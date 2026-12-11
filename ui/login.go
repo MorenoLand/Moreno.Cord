@@ -4,11 +4,13 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
 	"gioui.org/f32"
 	"gioui.org/font"
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -107,6 +109,10 @@ func (a *App) signIn() {
 func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
 	a.email.SingleLine, a.password.SingleLine, a.code.SingleLine = true, true, true
 	a.email.Submit, a.password.Submit, a.code.Submit, a.password.Mask = true, true, true, '•'
+	order := []*widget.Editor{&a.email, &a.password}
+	if a.mfa.Ticket != "" {
+		order = []*widget.Editor{&a.code}
+	}
 	for _, e := range []*widget.Editor{&a.email, &a.password, &a.code} {
 		for {
 			event, ok := e.Update(gtx)
@@ -115,6 +121,13 @@ func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
 			}
 			if _, ok := event.(widget.SubmitEvent); ok {
 				a.signIn()
+			}
+		}
+		if text := e.Text(); strings.ContainsRune(text, '\t') {
+			e.SetText(strings.ReplaceAll(text, "\t", ""))
+			e.SetCaret(len(e.Text()), len(e.Text()))
+			if at := slices.Index(order, e); at >= 0 {
+				gtx.Execute(key.FocusCmd{Tag: order[(at+1)%len(order)]})
 			}
 		}
 	}
