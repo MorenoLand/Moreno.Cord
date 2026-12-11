@@ -14,7 +14,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -603,7 +602,7 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 		})
 	}
 	colored := e.Color > 0 && e.Color != discord.NullColor
-	bar := rgb(0x4c4d54)
+	bar := rgb(0x1e2327)
 	if colored {
 		bar = rgb(uint32(e.Color))
 	}
@@ -615,13 +614,10 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 		call := record.Stop()
 		func() {
 			defer clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(4)).Push(gtx.Ops).Pop()
-			fill(gtx, rgb(0x393a41), dims.Size, 0)
+			fill(gtx, rgb(0x1d1d21), dims.Size, 0)
 			fill(gtx, bar, image.Pt(gtx.Dp(4), dims.Size.Y), 0)
 			call.Add(gtx.Ops)
 		}()
-		{
-			paint.FillShape(gtx.Ops, rgb(0x44454c), clip.Stroke{Path: clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(4)).Path(gtx.Ops), Width: float32(max(gtx.Dp(1), 1))}.Op())
-		}
 		a.removeEmbeds(gtx, m, dims)
 		return dims
 	})

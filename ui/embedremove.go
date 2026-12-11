@@ -21,7 +21,7 @@ func (a *App) removeEmbeds(gtx layout.Context, m *message, dims layout.Dimension
 		return
 	}
 	side := gtx.Dp(20)
-	defer op.Offset(image.Pt(dims.Size.X+gtx.Dp(2), -gtx.Dp(2))).Push(gtx.Ops).Pop()
+	defer op.Offset(image.Pt(dims.Size.X-side-gtx.Dp(8), gtx.Dp(10))).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(image.Pt(side, side))
 	clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
 		fg := mutedColor
