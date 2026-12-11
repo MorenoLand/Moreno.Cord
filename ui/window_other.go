@@ -26,3 +26,5 @@ func (a *App) reveal() {
 	a.window.Option(app.Windowed.Option())
 	a.window.Perform(system.ActionRaise)
 }
+
+func (a *App) toggle() { a.reveal() }

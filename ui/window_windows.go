@@ -89,3 +89,14 @@ func (a *App) reveal() {
 	foregroundWindow.Call(hwnd)
 	a.window.Invalidate()
 }
+
+func (a *App) toggle() {
+	hwnd := a.hwnd.Load()
+	if iconic, _, _ := isIconic.Call(hwnd); iconic != 0 || a.hidden.Load() {
+		a.reveal()
+		return
+	}
+	a.hidden.Store(true)
+	showWindow.Call(hwnd, swHide)
+	go a.trim()
+}

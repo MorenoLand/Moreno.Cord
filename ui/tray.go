@@ -14,7 +14,7 @@ func (a *App) startTray() {
 		systray.Run(func() {
 			systray.SetIcon(trayIcon)
 			systray.SetTooltip("Moreno.Cord")
-			systray.SetOnTapped(a.reveal)
+			systray.SetOnTapped(a.toggle)
 			open, quit := systray.AddMenuItem("Open", ""), systray.AddMenuItem("Quit", "")
 			for {
 				select {
