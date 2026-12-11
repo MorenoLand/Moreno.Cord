@@ -127,6 +127,7 @@ func (a *App) applyPlugins() {
 }
 
 func (a *App) keepDeleted(m *message) {
+	m.kept = true
 	if a.option("log.overlay") {
 		m.gone = true
 		return

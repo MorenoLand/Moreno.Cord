@@ -25,6 +25,7 @@ type message struct {
 	discord.Message
 	spans      []span
 	history    []span
+	kept       bool
 	jumbo      bool
 	textClicks map[int]*widget.Clickable
 	links      map[string]*widget.Clickable

@@ -44,6 +44,7 @@ const (
 	menuAuthorID
 	menuInteraction
 	menuDelete
+	menuHistory
 	menuSpeak
 	menuClear
 	menuClearEmoji
@@ -264,6 +265,15 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 		case menuInteraction:
 			a.submenu = menuInteraction + 1
 			gtx.Execute(op.InvalidateCmd{})
+		case menuHistory:
+			a.message = nil
+			if m.kept {
+				if i := a.index(m.ID); i >= 0 {
+					a.messages = slices.Delete(a.messages, i, i+1)
+				}
+			} else {
+				m.history = nil
+			}
 		case menuDelete:
 			a.message = nil
 			a.post(func() { a.requestDelete(m) })
@@ -302,7 +312,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			})}
 			item := func(i int, text, name string) {
 				color := textColor
-				if i == menuDelete || i == menuClear || i == menuClearEmoji || i == menuReport {
+				if i == menuDelete || i == menuHistory || i == menuClear || i == menuClearEmoji || i == menuReport {
 					color = alertColor
 				}
 				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -395,6 +405,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			}
 			if a.plugin(pluginImageSearch) && imageOf(m) != "" {
 				item(menuImageSearch, "Search Image", "LinkIcon")
+			}
+			if a.plugin(pluginLogger) && (m.kept || len(m.history) > 0) {
+				item(menuHistory, "Remove Message History", "TrashIcon")
 			}
 			if mine || manage {
 				line()

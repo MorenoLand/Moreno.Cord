@@ -10,7 +10,10 @@ var pluginOptions = map[string][]struct{ key, label string }{
 	pluginLogger: {{"log.nodeletes", "Do not keep deleted messages"}, {"log.noedits", "Do not keep edit history"}, {"log.overlay", "Highlight deleted messages with a red background"}, {"log.bots", "Ignore bots"}, {"log.self", "Ignore my own messages"}},
 }
 
-func (a *App) option(key string) bool { return a.prefs.Plugins[key] }
+func (a *App) option(key string) bool {
+	on, set := a.prefs.Plugins[key]
+	return on || !set && key == "log.self"
+}
 
 func (a *App) logged(m *message) bool {
 	return a.plugin(pluginLogger) && !(a.option("log.bots") && m.Author.Bot) && !(a.option("log.self") && a.mine(m))
