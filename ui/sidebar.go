@@ -450,9 +450,16 @@ func (a *App) channelColumn(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	return column(gtx, a.sideWidth(), railColor, func(gtx layout.Context) layout.Dimensions {
-		fill(gtx, dividerColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
-		fill(gtx, dividerColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
-		defer squircleCorner(gtx, gtx.Dp(12), railColor, dividerColor)
+		corner := gtx.Dp(12)
+		func() {
+			defer op.Offset(image.Pt(0, corner)).Push(gtx.Ops).Pop()
+			fill(gtx, dividerColor, image.Pt(1, gtx.Constraints.Max.Y-corner), 0)
+		}()
+		func() {
+			defer op.Offset(image.Pt(corner, 0)).Push(gtx.Ops).Pop()
+			fill(gtx, dividerColor, image.Pt(gtx.Constraints.Max.X-corner, 1), 0)
+		}()
+		squircleCorner(gtx, corner, dividerColor)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if a.guild.IsValid() {
