@@ -2,7 +2,8 @@ package voice
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../build/deps
-#cgo LDFLAGS: -L${SRCDIR}/../build/deps -lrnnoise -lm -lssp
+#cgo LDFLAGS: -L${SRCDIR}/../build/deps -lrnnoise -lm
+#cgo windows LDFLAGS: -lssp
 #include "rnnoise.h"
 */
 import "C"

@@ -6,6 +6,7 @@ import (
 	"github.com/diamondburned/arikawa/v3/discord"
 	"image"
 	"io"
+	"mime"
 	"os"
 	"path/filepath"
 	"slices"
@@ -370,6 +371,11 @@ func (a *App) attachments(gtx layout.Context) layout.Dimensions {
 									layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 										gtx.Constraints.Min = image.Point{}
 										return a.label(gtx, 13, brightColor, font.Bold, 1, "SPOILER")
+									})
+								} else if p := a.images.get(fileIcon(f.Name, mime.TypeByExtension(filepath.Ext(f.Name)))); p.ready {
+									layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+										gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(72), gtx.Dp(96)))
+										return widget.Image{Src: p.frame(gtx), Fit: widget.Contain, Position: layout.Center}.Layout(gtx)
 									})
 								}
 								return layout.Dimensions{Size: box}
