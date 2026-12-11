@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"image"
 	"slices"
 	"strings"
@@ -35,6 +36,8 @@ type picker struct {
 	gifLoaded  bool
 	gifChanged time.Time
 	frequent   []string
+	usual      []string
+	packs      []client.StickerPack
 	quickPicks []string
 	hover      cell
 	fetched    bool
@@ -43,6 +46,7 @@ type picker struct {
 type cell struct {
 	key, text, image, header, icon, name string
 	run                                  func()
+	from                                 string
 }
 
 func (a *App) initPicker() {
@@ -58,13 +62,14 @@ func (a *App) loadFrequent() {
 	a.fetched = true
 	c, session := a.client, a.session
 	a.async(func() error {
-		emojis, reactions, err := c.Frequent()
+		emojis, reactions, stickers, err := c.Frequent()
+		packs, packsErr := c.StickerPacks()
 		a.post(func() {
 			if session == a.session {
-				a.frequent, a.quickPicks = emojis, reactions
+				a.frequent, a.quickPicks, a.usual, a.packs = emojis, reactions, stickers, packs
 			}
 		})
-		return err
+		return errors.Join(err, packsErr)
 	})
 }
 
@@ -203,15 +208,12 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 			}})
 		}
 	case tabStickers:
-		size, picture = 104, 96
-		for _, s := range c.Stickers() {
-			if query == "" || strings.Contains(strings.ToLower(s.Name), query) {
-				cells = append(cells, cell{key: s.ID, image: s.Image, run: func() {
-					close()
-					a.async(func() error { return c.SendSticker(channel, s.ID) })
-				}})
-			}
-		}
+		size, picture = 100, 96
+		a.loadFrequent()
+		cells = a.stickerCells(query, func(id string) {
+			close()
+			a.async(func() error { return c.SendSticker(channel, id) })
+		})
 	default:
 		a.loadFrequent()
 		cells = a.emojiCells(query, pick)
@@ -219,7 +221,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 	gtx.Constraints = layout.Exact(image.Pt(min(gtx.Constraints.Max.X, gtx.Dp(498)), min(gtx.Constraints.Max.Y, gtx.Dp(470))))
 	fill(gtx, borderColor, gtx.Constraints.Max, gtx.Dp(8))
 	rail := 0
-	if tab == tabEmoji {
+	if tab != tabGIFs {
 		rail = gtx.Dp(48)
 	}
 	columns := max((gtx.Constraints.Max.X-gtx.Dp(32)-rail)/gtx.Dp(spDp(size)), 1)
@@ -272,7 +274,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 						return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
 								if head.text == "" {
-									return a.avatar(gtx, head.icon, head.header, 32, 16)
+									return a.avatar(gtx, head.icon, head.header, 32, 8)
 								}
 								gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(32), gtx.Dp(32)))
 								return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -308,6 +310,9 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 									if click.Hovered() {
 										if a.hover.key != item.key {
 											a.hover = item
+											if p := a.images.entries[item.image]; p != nil && p.loops > 0 {
+												p.start = gtx.Now
+											}
 											gtx.Execute(op.InvalidateCmd{})
 										}
 										fill(gtx, activeColor, gtx.Constraints.Max, gtx.Dp(6))
@@ -328,7 +333,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 				return layout.Flex{}.Layout(gtx, layout.Rigid(side), layout.Flexed(1, body))
 			}),
 		)
-		if tab == tabEmoji && a.hover.name != "" {
+		if tab != tabGIFs && a.hover.name != "" && (a.hover.from != "") == (tab == tabStickers) {
 			parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Top: 8, Left: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -341,7 +346,17 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 						}),
 						layout.Rigid(layout.Spacer{Width: 10}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return a.label(gtx, 14, brightColor, font.Medium, 1, ":"+a.hover.name+":")
+							if a.hover.from == "" {
+								return a.label(gtx, 14, brightColor, font.Medium, 1, ":"+a.hover.name+":")
+							}
+							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return a.label(gtx, 14, brightColor, font.Medium, 1, a.hover.name)
+								}),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return a.label(gtx, 12, mutedColor, font.Normal, 1, "from "+a.hover.from)
+								}),
+							)
 						}),
 					)
 				})

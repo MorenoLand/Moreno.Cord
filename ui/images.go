@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kettek/apng"
 	scale "golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
@@ -38,6 +39,8 @@ type picture struct {
 	ends   []time.Duration
 	ready  bool
 	used   time.Time
+	loops  int
+	start  time.Time
 }
 
 var httpClient = &http.Client{Timeout: 30 * time.Second}
@@ -51,7 +54,18 @@ func (p *picture) frame(gtx layout.Context) paint.ImageOp {
 	if len(p.frames) == 1 || stillImages {
 		return p.frames[0]
 	}
-	at := time.Duration(gtx.Now.UnixNano()) % p.ends[len(p.ends)-1]
+	total := p.ends[len(p.ends)-1]
+	at := time.Duration(gtx.Now.UnixNano()) % total
+	if p.loops > 0 {
+		if p.start.IsZero() {
+			p.start = gtx.Now
+		}
+		played := gtx.Now.Sub(p.start)
+		if played >= total*time.Duration(p.loops) {
+			return p.frames[len(p.frames)-1]
+		}
+		at = played % total
+	}
 	i := 0
 	for at >= p.ends[i] {
 		i++
@@ -79,18 +93,23 @@ func (c *images) get(url string) *picture {
 	go func() {
 		c.slots <- struct{}{}
 		defer func() { <-c.slots }()
-		frames, ends, err := fetch(url)
+		frames, ends, loops, err := fetch(url)
 		if err != nil {
 			return
 		}
-		c.post(func() { p.frames, p.ends, p.ready = frames, ends, true })
+		c.post(func() { p.frames, p.ends, p.loops, p.ready = frames, ends, loops, true })
 	}()
 	return p
 }
 
 const emojiEdge = 48
 
-func fetch(url string) ([]paint.ImageOp, []time.Duration, error) {
+func fetch(url string) (frames []paint.ImageOp, ends []time.Duration, loops int, err error) {
+	frames, ends, err = decode(url, &loops)
+	return
+}
+
+func decode(url string, loops *int) ([]paint.ImageOp, []time.Duration, error) {
 	if cluster, ok := strings.CutPrefix(url, systemEmoji); ok {
 		if frames, err := drawSystemEmoji(cluster); err == nil {
 			return frames, nil, nil
@@ -112,7 +131,10 @@ func fetch(url string) ([]paint.ImageOp, []time.Duration, error) {
 		return nil, nil, fmt.Errorf("image: unsupported %v", err)
 	}
 	if format == "gif" {
-		return animation(data)
+		return animation(data, loops)
+	}
+	if format == "png" && bytes.Contains(data, []byte("acTL")) {
+		return animatedPNG(data, loops)
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -136,10 +158,68 @@ func shrink(img image.Image, edge int) image.Image {
 	return out
 }
 
-func animation(data []byte) ([]paint.ImageOp, []time.Duration, error) {
+func animatedPNG(data []byte, loops *int) ([]paint.ImageOp, []time.Duration, error) {
+	a, err := apng.DecodeAll(bytes.NewReader(data))
+	if err != nil {
+		return nil, nil, err
+	}
+	var canvas *image.RGBA
+	var frames []paint.ImageOp
+	var ends []time.Duration
+	total := time.Duration(0)
+	for _, frame := range a.Frames {
+		if canvas == nil {
+			canvas = image.NewRGBA(image.Rectangle{Max: frame.Image.Bounds().Size()})
+		}
+		if frame.IsDefault && len(a.Frames) > 1 {
+			continue
+		}
+		if len(frames) >= maxFrames {
+			break
+		}
+		previous := image.NewRGBA(canvas.Bounds())
+		copy(previous.Pix, canvas.Pix)
+		area := frame.Image.Bounds().Sub(frame.Image.Bounds().Min).Add(image.Pt(frame.XOffset, frame.YOffset))
+		op := draw.Over
+		if frame.BlendOp == apng.BLEND_OP_SOURCE {
+			op = draw.Src
+		}
+		draw.Draw(canvas, area, frame.Image, frame.Image.Bounds().Min, op)
+		shot := shrink(canvas, animationEdge)
+		if shot == image.Image(canvas) {
+			still := image.NewRGBA(canvas.Bounds())
+			copy(still.Pix, canvas.Pix)
+			shot = still
+		}
+		den := int(frame.DelayDenominator)
+		if den == 0 {
+			den = 100
+		}
+		total += max(time.Duration(frame.DelayNumerator)*time.Second/time.Duration(den), 20*time.Millisecond)
+		frames, ends = append(frames, paint.NewImageOp(shot)), append(ends, total)
+		switch frame.DisposeOp {
+		case apng.DISPOSE_OP_BACKGROUND:
+			draw.Draw(canvas, area, image.Transparent, image.Point{}, draw.Src)
+		case apng.DISPOSE_OP_PREVIOUS:
+			canvas = previous
+		}
+	}
+	if len(frames) == 0 {
+		return nil, nil, fmt.Errorf("image: empty animation")
+	}
+	*loops = int(a.LoopCount)
+	return frames, ends, nil
+}
+
+func animation(data []byte, loops *int) ([]paint.ImageOp, []time.Duration, error) {
 	g, err := gif.DecodeAll(bytes.NewReader(data))
 	if err != nil {
 		return nil, nil, err
+	}
+	if g.LoopCount < 0 {
+		*loops = 1
+	} else if g.LoopCount > 0 {
+		*loops = g.LoopCount + 1
 	}
 	canvas := image.NewRGBA(image.Rect(0, 0, g.Config.Width, g.Config.Height))
 	var frames []paint.ImageOp

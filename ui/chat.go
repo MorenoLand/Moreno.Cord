@@ -51,6 +51,7 @@ type chat struct {
 	hushed                  map[discord.UserID]bool
 	textMenu                byte
 	keepPicking             bool
+	quiet                   bool
 	sentTyping              time.Time
 	chatError               string
 	reply                   *message
@@ -128,6 +129,10 @@ func (a *App) openChannel(id discord.ChannelID) {
 		return
 	}
 	a.loadUserApps(id)
+	if ch, err := a.client.Cabinet.Channel(id); err == nil && (ch.Type == discord.GuildPublicThread || ch.Type == discord.GuildPrivateThread || ch.Type == discord.GuildAnnouncementThread) {
+		c, guild := a.client, ch.GuildID
+		a.async(func() error { return c.WatchThread(guild, id) })
+	}
 	a.last[a.guild], a.focus = id, true
 	if a.guild.IsValid() && id.IsValid() && a.prefs.Last[a.guild] != id {
 		if a.prefs.Last == nil {

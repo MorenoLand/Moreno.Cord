@@ -70,10 +70,11 @@ func (c *Client) walk(value any) {
 				c.nicks.Store(discord.UserID(s), name)
 			}
 		}
-		if format, ok := v["format_type"].(float64); ok && format != 3 && v["guild_id"] != nil {
+		if format, ok := v["format_type"].(float64); ok && v["guild_id"] != nil {
 			id, _ := v["id"].(string)
 			name, _ := v["name"].(string)
-			c.stickers.Store(id, Pick{ID: id, Name: name, Image: "https://media.discordapp.net/stickers/" + id + ".png?size=160"})
+			guild, _ := v["guild_id"].(string)
+			c.stickers.Store(id, Sticker{ID: id, Name: name, Guild: guild, Format: int(format)})
 		}
 		if _, ok := v["username"]; ok {
 			c.record(v)

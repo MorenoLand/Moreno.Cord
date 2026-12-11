@@ -32,11 +32,6 @@ func fonts() (faces []font.FontFace) {
 	add("segoeuib.ttf", "Segoe UI", font.Regular, font.Bold)
 	add("segoeuii.ttf", "Segoe UI", font.Italic, font.Normal)
 	add("seguisym.ttf", "Segoe UI Symbol", font.Regular, font.Normal)
-	if data, err := os.ReadFile(filepath.Join(os.Getenv("WINDIR"), "Fonts", "msgothic.ttc")); err == nil {
-		if cjk, err := opentype.ParseCollection(data); err == nil && len(cjk) > 0 {
-			faces = append(faces, font.FontFace{Font: font.Font{Typeface: "CJK"}, Face: cjk[0].Face})
-		}
-	}
 	if face, err := opentype.Parse(gomono.TTF); err == nil {
 		faces = append(faces, font.FontFace{Font: font.Font{Typeface: "Go Mono"}, Face: face})
 	}

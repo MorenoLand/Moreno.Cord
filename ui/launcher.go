@@ -49,11 +49,15 @@ func (a *App) composerButtons(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		parts := []layout.FlexChild{button("gift", "GiftIcon", false, func() { openURL("https://discord.com/store") })}
-		if !a.prefs.HideGIF {
+		wide := gtx.Constraints.Max.X >= gtx.Dp(420)
+		var parts []layout.FlexChild
+		if wide {
+			parts = append(parts, button("gift", "GiftIcon", false, func() { openURL("https://discord.com/store") }))
+		}
+		if !a.prefs.HideGIF && wide {
 			parts = append(parts, button("gif", "GifIcon", a.composing && a.pickTab == tabGIFs, picker(tabGIFs)))
 		}
-		if !a.prefs.HideSticker {
+		if !a.prefs.HideSticker && wide {
 			parts = append(parts, button("sticker", "StickerIcon", a.composing && a.pickTab == tabStickers, picker(tabStickers)))
 		}
 		if !a.prefs.HideEmoji {

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"strconv"
 	"strings"
 
 	"gioui.org/font"
@@ -9,6 +10,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"github.com/diamondburned/arikawa/v3/discord"
 )
 
 func (a *App) focusedOption() (name, info string) {
@@ -64,6 +66,22 @@ func (a *App) attachedBar(gtx layout.Context) layout.Dimensions {
 		parts = append(parts, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
 		}), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if !reply || option != "" {
+				return layout.Dimensions{}
+			}
+			ping := a.part("attached/ping")
+			if ping.Clicked(gtx) {
+				a.quiet = !a.quiet
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			color, state := linkColor, "@ ON"
+			if a.quiet {
+				color, state = mutedColor, "@ OFF"
+			}
+			return layout.Inset{Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return clickable(gtx, ping, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, color, font.Bold, 1, state) })
+			})
+		}), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return clickable(gtx, closer, func(gtx layout.Context) layout.Dimensions {
 				side := image.Pt(gtx.Dp(18), gtx.Dp(18))
 				fill(gtx, mutedColor, side, side.X/2)
@@ -75,11 +93,68 @@ func (a *App) attachedBar(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
 	})
 	call := record.Stop()
-	size, round := image.Pt(gtx.Constraints.Max.X, dims.Size.Y), gtx.Dp(8)
+	offer, chain := op.CallOp{}, a.replyChain()
+	offered := 0
+	if reply && option == "" && chain >= 3 && a.guild.IsValid() && a.client.Offline().HasPermissions(a.channel, discord.PermissionCreatePublicThreads) {
+		offer, offered = a.threadOffer(gtx, chain)
+	}
+	size, round := image.Pt(gtx.Constraints.Max.X, dims.Size.Y+offered+1), gtx.Dp(8)
 	area := clip.RRect{Rect: image.Rect(0, 0, size.X, size.Y+round), NW: round, NE: round}.Push(gtx.Ops)
-	paint.ColorOp{Color: stackedColor}.Add(gtx.Ops)
+	paint.ColorOp{Color: inputColor}.Add(gtx.Ops)
 	paint.PaintOp{}.Add(gtx.Ops)
 	area.Pop()
 	call.Add(gtx.Ops)
+	if offered > 0 {
+		below := op.Offset(image.Pt(0, dims.Size.Y)).Push(gtx.Ops)
+		fill(gtx, borderColor, image.Pt(size.X, 1), 0)
+		offer.Add(gtx.Ops)
+		below.Pop()
+	}
+	defer op.Offset(image.Pt(0, size.Y-1)).Push(gtx.Ops).Pop()
+	fill(gtx, borderColor, image.Pt(size.X, 1), 0)
 	return layout.Dimensions{Size: size}
+}
+
+func (a *App) replyChain() (count int) {
+	for m := a.reply; m != nil && m.Reference != nil && count < 20; count++ {
+		id := m.Reference.MessageID
+		m = nil
+		for _, o := range a.messages {
+			if o.ID == id {
+				m = o
+				break
+			}
+		}
+	}
+	return count
+}
+
+func (a *App) threadOffer(gtx layout.Context, chain int) (op.CallOp, int) {
+	create := a.part("attached/thread")
+	if create.Clicked(gtx) {
+		a.post(func() {
+			if a.reply != nil {
+				id := a.reply.ID
+				a.cancelCompose()
+				a.threading, a.focus = id, true
+			}
+		})
+	}
+	record := op.Record(gtx.Ops)
+	dims := layout.Inset{Top: 8, Bottom: 8, Left: 16, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return a.label(gtx, 14, textColor, font.Normal, 1, "Want to make it easier to follow this chain of "+strconv.Itoa(chain)+" replies?")
+			}),
+			layout.Rigid(layout.Spacer{Width: 8}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return clickable(gtx, create, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min = image.Point{}
+					return a.label(gtx, 14, linkColor, font.Medium, 1, "Create Thread")
+				})
+			}),
+		)
+	})
+	return record.Stop(), dims.Size.Y
 }

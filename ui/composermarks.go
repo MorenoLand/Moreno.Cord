@@ -25,6 +25,7 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 	dims := editor.Layout(gtx)
 	call := record.Stop()
 	text := a.composer.Text()
+	a.needFaces(text)
 	var found []widget.Region
 	paintRange := func(from, to int, each func(image.Rectangle)) {
 		found = a.composer.Regions(utf8.RuneCountInString(text[:from]), utf8.RuneCountInString(text[:to]), found[:0])

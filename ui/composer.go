@@ -105,6 +105,7 @@ func (a *App) send(content string) {
 	if a.reply != nil {
 		reply = a.reply.ID
 	}
+	quiet := a.quiet
 	a.composer.SetText("")
 	a.chatError, a.sentTyping, a.reply, a.files = "", time.Time{}, nil, nil
 	a.list.Position.BeforeEnd = false
@@ -118,7 +119,7 @@ func (a *App) send(content string) {
 		a.uploads = append(a.uploads, progress)
 	}
 	go func() {
-		err := c.Send(id, content, reply, sending)
+		err := c.Send(id, content, reply, sending, quiet)
 		a.post(func() {
 			a.uploads = slices.DeleteFunc(a.uploads, func(o *upload) bool { return o == progress })
 			if err == nil || progress != nil && progress.cancelled.Load() {
@@ -270,7 +271,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			if !a.canSend && !a.fetching {
 				hint = "You can't send messages here"
 			}
-			editor := material.Editor(a.theme, &a.composer, hint)
+			editor := material.Editor(a.theme, &a.composer, "")
 			editor.HintColor, editor.TextSize = mutedColor, 15
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -280,6 +281,13 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Top: 18, Bottom: 18, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						if a.composer.Len() == 0 {
+							ghost := material.Label(a.theme, editor.TextSize, hint)
+							ghost.Color, ghost.MaxLines = mutedColor, 1
+							record := op.Record(gtx.Ops)
+							ghost.Layout(gtx)
+							defer record.Stop().Add(gtx.Ops)
+						}
 						return a.textTarget(func(gtx layout.Context) layout.Dimensions { return a.composerText(gtx, editor) })(gtx)
 					})
 				}),

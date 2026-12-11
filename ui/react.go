@@ -189,7 +189,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			a.startReport(m)
 		case menuReply:
 			a.cancelCompose()
-			a.reply, a.focus, a.message = m, true, nil
+			a.reply, a.focus, a.message, a.quiet = m, true, nil, a.client.QuietReplies.Load()
 		case menuThread:
 			a.cancelCompose()
 			a.threading, a.focus, a.message = id, true, nil

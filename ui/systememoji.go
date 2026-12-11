@@ -10,8 +10,11 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime/debug"
+	"slices"
 	"sort"
 	"sync"
+	"time"
 
 	"gioui.org/op/paint"
 	"github.com/go-text/typesetting/di"
@@ -27,16 +30,18 @@ const systemEmoji = "system-emoji:"
 type colorFont struct {
 	face   *font.Face
 	colr   []byte
+	colors []color.NRGBA
+	idle   *time.Timer
 	shaper shaping.HarfbuzzShaper
-	turn   sync.Mutex
 }
 
-var windowsEmoji = sync.OnceValues(func() (*colorFont, error) {
+var emojiFont struct {
+	sync.Mutex
+	font *colorFont
+}
+
+func loadEmojiFont() (*colorFont, error) {
 	data, err := os.ReadFile(filepath.Join(os.Getenv("WINDIR"), "Fonts", "seguiemj.ttf"))
-	if err != nil {
-		return nil, err
-	}
-	face, err := font.ParseTTF(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
@@ -45,11 +50,39 @@ var windowsEmoji = sync.OnceValues(func() (*colorFont, error) {
 		return nil, err
 	}
 	colr, err := loader.RawTable(opentype.MustNewTag("COLR"))
-	if err != nil || len(colr) < 14 || len(face.CPAL) == 0 {
+	if err != nil || len(colr) < 14 {
 		return nil, errors.New("emoji: no colour layers")
 	}
-	return &colorFont{face: face, colr: colr}, nil
-})
+	cpal, err := loader.RawTable(opentype.MustNewTag("CPAL"))
+	if err != nil || len(cpal) < 14 {
+		return nil, errors.New("emoji: no palette")
+	}
+	u16, u32 := binary.BigEndian.Uint16, binary.BigEndian.Uint32
+	first := int(u32(cpal[8:])) + int(u16(cpal[12:]))*4
+	colors := make([]color.NRGBA, u16(cpal[2:]))
+	for i := range colors {
+		if at := first + i*4; at+4 <= len(cpal) {
+			colors[i] = color.NRGBA{cpal[at+2], cpal[at+1], cpal[at], cpal[at+3]}
+		}
+	}
+	for i := range int(u16(data[4:])) {
+		if tag := data[12+i*16 : 16+i*16]; string(tag) == "COLR" {
+			copy(tag, "zzzz")
+		}
+	}
+	face, err := font.ParseTTF(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	return &colorFont{face: face, colr: slices.Clone(colr), colors: colors, idle: time.AfterFunc(time.Hour, dropEmojiFont)}, nil
+}
+
+func dropEmojiFont() {
+	emojiFont.Lock()
+	emojiFont.font = nil
+	emojiFont.Unlock()
+	debug.FreeOSMemory()
+}
 
 func (f *colorFont) layers(gid uint16) (out [][2]uint16) {
 	u16, u32 := binary.BigEndian.Uint16, binary.BigEndian.Uint32
@@ -66,12 +99,17 @@ func (f *colorFont) layers(gid uint16) (out [][2]uint16) {
 }
 
 func drawSystemEmoji(cluster string) ([]paint.ImageOp, error) {
-	f, err := windowsEmoji()
-	if err != nil {
-		return nil, err
+	emojiFont.Lock()
+	defer emojiFont.Unlock()
+	if emojiFont.font == nil {
+		loaded, err := loadEmojiFont()
+		if err != nil {
+			return nil, err
+		}
+		emojiFont.font = loaded
 	}
-	f.turn.Lock()
-	defer f.turn.Unlock()
+	f := emojiFont.font
+	f.idle.Reset(20 * time.Second)
 	text := []rune(cluster)
 	shaped := f.shaper.Shape(shaping.Input{Text: text, RunEnd: len(text), Direction: di.DirectionLTR, Face: f.face, Size: fixed.I(96)})
 	if len(shaped.Glyphs) == 0 {
@@ -104,9 +142,8 @@ func drawSystemEmoji(cluster string) ([]paint.ImageOp, error) {
 	out := image.NewRGBA(image.Rect(0, 0, edge, edge))
 	for i, l := range layers {
 		fill := color.NRGBA{255, 255, 255, 255}
-		if int(l[1]) < len(f.face.CPAL[0]) {
-			c := f.face.CPAL[0][l[1]]
-			fill = color.NRGBA{c.Red, c.Green, c.Blue, c.Alpha}
+		if int(l[1]) < len(f.colors) {
+			fill = f.colors[l[1]]
 		}
 		z := vector.NewRasterizer(edge, edge)
 		z.DrawOp = draw.Over

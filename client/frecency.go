@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"math"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/diamondburned/arikawa/v3/api"
@@ -60,16 +61,16 @@ func frecency(total uint64, recent []uint64, now time.Time) float64 {
 	return math.Ceil(float64(total) * sum / float64(len(recent)))
 }
 
-func (c *Client) Frequent() (emojis, reactions []string, err error) {
+func (c *Client) Frequent() (emojis, reactions, stickers []string, err error) {
 	var out struct {
 		Settings string `json:"settings"`
 	}
 	if err = c.RequestJSON(&out, "GET", api.EndpointMe+"/settings-proto/2"); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	data, err := base64.StdEncoding.DecodeString(out.Settings)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	now := time.Now()
 	ranked := func(table []byte) (keys []string) {
@@ -81,9 +82,11 @@ func (c *Client) Frequent() (emojis, reactions []string, err error) {
 			var key string
 			var total uint64
 			var recent []uint64
-			fields(entry, func(num protowire.Number, value []byte, _ uint64) {
+			fields(entry, func(num protowire.Number, value []byte, id uint64) {
 				if num == 1 {
-					key = string(value)
+					if key = string(value); value == nil {
+						key = strconv.FormatUint(id, 10)
+					}
 					return
 				}
 				fields(value, func(num protowire.Number, packed []byte, number uint64) {
@@ -114,11 +117,13 @@ func (c *Client) Frequent() (emojis, reactions []string, err error) {
 	}
 	fields(data, func(num protowire.Number, value []byte, _ uint64) {
 		switch num {
+		case 4:
+			stickers = ranked(value)
 		case 6:
 			emojis = ranked(value)
 		case 13:
 			reactions = ranked(value)
 		}
 	})
-	return emojis, reactions, nil
+	return emojis, reactions, stickers, nil
 }

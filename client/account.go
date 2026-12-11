@@ -3,7 +3,6 @@ package client
 import (
 	"encoding/json"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -174,13 +173,6 @@ func (c *Client) GIFs(query string) ([]Pick, error) {
 		list = append(list, Pick{Name: g.Title, Image: image, URL: g.URL})
 	}
 	return list, nil
-}
-
-func (c *Client) Stickers() []Pick {
-	var list []Pick
-	c.stickers.Range(func(_, v any) bool { list = append(list, v.(Pick)); return true })
-	slices.SortFunc(list, func(a, b Pick) int { return strings.Compare(a.Name, b.Name) })
-	return list
 }
 
 func (c *Client) SendSticker(channelID discord.ChannelID, id string) error {

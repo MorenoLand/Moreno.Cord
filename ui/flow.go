@@ -111,6 +111,9 @@ func tokenize(spans []span) []token {
 }
 
 func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines int, spans []span, clicks map[int]*widget.Clickable, activate func(url string)) layout.Dimensions {
+	for _, s := range spans {
+		a.needFaces(s.text)
+	}
 	maxWidth, minWidth := gtx.Constraints.Max.X, gtx.Constraints.Min.X
 	space := gtx.Sp(size) * 5 / 18
 	var line []piece

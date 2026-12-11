@@ -238,3 +238,20 @@ func (a *App) appBadge(gtx layout.Context, bot bool) layout.Dimensions {
 		})
 	})
 }
+
+func (a *App) opBadge(gtx layout.Context, author discord.UserID) layout.Dimensions {
+	if a.client.ForumOf(a.channel) == 0 {
+		return layout.Dimensions{}
+	}
+	if ch, err := a.client.Cabinet.Channel(a.channel); err != nil || ch.OwnerID != author {
+		return layout.Dimensions{}
+	}
+	gtx.Constraints.Min = image.Point{}
+	return layout.Inset{Left: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return background(gtx, opColor, 4, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: 4, Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return a.label(gtx, 10, accentColor, font.Bold, 1, "OP")
+			})
+		})
+	})
+}

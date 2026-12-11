@@ -46,11 +46,11 @@ type Member struct {
 	Owner        bool
 }
 
-func (c *Client) Send(channelID discord.ChannelID, content string, reply discord.MessageID, files []File) error {
+func (c *Client) Send(channelID discord.ChannelID, content string, reply discord.MessageID, files []File, silent ...bool) error {
 	data := api.SendMessageData{Content: content}
 	if reply.IsValid() {
 		data.Reference = &discord.MessageReference{MessageID: reply}
-		if c.QuietReplies.Load() {
+		if len(silent) > 0 && silent[0] || len(silent) == 0 && c.QuietReplies.Load() {
 			data.AllowedMentions = &api.AllowedMentions{Parse: []api.AllowedMentionType{api.AllowUserMention, api.AllowRoleMention, api.AllowEveryoneMention}, RepliedUser: option.False}
 		}
 	}
@@ -181,6 +181,19 @@ func (c *Client) Posts(forumID discord.ChannelID, byCreation bool) ([]Post, []Ta
 					p.EmojiImage = r.Emoji.EmojiURL() + "?size=48"
 				}
 			}
+		}
+		if d := forum.DefaultReactionEmoji; p.Emoji == "" && d != nil {
+			e := discord.Emoji{Name: "x"}
+			if d.EmojiName != nil {
+				e.Name = *d.EmojiName
+			}
+			if d.EmojiID.IsValid() {
+				e.ID = d.EmojiID
+			}
+			if e.ID.IsValid() {
+				p.EmojiImage = e.EmojiURL() + "?size=48"
+			}
+			p.Reaction, p.Emoji = e.Name, e.APIString()
 		}
 		posts[i] = p
 	}

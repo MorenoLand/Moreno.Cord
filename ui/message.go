@@ -62,7 +62,7 @@ func (a *App) wrap(m discord.Message) *message {
 
 func (a *App) messageRow(gtx layout.Context, i int) layout.Dimensions {
 	if a.split.IsValid() && discord.ChannelID(a.messages[i].ID) == a.channel {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.postHeader), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.markedRow(gtx, i) }), layout.Rigid(a.postActions))
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.postHeader), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.markedRow(gtx, i) }), layout.Rigid(a.rule(1, borderColor)), layout.Rigid(a.postActions), layout.Rigid(a.rule(8, activeColor)), layout.Rigid(a.startConversation))
 	}
 	if i == 0 && a.complete && a.chatError == "" {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.welcome), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.markedRow(gtx, i) }))
@@ -93,7 +93,7 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	}
 	grouped := i > 0 && a.messages[i-1].Author.ID == m.Author.ID && (a.messages[i-1].Type == discord.DefaultMessage || a.messages[i-1].Type == discord.InlinedReplyMessage) && m.ReferencedMessage == nil && m.Timestamp.Time().Sub(a.messages[i-1].Timestamp.Time()) < 7*time.Minute
 	day := i == 0 || m.Timestamp.Time().Local().Format(time.DateOnly) != a.messages[i-1].Timestamp.Time().Local().Format(time.DateOnly)
-	grouped = grouped && !day
+	grouped = grouped && !day && !(a.split.IsValid() && discord.ChannelID(a.messages[i-1].ID) == a.channel)
 	margin, pad := unit.Dp(12), unit.Dp(2)
 	if grouped {
 		margin, pad = 0, 1
@@ -182,7 +182,7 @@ func (a *App) act(gtx layout.Context, m *message) {
 	}
 	if m.actions[actReply].Clicked(gtx) {
 		a.cancelCompose()
-		a.reply, a.focus = m, true
+		a.reply, a.focus, a.quiet = m, true, a.client.QuietReplies.Load()
 	}
 	if m.actions[actMore].Clicked(gtx) {
 		a.post(func() { a.openMessageMenu(m) })
@@ -237,6 +237,7 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 							})
 						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, m.Author.Bot) }),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.opBadge(gtx, m.Author.ID) }),
 					)
 				}),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -632,4 +633,14 @@ func (a *App) nameColor(m *message) color.NRGBA {
 		}
 	}
 	return brightColor
+}
+
+func (a *App) rule(height unit.Dp, c color.NRGBA) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(height))
+			fill(gtx, c, size, 0)
+			return layout.Dimensions{Size: size}
+		})
+	}
 }

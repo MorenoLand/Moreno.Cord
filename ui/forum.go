@@ -519,6 +519,9 @@ func (a *App) postReaction(gtx layout.Context, p client.Post) layout.Dimensions 
 						}),
 						layout.Rigid(layout.Spacer{Width: 5}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if p.Reactions == 0 {
+								return layout.Dimensions{}
+							}
 							return a.label(gtx, 12, textColor, font.Medium, 1, strconv.Itoa(p.Reactions))
 						}),
 					)
@@ -576,20 +579,84 @@ func (a *App) postActions(gtx layout.Context) layout.Dimensions {
 	}
 	text := "Follow"
 	if following {
-		text = "✓ Following"
+		text = "Following"
 	}
-	pill := func(click *widget.Clickable, label string) layout.FlexChild {
+	pill := func(click *widget.Clickable, icon, label string) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min = image.Point{}
 					return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Left: 12, Right: 12, Top: 7, Bottom: 7}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, textColor, font.Medium, 1, label) })
+						return layout.Inset{Left: 10, Right: 10, Top: 7, Bottom: 7}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							parts := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, icon, 18, textColor) })}
+							if label != "" {
+								parts = append(parts, layout.Rigid(layout.Spacer{Width: 6}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									gtx.Constraints.Min = image.Point{}
+									return a.label(gtx, 14, textColor, font.Medium, 1, label)
+								}))
+							}
+							return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
+						})
 					})
 				})
 			})
 		})
 	}
-	return layout.Inset{Left: 16, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{}.Layout(gtx, pill(react, "React to Post"), pill(follow, text), pill(link, "Copy Link"))
+	var post client.Post
+	for _, p := range a.posts {
+		if p.ID == id {
+			post = p
+		}
+	}
+	first := a.part("thread/default")
+	if post.Emoji != "" && first.Clicked(gtx) {
+		a.reactPost(post)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return layout.Inset{Left: 16, Right: 8, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if post.Emoji == "" {
+					return layout.Dimensions{}
+				}
+				return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return clickable(gtx, first, func(gtx layout.Context) layout.Dimensions { return a.postReaction(gtx, post) })
+				})
+			}),
+			pill(react, "ReactionIcon", "React to Post"),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
+			}),
+			pill(follow, "BellIcon", text), pill(link, "LinkIcon", ""))
+	})
+}
+
+func (a *App) startConversation(gtx layout.Context) layout.Dimensions {
+	ch, err := a.client.Cabinet.Channel(a.channel)
+	me, meErr := a.client.Cabinet.Me()
+	if len(a.messages) != 1 || a.composer.Len() > 0 || err != nil || meErr != nil || ch.OwnerID == me.ID {
+		return layout.Dimensions{}
+	}
+	return layout.Inset{Left: 16, Right: 16, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return background(gtx, activeColor, 8, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, twemoji("\U0001F44B"), "", 32, 0) }),
+					layout.Rigid(layout.Spacer{Width: 16}.Layout),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 16, brightColor, font.SemiBold, 1, "Start the conversation!")
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 14, textColor, font.Normal, 2, "Be the first to share what you think!")
+							}),
+						)
+					}),
+				)
+			})
+		})
 	})
 }
