@@ -58,13 +58,7 @@ func (a *App) hook(hwnd uintptr) {
 			a.post(func() { a.drop(files) })
 			return 0
 		}
-		if message == wmSize {
-			result, _, _ := callWindowProc.Call(previous, window, message, wparam, lparam)
-			squircle(window)
-			return result
-		}
 		if message == wmFrame {
-			squircle(window)
 			margins := [4]int32{0, 0, 1, 0}
 			extendFrame.Call(window, uintptr(unsafe.Pointer(&margins)))
 			for _, allowed := range []uintptr{wmDropFiles, wmCopyData, wmCopyGlobalData} {
