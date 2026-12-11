@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"image/color"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -152,32 +154,46 @@ func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
 	box := func(e *widget.Editor, hint string, eye bool) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return background(gtx, railColor, 3, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(40))
-				return layout.Inset{Left: 10, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min.Y = gtx.Dp(40)
-					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-							editor := material.Editor(a.theme, e, hint)
-							editor.HintColor, editor.TextSize, editor.Color = mutedColor, 16, textColor
-							gtx.Constraints.Min.Y = gtx.Dp(40)
-							return layout.W.Layout(gtx, editor.Layout)
-						}),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							if !eye {
-								return layout.Dimensions{}
-							}
-							if a.eyeClick.Clicked(gtx) {
-								a.showPassword = !a.showPassword
-								gtx.Execute(op.InvalidateCmd{})
-							}
-							name := "EyeIcon"
-							if a.showPassword {
-								name = "EyeSlashIcon"
-							}
-							return clickable(gtx, &a.eyeClick, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 20, mutedColor) })
-						}),
-					)
+			focus := a.part(fmt.Sprintf("login/%p", e))
+			if focus.Clicked(gtx) {
+				gtx.Execute(key.FocusCmd{Tag: e})
+			}
+			return focus.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				pointer.CursorText.Add(gtx.Ops)
+				return background(gtx, railColor, 3, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(40))
+					return layout.Inset{Left: 10, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min.Y = gtx.Dp(40)
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								editor := material.Editor(a.theme, e, hint)
+								editor.HintColor, editor.TextSize, editor.Color = mutedColor, 16, textColor
+								row := gtx.Dp(40)
+								gtx.Constraints.Min.Y = 0
+								record := op.Record(gtx.Ops)
+								dims := editor.Layout(gtx)
+								call := record.Stop()
+								shift := op.Offset(image.Pt(0, (row-dims.Size.Y)/2)).Push(gtx.Ops)
+								call.Add(gtx.Ops)
+								shift.Pop()
+								return layout.Dimensions{Size: image.Pt(dims.Size.X, row)}
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								if !eye {
+									return layout.Dimensions{}
+								}
+								if a.eyeClick.Clicked(gtx) {
+									a.showPassword = !a.showPassword
+									gtx.Execute(op.InvalidateCmd{})
+								}
+								name := "EyeIcon"
+								if a.showPassword {
+									name = "EyeSlashIcon"
+								}
+								return clickable(gtx, &a.eyeClick, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 20, mutedColor) })
+							}),
+						)
+					})
 				})
 			})
 		})

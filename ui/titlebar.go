@@ -186,7 +186,9 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 		}
 		parts = append(parts, button(&a.inboxClick, iconInbox, 36, 19, railColor), button(&a.helpClick, iconHelp, 36, 19, railColor))
 	}
-	parts = append(parts, button(&a.minClick, iconMin, 46, 16, hoverColor), button(&a.maxClick, maximize, 46, 13, hoverColor), button(&a.closeClick, iconClose, 46, 17, alertColor))
+	if windowControls {
+		parts = append(parts, button(&a.minClick, iconMin, 46, 16, hoverColor), button(&a.maxClick, maximize, 46, 13, hoverColor), button(&a.closeClick, iconClose, 46, 17, alertColor))
+	}
 	return layout.Flex{}.Layout(gtx, parts...)
 }
 
