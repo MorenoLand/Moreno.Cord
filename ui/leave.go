@@ -55,6 +55,7 @@ type leaving struct {
 	dialogClose                                   widget.Clickable
 	silent                                        widget.Bool
 	lengthLimit
+	textPick
 }
 
 func (a *App) trackMouse(gtx layout.Context) {

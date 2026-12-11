@@ -321,6 +321,7 @@ func (a *App) layout(gtx layout.Context) {
 	a.trackShift(gtx)
 	gtx.Metric.PxPerSp = gtx.Metric.PxPerSp * 16 / 15
 	fill(gtx, chatColor, gtx.Constraints.Max, 0)
+	a.copyPick(gtx)
 	a.shortcuts(gtx)
 	event.Op(gtx.Ops, a)
 	defer a.trackMouse(gtx)

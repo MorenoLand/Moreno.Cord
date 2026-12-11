@@ -25,6 +25,7 @@ type span struct {
 	underline, strike bool
 	scale             float32
 	system            bool
+	alt               string
 }
 
 type token struct {
@@ -96,7 +97,7 @@ func tokenize(spans []span) []token {
 			case isEmoji(cluster):
 				emit(false, false)
 				t := token{span: s}
-				t.image = twemoji(cluster)
+				t.image, t.alt = twemoji(cluster), cluster
 				if s.system {
 					t.image = systemEmoji + cluster
 				}
@@ -118,6 +119,9 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 	space := gtx.Sp(size) * 5 / 18
 	var line []piece
 	x, y, width, lines, baseline := 0, 0, 0, 0, 0
+	mark := a.marking
+	a.marking = nil
+	var spaced []bool
 	flush := func() {
 		ascent, descent := 0, 0
 		for _, p := range line {
@@ -126,6 +130,11 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 		}
 		if len(line) == 0 {
 			ascent = gtx.Sp(size)
+		}
+		if mark != nil {
+			a.marking = mark
+			a.picks(gtx, size, line, spaced, y, ascent+descent, ascent)
+			a.marking = nil
 		}
 		for i, p := range line {
 			from, top := p.x, y+ascent-(p.dims.Size.Y-p.dims.Baseline)
@@ -165,7 +174,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 			p.call.Add(gtx.Ops)
 			offset.Pop()
 		}
-		y, x, line, baseline = y+ascent+descent, 0, line[:0], descent
+		y, x, line, baseline, spaced = y+ascent+descent, 0, line[:0], descent, spaced[:0]
 		lines++
 	}
 	for i, t := range tokenize(spans) {
@@ -181,6 +190,9 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 			local.Constraints = layout.Constraints{Max: image.Pt(maxWidth, 1<<20)}
 			dims := a.codeBlock(local, size, t.text, t.lang)
 			offset.Pop()
+			if mark != nil && mark.from.Y < y+dims.Size.Y && mark.to.Y > y {
+				mark.out.WriteString(t.text + "\n")
+			}
 			y, width = y+dims.Size.Y+gtx.Dp(6), max(width, dims.Size.X)
 			continue
 		}
@@ -232,20 +244,32 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 				}
 			}
 			if dims.Size.X > 0 {
-				line = append(line, piece{call, dims, x, t.span})
+				style := t.span
+				style.text = t.text
+				if t.image != "" {
+					style.text = t.alt
+				}
+				line, spaced = append(line, piece{call, dims, x, style}), append(spaced, false)
 				x += dims.Size.X
 				width = max(width, x)
 			}
 		}
 		if t.space {
 			x += space
+			if len(spaced) > 0 {
+				spaced[len(spaced)-1] = true
+			}
 		}
 		if t.newline {
 			flush()
+			if mark != nil && mark.from.Y < y && mark.to.Y >= y {
+				mark.out.WriteString("\n")
+			}
 		}
 	}
 	if len(line) > 0 {
 		flush()
 	}
+	a.marking = mark
 	return layout.Dimensions{Size: image.Pt(min(max(width, minWidth), maxWidth), y), Baseline: baseline}
 }

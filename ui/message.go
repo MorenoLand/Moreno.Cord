@@ -100,16 +100,17 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 		margin, pad = 0, 1
 	}
 	for {
-		e, ok := gtx.Event(pointer.Filter{Target: m, Kinds: pointer.Enter | pointer.Leave | pointer.Press})
+		e, ok := gtx.Event(pointer.Filter{Target: m, Kinds: pointer.Enter | pointer.Leave | pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel})
 		if !ok {
 			break
 		}
 		if e, ok := e.(pointer.Event); ok {
-			if e.Kind != pointer.Press {
+			a.pickPointer(m, e)
+			if e.Kind == pointer.Enter || e.Kind == pointer.Leave {
 				if m.hovered = e.Kind == pointer.Enter; m.hovered {
 					a.barOwner = m.ID
 				}
-			} else if e.Buttons.Contain(pointer.ButtonSecondary) {
+			} else if e.Kind == pointer.Press && e.Buttons.Contain(pointer.ButtonSecondary) {
 				a.post(func() { a.openMessageMenu(m) })
 			}
 		}
@@ -173,6 +174,10 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	pass.Pop()
 	area.Pop()
 	a.floatingBar(gtx, m, dims.Size)
+	if a.rowHeight == nil {
+		a.rowHeight, a.rowTop = map[discord.MessageID]int{}, map[discord.MessageID]int{}
+	}
+	a.rowHeight[m.ID], a.rowTop[m.ID] = dims.Size.Y+separator, separator
 	dims.Size.Y += separator
 	return dims
 }
@@ -202,7 +207,14 @@ func (a *App) act(gtx layout.Context, m *message) {
 
 func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.Dimensions {
 	var parts []layout.FlexChild
-	add := func(w layout.Widget) { parts = append(parts, layout.Rigid(w)) }
+	a.headHeight = 0
+	add := func(w layout.Widget) {
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			dims := w(gtx)
+			a.headHeight += dims.Size.Y
+			return dims
+		}))
+	}
 	line := func(size unit.Sp, s string) {
 		add(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, size, mutedColor, font.Normal, 1, s) })
 	}
@@ -265,6 +277,23 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 			if m.EditedTimestamp.IsValid() {
 				spans = append(spans[:len(spans):len(spans)], span{text: " (edited)", color: mutedColor})
 			}
+			origin := image.Pt(gtx.Dp(72), gtx.Dp(2))
+			if grouped {
+				origin.Y = gtx.Dp(1)
+			}
+			origin.Y += a.headHeight
+			mark := a.markFor(m.ID, origin)
+			a.marking = mark
+			defer func() {
+				a.marking = nil
+				if mark != nil {
+					if a.pickedText == nil {
+						a.pickedText = map[discord.MessageID]string{}
+					}
+					a.pickedText[m.ID] = mark.out.String()
+				}
+			}()
+			pointer.CursorText.Add(gtx.Ops)
 			return a.flow(gtx, 15, size, 0, spans, m.textClicks, func(url string) {
 				if strings.HasPrefix(url, spoilerLink) {
 					m.revealed[url] = true
