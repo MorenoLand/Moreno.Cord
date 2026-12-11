@@ -15,7 +15,7 @@ var trayIcon []byte
 
 const wmClose, wmPositioned, wmFrame, swHide, swShow, swRestore = 0x10, 0x47, 0x8001, 0, 5, 9
 
-const wmDropFiles = 0x233
+const wmDropFiles, wmCopyGlobalData, wmCopyData, allowMessage = 0x233, 0x49, 0x4A, 1
 
 var (
 	setWindowLong    = user32.NewProc("SetWindowLongPtrW")
@@ -24,6 +24,7 @@ var (
 	foregroundWindow = user32.NewProc("SetForegroundWindow")
 	isIconic         = user32.NewProc("IsIconic")
 	postMessage      = user32.NewProc("PostMessageW")
+	allowFilter      = user32.NewProc("ChangeWindowMessageFilterEx")
 	extendFrame      = windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmExtendFrameIntoClientArea")
 )
 
@@ -69,6 +70,9 @@ func (a *App) hook(hwnd uintptr) {
 		if message == wmFrame {
 			margins := [4]int32{0, 0, 1, 0}
 			extendFrame.Call(window, uintptr(unsafe.Pointer(&margins)))
+			for _, allowed := range []uintptr{wmDropFiles, wmCopyData, wmCopyGlobalData} {
+				allowFilter.Call(window, allowed, allowMessage, 0)
+			}
 			dragAcceptFiles.Call(window, 1)
 			return 0
 		}
