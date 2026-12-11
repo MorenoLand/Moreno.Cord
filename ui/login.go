@@ -147,7 +147,8 @@ func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
 						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 							editor := material.Editor(a.theme, e, hint)
 							editor.HintColor, editor.TextSize, editor.Color = mutedColor, 16, textColor
-							return editor.Layout(gtx)
+							gtx.Constraints.Min.Y = gtx.Dp(40)
+							return layout.W.Layout(gtx, editor.Layout)
 						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							if !eye {
