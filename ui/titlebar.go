@@ -94,10 +94,18 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 		a.window.Perform(system.ActionClose)
 	}
 	if a.backClick.Clicked(gtx) {
-		a.post(func() { a.travel(&a.back, &a.forward) })
+		if a.tabsOn() {
+			a.post(func() { a.tabStep(-1) })
+		} else {
+			a.post(func() { a.travel(&a.back, &a.forward) })
+		}
 	}
 	if a.forwardClick.Clicked(gtx) {
-		a.post(func() { a.travel(&a.forward, &a.back) })
+		if a.tabsOn() {
+			a.post(func() { a.tabStep(1) })
+		} else {
+			a.post(func() { a.travel(&a.forward, &a.back) })
+		}
 	}
 	height := gtx.Dp(32)
 	gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, height))
@@ -129,7 +137,11 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 				return layout.Dimensions{Size: size}
 			})
 		}
-		parts = append(parts, arrow(&a.backClick, iconBack, len(a.back) > 0), arrow(&a.forwardClick, iconForward, len(a.forward) > 0))
+		canBack, canForward := len(a.back) > 0, len(a.forward) > 0
+		if a.tabsOn() {
+			canBack, canForward = a.canTabBack(), a.canTabForward()
+		}
+		parts = append(parts, arrow(&a.backClick, iconBack, canBack), arrow(&a.forwardClick, iconForward, canForward))
 	}
 	parts = append(parts, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max

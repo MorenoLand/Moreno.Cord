@@ -585,6 +585,10 @@ func (a *App) channelRow(gtx layout.Context, ch client.Channel) layout.Dimension
 				if ch.Voice {
 					a.joinCall(ch.ID, ch.Name, false)
 				}
+				if a.ctrl && a.tabsOn() && !ch.Voice && !ch.Category {
+					a.tabOpen(place{a.guild, ch.ID}, false)
+					return
+				}
 				if ch.ID == a.channel {
 					return
 				}

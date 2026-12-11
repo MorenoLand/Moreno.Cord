@@ -324,6 +324,7 @@ func (a *App) layout(gtx layout.Context) {
 	fill(gtx, chatColor, gtx.Constraints.Max, 0)
 	a.copyPick(gtx)
 	a.shortcuts(gtx)
+	a.openTabKeys(gtx)
 	event.Op(gtx.Ops, a)
 	defer a.trackMouse(gtx)
 	if a.splashing() {
@@ -361,7 +362,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.memberMenuView),
 				layout.Expanded(a.eventsView),
 				layout.Expanded(a.serverSettingsView),
-				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.forwardView), layout.Expanded(a.viewerView), layout.Expanded(a.fileView),
+				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.forwardView), layout.Expanded(a.tabPickerView), layout.Expanded(a.viewerView), layout.Expanded(a.fileView),
 			)
 		}),
 	)

@@ -2,108 +2,432 @@ package ui
 
 import (
 	"image"
+	"slices"
+	"sort"
 	"strconv"
+	"strings"
 
 	"gioui.org/font"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/unit"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
 
 	"morenocord/client"
 )
 
-type tabItem struct {
-	guild   discord.GuildID
-	channel discord.ChannelID
-	name    string
-	icon    string
+const maxTabs, tabHistory = 9, 50
+
+type channelTab struct {
+	id      int
+	pinned  bool
+	entries []place
+	index   int
+}
+
+func (t *channelTab) at() place { return t.entries[t.index] }
+
+type savedTab struct {
+	Guild   discord.GuildID
+	Channel discord.ChannelID
+	Pinned  bool
 }
 
 type tabbing struct {
-	tabs  []tabItem
-	tabAt int
+	tabList   []channelTab
+	tabActive int
+	tabNext   int
+	tabOpener struct {
+		tab, opener int
+		survives    bool
+	}
+	tabClosed []place
+	tabSaved  string
+	tabDrag   struct {
+		id    int
+		start int
+		moved bool
+	}
+	ctrl       bool
+	tabPicking bool
+	tabQuery   widget.Editor
+	tabResults widget.List
+	tabScrim   widget.Clickable
+}
+
+type tabSave struct {
+	User   discord.UserID
+	Tabs   []savedTab
+	Active int
 }
 
 func (a *App) tabsOn() bool { return a.prefs.Tabs && a.client != nil }
 
-func (a *App) currentTab() tabItem {
-	t := tabItem{guild: a.guild, channel: a.channel, name: "Friends"}
-	if g, err := a.client.Cabinet.Guild(a.guild); err == nil && g.Icon != "" {
-		t.icon = g.IconURLWithType(discord.PNGImage) + "?size=64"
+func (a *App) tabNow() place { return place{a.guild, a.channel} }
+
+func (a *App) activeTab() *channelTab {
+	for i := range a.tabList {
+		if a.tabList[i].id == a.tabActive {
+			return &a.tabList[i]
+		}
 	}
-	if a.channel.IsValid() {
-		if ch, err := a.client.Cabinet.Channel(a.channel); err == nil {
-			t.name = ch.Name
-			if ch.GuildID.IsValid() {
-				t.name = "# " + ch.Name
-			} else if t.name == "" || ch.Type == discord.DirectMessage {
-				t.name = a.client.DirectName(ch)
+	return nil
+}
+
+func (a *App) newTabID() int {
+	a.tabNext++
+	return a.tabNext
+}
+
+func (a *App) tabLabel(p place) (name, icon string, voice bool) {
+	name = "Friends"
+	if g, err := a.client.Cabinet.Guild(p.guild); err == nil && p.guild.IsValid() {
+		if g.Icon != "" {
+			icon = g.IconURLWithType(discord.PNGImage) + "?size=64"
+		} else if !p.channel.IsValid() {
+			name = g.Name
+		}
+	}
+	if p.channel.IsValid() {
+		name = "unknown"
+		if ch, err := a.client.Cabinet.Channel(p.channel); err == nil {
+			name, voice = a.client.DirectName(ch), ch.Type == discord.GuildVoice || ch.Type == discord.GuildStageVoice
+			if !ch.GuildID.IsValid() && len(ch.DMRecipients) > 0 {
+				icon = client.AvatarURL(ch.DMRecipients[0])
 			}
 		}
 	}
-	return t
+	return name, icon, voice
 }
 
-func (a *App) syncTab() {
-	if len(a.tabs) == 0 {
-		a.tabs, a.tabAt = []tabItem{{}}, 0
+func (a *App) syncTabs() {
+	if len(a.tabList) == 0 {
+		a.restoreTabs()
 	}
-	a.tabAt = min(a.tabAt, len(a.tabs)-1)
-	a.tabs[a.tabAt] = a.currentTab()
+	if t := a.activeTab(); t != nil && t.at() != a.tabNow() {
+		a.tabNavigate(t, a.tabNow())
+	}
+	a.saveTabs()
 }
 
-func (a *App) newTab() {
-	a.syncTab()
-	a.tabs = append(a.tabs, a.tabs[a.tabAt])
-	a.tabAt = len(a.tabs) - 1
-	a.openSwitcher()
+func (a *App) restoreTabs() {
+	me, err := a.client.Cabinet.Me()
+	saved := a.prefs.TabStore
+	if err == nil && saved.User == me.ID {
+		for _, s := range saved.Tabs {
+			a.tabList = append(a.tabList, channelTab{id: a.newTabID(), pinned: s.Pinned, entries: []place{{s.Guild, s.Channel}}})
+		}
+		if saved.Active >= 0 && saved.Active < len(a.tabList) {
+			a.tabActive = a.tabList[saved.Active].id
+			if p := a.tabList[saved.Active].at(); p != a.tabNow() {
+				a.post(func() { a.restore(p) })
+			}
+			return
+		}
+	}
+	a.tabList = []channelTab{{id: a.newTabID(), entries: []place{a.tabNow()}}}
+	a.tabActive = a.tabList[0].id
 }
 
-func (a *App) openTab(i int) {
-	if i == a.tabAt || i >= len(a.tabs) {
+func (a *App) saveTabs() {
+	me, err := a.client.Cabinet.Me()
+	if err != nil {
 		return
 	}
-	a.tabAt = i
-	t := a.tabs[i]
-	if t.channel.IsValid() {
-		a.jump(client.Target{Guild: t.guild, Channel: t.channel})
-		return
+	store := tabSave{User: me.ID}
+	for i, t := range a.tabList {
+		store.Tabs = append(store.Tabs, savedTab{t.at().guild, t.at().channel, t.pinned})
+		if t.id == a.tabActive {
+			store.Active = i
+		}
 	}
-	if t.guild != a.guild || a.channel.IsValid() {
-		a.selectGuild(t.guild)
-		a.openChannel(0)
+	sig := strconv.Itoa(len(store.Tabs)) + ":" + strconv.Itoa(store.Active)
+	for _, s := range store.Tabs {
+		sig += "," + s.Guild.String() + "/" + s.Channel.String() + strconv.FormatBool(s.Pinned)
+	}
+	if sig != a.tabSaved {
+		a.tabSaved, a.prefs.TabStore = sig, store
+		a.prefs.save()
 	}
 }
 
-func (a *App) closeTab(i int) {
-	if len(a.tabs) < 2 || i >= len(a.tabs) {
+func (a *App) restore(p place) {
+	if p.guild != a.guild {
+		a.selectGuild(p.guild)
+	}
+	if p.channel != a.channel {
+		a.openChannel(p.channel)
+	}
+}
+
+func (a *App) tabUsed(p place) {
+	if !p.channel.IsValid() {
 		return
 	}
-	a.tabs = append(a.tabs[:i], a.tabs[i+1:]...)
-	switch {
-	case i < a.tabAt:
-		a.tabAt--
-	case i == a.tabAt:
-		a.tabAt = min(i, len(a.tabs)-1)
-		t := a.tabs[a.tabAt]
-		if t.channel.IsValid() {
-			a.jump(client.Target{Guild: t.guild, Channel: t.channel})
-		} else {
-			a.selectGuild(t.guild)
-			a.openChannel(0)
+	if a.prefs.TabUses == nil {
+		a.prefs.TabUses = map[discord.ChannelID]int{}
+	}
+	a.prefs.TabUses[p.channel]++
+	a.tabClosed = slices.DeleteFunc(a.tabClosed, func(c place) bool { return c.channel == p.channel })
+}
+
+func (a *App) tabPush(t *channelTab, p place) {
+	entries := append(slices.Clone(t.entries[:t.index+1]), p)
+	if len(entries) > tabHistory {
+		entries = entries[len(entries)-tabHistory:]
+	}
+	t.entries, t.index = entries, len(entries)-1
+	a.tabUsed(p)
+}
+
+func (a *App) tabNavigate(t *channelTab, p place) {
+	if !t.pinned {
+		a.tabPush(t, p)
+		return
+	}
+	for i := range a.tabList {
+		if a.tabList[i].at() == p {
+			a.tabActive = a.tabList[i].id
+			return
+		}
+	}
+	if len(a.tabList) >= maxTabs {
+		t.pinned = false
+		a.tabOrder()
+		a.tabPush(t, p)
+		return
+	}
+	from := t.id
+	a.tabOpen(p, false)
+	a.tabOpener.tab, a.tabOpener.opener, a.tabOpener.survives = a.tabActive, from, true
+}
+
+func (a *App) tabOrder() {
+	sort.SliceStable(a.tabList, func(i, j int) bool { return a.tabList[i].pinned && !a.tabList[j].pinned })
+}
+
+func (a *App) tabOpen(p place, background bool) {
+	if len(a.tabList) >= maxTabs {
+		return
+	}
+	a.syncTabs()
+	src := a.activeTab()
+	tab := channelTab{id: a.newTabID()}
+	if src != nil {
+		from := max(src.index-10, 0)
+		tab.entries = slices.Clone(src.entries[from : src.index+1])
+	}
+	if len(tab.entries) == 0 || tab.entries[len(tab.entries)-1] != p {
+		tab.entries = append(tab.entries, p)
+	}
+	tab.index = len(tab.entries) - 1
+	a.tabList = append(a.tabList, tab)
+	a.tabUsed(p)
+	if background {
+		return
+	}
+	if src != nil {
+		a.tabOpener.tab, a.tabOpener.opener, a.tabOpener.survives = tab.id, src.id, false
+	}
+	a.tabActive = tab.id
+	a.restore(p)
+}
+
+func (a *App) tabSwitch(id int) {
+	if id == a.tabActive {
+		return
+	}
+	for i := range a.tabList {
+		if a.tabList[i].id == id {
+			if o := a.tabOpener; o.tab != 0 {
+				cur := a.tabActive == o.tab
+				if !(cur && id == o.opener && o.survives || !cur && a.tabActive == o.opener && id == o.tab) {
+					a.tabOpener.tab = 0
+				}
+			}
+			a.tabActive = id
+			a.restore(a.tabList[i].at())
+			return
 		}
 	}
 }
 
-func (a *App) tabStrip(gtx layout.Context) layout.Dimensions {
-	a.syncTab()
-	size := gtx.Constraints.Max
-	height := gtx.Dp(30)
-	var parts []layout.FlexChild
-	search, plus := a.part("tabs/search"), a.part("tabs/new")
-	if search.Clicked(gtx) || plus.Clicked(gtx) {
-		a.post(a.newTab)
+func (a *App) tabClose(id int) {
+	at := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id })
+	if at < 0 || len(a.tabList) == 1 {
+		return
 	}
+	closing := a.tabList[at]
+	var next int
+	if id == a.tabActive {
+		link := 0
+		switch o := a.tabOpener; {
+		case o.tab == id:
+			link = o.opener
+		case o.opener == id:
+			link = o.tab
+		}
+		order := append(slices.Clone(a.tabList[at+1:]), reverse(a.tabList[:at])...)
+		next = order[0].id
+		for _, t := range order {
+			if t.id == link {
+				next = t.id
+			}
+		}
+	}
+	a.tabList = slices.Delete(a.tabList, at, at+1)
+	a.tabForget(closing)
+	if next != 0 {
+		a.tabActive = next
+		a.restore(a.activeTab().at())
+	}
+}
+
+func reverse(list []channelTab) []channelTab {
+	out := slices.Clone(list)
+	slices.Reverse(out)
+	return out
+}
+
+func (a *App) tabForget(t channelTab) {
+	if p := t.at(); p.channel.IsValid() {
+		a.tabClosed = append([]place{p}, slices.DeleteFunc(a.tabClosed, func(c place) bool { return c.channel == p.channel })...)
+		a.tabClosed = a.tabClosed[:min(len(a.tabClosed), 10)]
+	}
+	if a.tabOpener.tab == t.id || a.tabOpener.opener == t.id {
+		a.tabOpener.tab = 0
+	}
+}
+
+func (a *App) tabCloseMany(id int, right bool) {
+	at := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id })
+	if at < 0 {
+		return
+	}
+	var keep []channelTab
+	for i, t := range a.tabList {
+		if t.pinned || i == at || right && i < at {
+			keep = append(keep, t)
+			continue
+		}
+		a.tabForget(t)
+	}
+	a.tabList = keep
+	if !slices.ContainsFunc(keep, func(t channelTab) bool { return t.id == a.tabActive }) {
+		a.tabActive = id
+		a.restore(a.activeTab().at())
+	}
+}
+
+func (a *App) tabClosable(id int, right bool) int {
+	at, n := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id }), 0
+	for i, t := range a.tabList {
+		if !t.pinned && i != at && (!right || i > at) {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *App) tabPin(id int, pinned bool) {
+	for i := range a.tabList {
+		if a.tabList[i].id == id && a.tabList[i].pinned != pinned {
+			t := a.tabList[i]
+			t.pinned = pinned
+			rest := slices.Delete(slices.Clone(a.tabList), i, i+1)
+			count := 0
+			for _, o := range rest {
+				if o.pinned {
+					count++
+				}
+			}
+			a.tabList = append(rest[:count], append([]channelTab{t}, rest[count:]...)...)
+			return
+		}
+	}
+}
+
+func (a *App) tabMove(id, to int) {
+	from := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id })
+	if from < 0 {
+		return
+	}
+	pinned := 0
+	for _, t := range a.tabList {
+		if t.pinned {
+			pinned++
+		}
+	}
+	lo, hi := pinned, len(a.tabList)-1
+	if a.tabList[from].pinned {
+		lo, hi = 0, pinned-1
+	}
+	to = max(lo, min(to, hi))
+	if to == from {
+		return
+	}
+	t := a.tabList[from]
+	rest := slices.Delete(slices.Clone(a.tabList), from, from+1)
+	a.tabList = slices.Insert(rest, to, t)
+}
+
+func (a *App) tabStep(d int) {
+	if t := a.activeTab(); t != nil && t.index+d >= 0 && t.index+d < len(t.entries) {
+		t.index += d
+		a.tabOpener.tab = 0
+		a.restore(t.at())
+	}
+}
+
+func (a *App) tabCycle(d int) {
+	if at := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == a.tabActive }); at >= 0 && len(a.tabList) > 1 {
+		a.tabSwitch(a.tabList[(at+d+len(a.tabList))%len(a.tabList)].id)
+	}
+}
+
+func (a *App) canTabBack() bool {
+	t := a.activeTab()
+	return t != nil && t.index > 0
+}
+
+func (a *App) canTabForward() bool {
+	t := a.activeTab()
+	return t != nil && t.index < len(t.entries)-1
+}
+
+func (a *App) openPicker() {
+	a.tabPicking = true
+	a.tabQuery.SingleLine = true
+	a.tabQuery.SetText("")
+	a.tabResults.Axis = layout.Vertical
+	a.grab = true
+}
+
+func (a *App) tabStrip(gtx layout.Context) layout.Dimensions {
+	a.syncTabs()
+	size := gtx.Constraints.Max
+	height := gtx.Dp(32)
+	gap := gtx.Dp(8)
+	search, plus := a.part("tabs/search"), a.part("tabs/new")
+	if search.Clicked(gtx) {
+		a.post(a.openSwitcher)
+	}
+	if plus.Clicked(gtx) && len(a.tabList) < maxTabs {
+		a.post(func() {
+			if a.tabPicking {
+				a.tabPicking = false
+			} else {
+				a.openPicker()
+			}
+		})
+	}
+	var parts []layout.FlexChild
 	parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		return clickable(gtx, search, func(gtx layout.Context) layout.Dimensions {
 			box := image.Pt(gtx.Dp(36), size.Y)
@@ -114,67 +438,407 @@ func (a *App) tabStrip(gtx layout.Context) layout.Dimensions {
 			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "MagnifyingGlassIcon", 18, mutedColor) })
 		})
 	}))
-	room := size.X - gtx.Dp(36+36)
-	width := min(gtx.Dp(236), room/max(len(a.tabs), 1))
-	for i := range a.tabs {
-		t := a.tabs[i]
-		pick, shut := a.part("tabs/pick/"+strconv.Itoa(i)), a.part("tabs/close/"+strconv.Itoa(i))
-		if shut.Clicked(gtx) {
-			a.post(func() { a.closeTab(i) })
-		} else if pick.Clicked(gtx) {
-			a.post(func() { a.openTab(i) })
-		}
-		active := i == a.tabAt
+	room := size.X - gtx.Dp(36+32) - gap
+	count := len(a.tabList)
+	each := min(gtx.Dp(240), (room-gap*(count-1))/max(count, 1))
+	for i := range a.tabList {
+		id := a.tabList[i].id
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints = layout.Exact(image.Pt(width, size.Y))
+			gtx.Constraints = layout.Exact(image.Pt(each+gap, size.Y))
 			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				box := image.Pt(width-gtx.Dp(4), height)
-				gtx.Constraints = layout.Exact(box)
-				return clickable(gtx, pick, func(gtx layout.Context) layout.Dimensions {
-					switch {
-					case active:
-						fill(gtx, rgb(0x35363c), box, gtx.Dp(6))
-					case pick.Hovered():
-						fill(gtx, hoverColor, box, gtx.Dp(6))
-					}
-					return layout.Inset{Left: 10, Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min.Y = height
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								if t.icon == "" {
-									return layout.Dimensions{}
-								}
-								return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, t.icon, t.name, 16, 4) })
-							}),
-							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-								fg := mutedColor
-								if active || pick.Hovered() {
-									fg = brightColor
-								}
-								return a.label(gtx, 13, fg, font.Medium, 1, t.name)
-							}),
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								if len(a.tabs) < 2 || !active && !pick.Hovered() && !shut.Hovered() {
-									return layout.Dimensions{}
-								}
-								return clickable(gtx, shut, func(gtx layout.Context) layout.Dimensions {
-									return layout.UniformInset(5).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "XSmallIcon", 14, mutedColor) })
-								})
-							}),
-						)
-					})
-				})
+				return a.tabItem(gtx, id, i, image.Pt(each, height))
 			})
 		}))
 	}
 	parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return clickable(gtx, plus, func(gtx layout.Context) layout.Dimensions {
-			box := image.Pt(gtx.Dp(36), size.Y)
-			gtx.Constraints = layout.Exact(box)
-			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "PlusLargeIcon", 18, mutedColor) })
+		box := image.Pt(gtx.Dp(32), size.Y)
+		gtx.Constraints = layout.Exact(box)
+		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(28), gtx.Dp(28)))
+			if len(a.tabList) >= maxTabs {
+				gtx = gtx.Disabled()
+			}
+			return clickable(gtx, plus, func(gtx layout.Context) layout.Dimensions {
+				if plus.Hovered() || a.tabPicking {
+					fill(gtx, hoverColor, gtx.Constraints.Max, gtx.Dp(6))
+				}
+				return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "PlusLargeIcon", 16, mutedColor) })
+			})
 		})
 	}))
-	defer op.Offset(image.Point{}).Push(gtx.Ops).Pop()
 	layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
 	return layout.Dimensions{Size: size}
+}
+
+func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout.Dimensions {
+	t := a.tabList[index]
+	name, icon, voice := a.tabLabel(t.at())
+	active := id == a.tabActive
+	pick, shut := a.part("tabs/pick/"+strconv.Itoa(id)), a.part("tabs/close/"+strconv.Itoa(id))
+	if shut.Clicked(gtx) {
+		if t.pinned {
+			a.menu, a.menuAt = &target{tabID: id}, a.mouse
+		} else {
+			a.post(func() { a.tabClose(id) })
+		}
+	} else if pick.Clicked(gtx) {
+		a.post(func() { a.tabSwitch(id) })
+	}
+	gtx.Constraints = layout.Exact(box)
+	wide := box.X
+	dims := clickable(gtx, pick, func(gtx layout.Context) layout.Dimensions {
+		switch {
+		case active:
+			fill(gtx, menuEdge, box, gtx.Dp(6))
+			defer op.Offset(image.Pt(gtx.Dp(1), gtx.Dp(1))).Push(gtx.Ops).Pop()
+			fill(gtx, rgb(0x2b2d31), box.Sub(image.Pt(gtx.Dp(2), gtx.Dp(2))), gtx.Dp(5))
+			defer op.Offset(image.Pt(-gtx.Dp(1), -gtx.Dp(1))).Push(gtx.Ops).Pop()
+		case pick.Hovered() || shut.Hovered():
+			fill(gtx, hoverColor, box, gtx.Dp(6))
+		}
+		hot := pick.Hovered() || shut.Hovered()
+		return layout.Inset{Left: 8, Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.Y = box.Y
+			fg := mutedColor
+			if active || hot {
+				fg = brightColor
+			}
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					switch {
+					case t.pinned:
+						return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "PinIcon", 16, fg) })
+					case icon != "":
+						radius := unit.Dp(4)
+						if t.at().guild == 0 {
+							radius = 8
+						}
+						return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, icon, name, 16, radius) })
+					case t.at().guild == 0 && !t.at().channel.IsValid():
+						return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "FriendsIcon", 16, fg) })
+					case t.at().guild.IsValid():
+						return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							side := gtx.Dp(16)
+							fill(gtx, accentColor, image.Pt(side, side), gtx.Dp(4))
+							return layout.Dimensions{Size: image.Pt(side, side)}
+						})
+					}
+					return layout.Dimensions{}
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if !t.at().guild.IsValid() || !t.at().channel.IsValid() {
+						return layout.Dimensions{}
+					}
+					glyphName := "TextIcon"
+					if voice {
+						glyphName = "VoiceNormalIcon"
+					}
+					return layout.Inset{Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, glyphName, 12, mutedColor) })
+				}),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 14, fg, font.Medium, 1, name)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					if !hot || wide < gtx.Dp(56) {
+						return layout.Dimensions{}
+					}
+					glyphName := "XSmallIcon"
+					if t.pinned {
+						glyphName = "MoreHorizontalIcon"
+					}
+					return clickable(gtx, shut, func(gtx layout.Context) layout.Dimensions {
+						side := gtx.Dp(24)
+						if shut.Hovered() {
+							fill(gtx, hoverColor, image.Pt(side, side), gtx.Dp(4))
+						}
+						gtx.Constraints = layout.Exact(image.Pt(side, side))
+						return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, glyphName, 16, mutedColor) })
+					})
+				}),
+			)
+		})
+	})
+	a.tabPointer(gtx, id, index, box)
+	if index > 0 && !active && id != a.tabActive && !pick.Hovered() && a.tabList[index-1].id != a.tabActive {
+		defer op.Offset(image.Pt(-gtx.Dp(4), (box.Y-gtx.Dp(24))/2)).Push(gtx.Ops).Pop()
+		fill(gtx, borderColor, image.Pt(1, gtx.Dp(24)), 0)
+	}
+	return dims
+}
+
+func (a *App) tabPointer(gtx layout.Context, id, index int, box image.Point) {
+	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
+	defer clip.Rect{Max: box}.Push(gtx.Ops).Pop()
+	tag := &a.tabList[index]
+	event.Op(gtx.Ops, tag)
+	for {
+		e, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel})
+		if !ok {
+			return
+		}
+		p, ok := e.(pointer.Event)
+		if !ok {
+			continue
+		}
+		switch {
+		case p.Kind == pointer.Press && p.Buttons == pointer.ButtonTertiary:
+			a.post(func() { a.tabClose(id) })
+		case p.Kind == pointer.Press && p.Buttons == pointer.ButtonSecondary:
+			a.menu, a.menuAt = &target{tabID: id}, a.mouse
+		case p.Kind == pointer.Press && p.Buttons == pointer.ButtonPrimary:
+			a.tabDrag.id, a.tabDrag.start, a.tabDrag.moved = id, int(p.Position.X), false
+		case p.Kind == pointer.Drag && a.tabDrag.id == id:
+			if d := int(p.Position.X) - a.tabDrag.start; d > 3 || d < -3 || a.tabDrag.moved {
+				a.tabDrag.moved = true
+				step := box.X + gtx.Dp(8)
+				if shift := (int(p.Position.X) - a.tabDrag.start) / step; shift != 0 {
+					to := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id }) + shift
+					a.post(func() { a.tabMove(id, to) })
+					a.tabDrag.start += shift * step
+				}
+			}
+		case p.Kind == pointer.Release || p.Kind == pointer.Cancel:
+			a.tabDrag.id = 0
+		}
+	}
+}
+
+func (a *App) tabMenuView(gtx layout.Context, t target) layout.Dimensions {
+	size, id := gtx.Constraints.Max, t.tabID
+	if a.menuShade.Clicked(gtx) {
+		a.menu = nil
+		gtx.Execute(op.InvalidateCmd{})
+		return layout.Dimensions{}
+	}
+	a.menuShade.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: size} })
+	at := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id })
+	if at < 0 {
+		a.menu = nil
+		return layout.Dimensions{}
+	}
+	tab := a.tabList[at]
+	main := &menuList{a: a, scope: "tabmenu/"}
+	do := func(f func()) func() {
+		return func() {
+			a.menu = nil
+			a.post(f)
+		}
+	}
+	if tab.pinned {
+		main.row(gtx, "unpin", "Unpin Tab", "", "", false, do(func() { a.tabPin(id, false) }))
+	} else {
+		main.row(gtx, "pin", "Pin Tab", "", "", false, do(func() { a.tabPin(id, true) }))
+	}
+	others, right := a.tabClosable(id, false), a.tabClosable(id, true)
+	if len(a.tabList) > 1 || others > 0 || right > 0 {
+		if len(a.tabList) > 1 {
+			main.row(gtx, "close", "Close Tab", "", "", false, do(func() { a.tabClose(id) }))
+		}
+		if others > 0 {
+			main.row(gtx, "others", "Close Other Tabs", "", "", false, do(func() { a.tabCloseMany(id, false) }))
+		}
+		if right > 0 {
+			main.row(gtx, "right", "Close Tabs to the Right", "", "", false, do(func() { a.tabCloseMany(id, true) }))
+		}
+	}
+	a.flyout(gtx, size, main.parts, nil, &a.channelSide, 0)
+	return layout.Dimensions{Size: size}
+}
+
+type pickRowItem struct {
+	header string
+	p      place
+}
+
+func (a *App) tabSuggestions() []pickRowItem {
+	open := map[discord.ChannelID]bool{a.channel: true}
+	for _, t := range a.tabList {
+		open[t.at().channel] = true
+	}
+	take := func(list []place) (out []place) {
+		for _, p := range list {
+			if p.channel.IsValid() && !open[p.channel] && len(out) < 3 {
+				if _, err := a.client.Cabinet.Channel(p.channel); err == nil {
+					out = append(out, p)
+					open[p.channel] = true
+				}
+			}
+		}
+		return out
+	}
+	var frequent []place
+	uses := make([]discord.ChannelID, 0, len(a.prefs.TabUses))
+	for id, n := range a.prefs.TabUses {
+		if n >= 2 {
+			uses = append(uses, id)
+		}
+	}
+	sort.Slice(uses, func(i, j int) bool { return a.prefs.TabUses[uses[i]] > a.prefs.TabUses[uses[j]] })
+	for _, id := range uses {
+		if ch, err := a.client.Cabinet.Channel(id); err == nil {
+			frequent = append(frequent, place{ch.GuildID, id})
+		}
+	}
+	freq, closed := take(frequent), take(a.tabClosed)
+	var previous []place
+	if len(freq) == 0 || len(closed) == 0 {
+		for i := len(a.back) - 1; i >= 0; i-- {
+			previous = append(previous, a.back[i])
+		}
+		previous = take(previous)
+	}
+	var out []pickRowItem
+	for _, section := range []struct {
+		title string
+		list  []place
+	}{{"Frequently Opened", freq}, {"Recently Closed", closed}, {"Previous Channels", previous}} {
+		if len(section.list) > 0 {
+			out = append(out, pickRowItem{header: section.title})
+			for _, p := range section.list {
+				out = append(out, pickRowItem{p: p})
+			}
+		}
+	}
+	return out
+}
+
+func (a *App) tabPickerView(gtx layout.Context) layout.Dimensions {
+	if !a.tabPicking || !a.tabsOn() {
+		return layout.Dimensions{}
+	}
+	size := gtx.Constraints.Max
+	if a.tabScrim.Clicked(gtx) {
+		a.tabPicking = false
+		return layout.Dimensions{}
+	}
+	a.tabScrim.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: size} })
+	query := strings.TrimSpace(a.tabQuery.Text())
+	var items []pickRowItem
+	if query != "" {
+		for _, t := range a.client.Targets(query) {
+			items = append(items, pickRowItem{p: place{t.Guild, t.Channel}})
+		}
+	} else {
+		items = a.tabSuggestions()
+	}
+	for {
+		e, ok := a.tabQuery.Update(gtx)
+		if !ok {
+			break
+		}
+		if _, ok := e.(widget.SubmitEvent); ok {
+			for _, it := range items {
+				if it.header == "" {
+					a.post(func() { a.tabPicking = false; a.tabOpen(it.p, false) })
+					break
+				}
+			}
+		}
+	}
+	a.tabQuery.Submit = true
+	if a.grab {
+		gtx.Execute(op.InvalidateCmd{})
+		gtx.Execute(key.FocusCmd{Tag: &a.tabQuery})
+		a.grab = false
+	}
+	x := gtx.Dp(36+36) - gtx.Dp(0)
+	width := gtx.Dp(356)
+	pos := image.Pt(min(a.tabPopX(gtx), size.X-width-gtx.Dp(8)), gtx.Dp(36))
+	defer op.Offset(pos).Push(gtx.Ops).Pop()
+	_ = x
+	gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, min(size.Y-gtx.Dp(48), gtx.Dp(384)))}
+	return framed(gtx, menuEdge, rgb(0x2b2d31), func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.field(gtx, material.Editor(a.theme, &a.tabQuery, "Open in a new tab…"))
+				}),
+				layout.Rigid(layout.Spacer{Height: 8}.Layout),
+				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					if len(items) == 0 {
+						text := "Search for a channel, DM or server to open it in a new tab."
+						if query != "" {
+							text = "No results for “" + query + "”."
+						}
+						return layout.Inset{Top: 16, Bottom: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min.X = gtx.Constraints.Max.X
+							return a.centered(14, mutedColor, font.Medium, text)(gtx)
+						})
+					}
+					list := material.List(a.theme, &a.tabResults)
+					return list.Layout(gtx, len(items), func(gtx layout.Context, i int) layout.Dimensions { return a.pickerRow(gtx, items[i]) })
+				}),
+			)
+		})
+	})
+}
+
+func (a *App) tabPopX(gtx layout.Context) int {
+	return gtx.Dp(36) + gtx.Dp(36) + len(a.tabList)*(min(gtx.Dp(240), (gtx.Constraints.Max.X-gtx.Dp(36+32+8))/max(len(a.tabList), 1))+gtx.Dp(8)) - gtx.Dp(32)
+}
+
+func (a *App) pickerRow(gtx layout.Context, it pickRowItem) layout.Dimensions {
+	if it.header != "" {
+		return layout.Inset{Top: 4, Left: 8, Right: 8, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 12, mutedColor, font.Medium, 1, it.header)
+		})
+	}
+	name, icon, voice := a.tabLabel(it.p)
+	sub := ""
+	if g, err := a.client.Cabinet.Guild(it.p.guild); err == nil && it.p.guild.IsValid() {
+		sub = g.Name
+	}
+	click := a.part("tabs/result/" + it.p.channel.String() + "/" + it.p.guild.String())
+	if click.Clicked(gtx) {
+		a.post(func() { a.tabPicking = false; a.tabOpen(it.p, false) })
+	}
+	return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if icon != "" {
+					return a.avatar(gtx, icon, name, 24, 6)
+				}
+				glyphName := "TextIcon"
+				if voice {
+					glyphName = "VoiceNormalIcon"
+				}
+				return glyph(gtx, glyphName, 24, mutedColor)
+			}),
+			layout.Rigid(layout.Spacer{Width: 10}.Layout),
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				if sub == "" {
+					return a.label(gtx, 15, textColor, font.Medium, 1, name)
+				}
+				return a.twoLines(gtx, name, sub, textColor)
+			}),
+		)
+	})
+}
+
+func (a *App) openTabKeys(gtx layout.Context) {
+	if !a.tabsOn() {
+		return
+	}
+	for {
+		e, ok := gtx.Event(key.Filter{Name: key.NameTab, Required: key.ModCtrl, Optional: key.ModShift}, key.Filter{Name: "T", Required: key.ModShortcut}, key.Filter{Name: "W", Required: key.ModShortcut})
+		if !ok {
+			return
+		}
+		press, ok := e.(key.Event)
+		if !ok || press.State != key.Press {
+			continue
+		}
+		switch {
+		case press.Name == key.NameTab && press.Modifiers.Contain(key.ModShift):
+			a.tabCycle(-1)
+		case press.Name == key.NameTab:
+			a.tabCycle(1)
+		case press.Name == "T":
+			if len(a.tabList) < maxTabs {
+				a.openPicker()
+			}
+		case press.Name == "W":
+			a.tabClose(a.tabActive)
+		}
+	}
 }

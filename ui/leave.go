@@ -35,6 +35,7 @@ type target struct {
 	more     bool
 	friend   discord.UserID
 	image    string
+	tabID    int
 }
 
 type leaving struct {
@@ -134,6 +135,9 @@ func (a *App) contextView(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{}
 	}
 	t := *a.menu
+	if t.tabID != 0 {
+		return a.tabMenuView(gtx, t)
+	}
 	if t.friend.IsValid() {
 		return a.friendMenuView(gtx, t)
 	}

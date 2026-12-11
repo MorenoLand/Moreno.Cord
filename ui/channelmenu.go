@@ -84,6 +84,9 @@ func (a *App) channelMenuView(gtx layout.Context, t target) layout.Dimensions {
 		})
 	}
 	main.row(gtx, "read", "Mark As Read", "", "", false, done(func() { c.MarkRead(id); a.post(a.refresh) }))
+	if a.tabsOn() && len(a.tabList) < maxTabs {
+		main.row(gtx, "newtab", "Open in New Tab", "", "", false, done(func() { a.post(func() { a.tabOpen(place{a.guild, id}, false) }) }))
+	}
 	main.line()
 	favorite := "Add to Favorites"
 	if slices.Contains(a.prefs.Favorites, id) {

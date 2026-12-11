@@ -31,6 +31,8 @@ type prefs struct {
 	HideApps        bool
 	ShowStore       bool
 	Tabs            bool
+	TabStore        tabSave
+	TabUses         map[discord.ChannelID]int
 	SendButton      bool
 	Plugins         map[string]bool
 	Games           []game

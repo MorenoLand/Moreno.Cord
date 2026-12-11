@@ -20,12 +20,16 @@ type deletePrompt struct {
 
 func (a *App) trackShift(gtx layout.Context) {
 	for {
-		e, ok := gtx.Event(key.Filter{Name: key.NameShift, Optional: key.ModShift | key.ModShortcut | key.ModAlt})
+		e, ok := gtx.Event(key.Filter{Name: key.NameShift, Optional: key.ModShift | key.ModShortcut | key.ModAlt}, key.Filter{Name: key.NameCtrl, Optional: key.ModShift | key.ModShortcut | key.ModAlt})
 		if !ok {
 			return
 		}
 		if e, ok := e.(key.Event); ok {
-			a.shift = e.State == key.Press
+			if e.Name == key.NameCtrl {
+				a.ctrl = e.State == key.Press
+			} else {
+				a.shift = e.State == key.Press
+			}
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
