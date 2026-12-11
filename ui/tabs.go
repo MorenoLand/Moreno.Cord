@@ -100,7 +100,9 @@ func (a *App) tabLabel(p place) (name, icon string, voice bool) {
 		name = "unknown"
 		if ch, err := a.client.Cabinet.Channel(p.channel); err == nil {
 			name, voice = a.client.DirectName(ch), ch.Type == discord.GuildVoice || ch.Type == discord.GuildStageVoice
-			if !ch.GuildID.IsValid() && len(ch.DMRecipients) > 0 {
+			if ch.Type == discord.GroupDM && ch.Icon != "" {
+				icon = ch.IconURL() + "?size=80"
+			} else if !ch.GuildID.IsValid() && len(ch.DMRecipients) > 0 {
 				icon = client.AvatarURL(ch.DMRecipients[0])
 			}
 		}
