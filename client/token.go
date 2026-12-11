@@ -4,8 +4,8 @@ package client
 
 import "github.com/zalando/go-keyring"
 
-const service, account = "Moreno.Cord", "token"
+const service = "Moreno.Cord"
 
-func LoadToken() string            { t, _ := keyring.Get(service, account); return t }
-func SaveToken(token string) error { return keyring.Set(service, account, token) }
-func DeleteToken() error           { return keyring.Delete(service, account) }
+func loadToken(key string) string       { t, _ := keyring.Get(service, key); return t }
+func saveToken(key, token string) error { return keyring.Set(service, key, token) }
+func deleteToken(key string) error      { return keyring.Delete(service, key) }

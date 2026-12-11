@@ -332,9 +332,9 @@ func (a *App) loginView(gtx layout.Context) layout.Dimensions {
 			return layout.UniformInset(32).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				left := func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(a.centered(24, brightColor, font.SemiBold, "Welcome back!")),
+						layout.Rigid(a.centered(24, brightColor, font.SemiBold, map[bool]string{true: "Add Account", false: "Welcome back!"}[a.adding])),
 						layout.Rigid(layout.Spacer{Height: 8}.Layout),
-						layout.Rigid(a.centered(16, mutedColor, font.Normal, "We’re so excited to see you again!")),
+						layout.Rigid(a.centered(16, mutedColor, font.Normal, map[bool]string{true: "Logging in to another account will let you easily switch between accounts on this device.", false: "We’re so excited to see you again!"}[a.adding])),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							if a.mfa.Ticket == "" || a.mfaNote == "" {
 								return layout.Dimensions{}
@@ -352,6 +352,18 @@ func (a *App) loginView(gtx layout.Context) layout.Dimensions {
 							})
 						}),
 						layout.Rigid(layout.Spacer{Height: 8}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if !a.adding {
+								return layout.Dimensions{}
+							}
+							back := a.part("login/back")
+							if back.Clicked(gtx) {
+								a.post(a.cancelAdd)
+							}
+							return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return clickable(gtx, back, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, linkColor, font.Medium, 1, "Back") })
+							})
+						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{}.Layout(gtx,
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {

@@ -8,19 +8,19 @@ import (
 	"strings"
 )
 
-func tokenPath() string {
+func tokenPath(key string) string {
 	dir, _ := os.UserConfigDir()
-	return filepath.Join(dir, "Moreno.Cord", "token")
+	return filepath.Join(dir, "Moreno.Cord", "token-"+key)
 }
 
-func LoadToken() string {
-	data, _ := os.ReadFile(tokenPath())
+func loadToken(key string) string {
+	data, _ := os.ReadFile(tokenPath(key))
 	return strings.TrimSpace(string(data))
 }
 
-func SaveToken(token string) error {
-	os.MkdirAll(filepath.Dir(tokenPath()), 0o700)
-	return os.WriteFile(tokenPath(), []byte(token), 0o600)
+func saveToken(key, token string) error {
+	os.MkdirAll(filepath.Dir(tokenPath(key)), 0o700)
+	return os.WriteFile(tokenPath(key), []byte(token), 0o600)
 }
 
-func DeleteToken() error { return os.Remove(tokenPath()) }
+func deleteToken(key string) error { return os.Remove(tokenPath(key)) }

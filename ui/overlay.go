@@ -422,6 +422,48 @@ func (a *App) popoutView(gtx layout.Context) layout.Dimensions {
 			menu = append(menu, item(&a.statusClicks[i], nil, statusColor(s), statusNames[i], 20))
 		}
 	}
+	switchRow, manageRow := a.part("accounts/open"), a.part("accounts/manage")
+	if switchRow.Clicked(gtx) {
+		a.switchOpen = !a.switchOpen
+	}
+	if manageRow.Clicked(gtx) {
+		a.switchOpen, a.managing = false, true
+		a.popout = false
+	}
+	menu = append(menu, item(switchRow, iconAccount, textColor, "Switch Accounts  ›", 0))
+	if a.switchOpen {
+		list, active := client.Accounts()
+		for _, acc := range list {
+			click := a.part("accounts/pick/" + acc.ID)
+			if click.Clicked(gtx) {
+				id := acc.ID
+				a.switchOpen = false
+				a.post(func() { a.switchAccount(id) })
+			}
+			menu = append(menu, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Left: 20, Top: 2, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, acc.Avatar, acc.Name, 24, 12) }),
+							layout.Rigid(layout.Spacer{Width: 12}.Layout),
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 14, textColor, font.Medium, 1, acc.Name)
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								if acc.ID != active {
+									return layout.Dimensions{}
+								}
+								gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(16), gtx.Dp(16)))
+								return iconTick.Layout(gtx, accentColor)
+							}),
+						)
+					})
+				})
+			}))
+		}
+		menu = append(menu, item(manageRow, nil, textColor, "Manage Accounts", 20))
+	}
 	menu = append(menu, item(&a.copyClick, iconCopy, textColor, "Copy User ID", 0))
 	panel(func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, menu...)
@@ -484,7 +526,7 @@ func (a *App) inboxView(gtx layout.Context) layout.Dimensions {
 					return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 0)}
 				}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return iconButton(gtx, &a.markClick, iconCheck, image.Pt(gtx.Dp(32), gtx.Dp(32)), 20, activeColor, false)
+						return iconButton(gtx, &a.markClick, iconTick, image.Pt(gtx.Dp(32), gtx.Dp(32)), 20, activeColor, false)
 					}))
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
 			}),

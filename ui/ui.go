@@ -28,6 +28,7 @@ import (
 )
 
 type App struct {
+	accountsUI
 	window   *app.Window
 	theme    *material.Theme
 	images   *images
@@ -113,7 +114,7 @@ func Run(w *app.Window) error {
 	a.init()
 	a.exitOnClose.Store(loadPrefs().ExitOnClose)
 	a.startTray()
-	if token := client.LoadToken(); token != "" {
+	if token := client.SavedToken(); token != "" {
 		a.connect(token)
 	} else {
 		a.startQR()
@@ -203,9 +204,6 @@ func (a *App) connect(token string) {
 				}
 			})
 		})
-		if err == nil {
-			err = client.SaveToken(token)
-		}
 		a.post(func() {
 			a.connecting = false
 			if err != nil {
@@ -213,11 +211,15 @@ func (a *App) connect(token string) {
 			}
 			if c == nil {
 				if err != nil && strings.Contains(err.Error(), "4004") {
-					client.DeleteToken()
+					client.ForgetToken(token)
 				}
 				a.startQR()
 				return
 			}
+			if me, err := c.Cabinet.Me(); err == nil {
+				client.RememberAccount(client.SavedAccount{ID: me.ID.String(), Name: client.UserName(*me), Avatar: client.AvatarURL(*me)}, token)
+			}
+			a.adding = false
 			a.client = c
 			c.OnModal(func(m client.Modal) { a.post(func() { a.openModal(m) }) })
 			c.OnRing(func(r client.Ring) { a.post(func() { a.incomingCall(r) }) })
@@ -229,6 +231,17 @@ func (a *App) connect(token string) {
 }
 
 func (a *App) logout(status string) {
+	_, id := client.Accounts()
+	a.dropSession(status)
+	client.ForgetAccount(id)
+	if token := client.SavedToken(); token != "" {
+		a.connect(token)
+		return
+	}
+	a.startQR()
+}
+
+func (a *App) dropSession(status string) {
 	c := a.client
 	a.leaveCall()
 	a.stopPresence()
@@ -236,8 +249,6 @@ func (a *App) logout(status string) {
 	a.friends, a.overlay, a.back, a.forward = friends{}, overlay{}, nil, nil
 	a.session++
 	a.init()
-	client.DeleteToken()
-	a.startQR()
 	if c != nil {
 		go c.Close()
 	}
@@ -366,7 +377,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.memberMenuView),
 				layout.Expanded(a.eventsView),
 				layout.Expanded(a.serverSettingsView),
-				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.forwardView), layout.Expanded(a.tabPickerView), layout.Expanded(a.viewerView), layout.Expanded(a.fileView),
+				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.manageView), layout.Expanded(a.newMessageView), layout.Expanded(a.forwardView), layout.Expanded(a.tabPickerView), layout.Expanded(a.viewerView), layout.Expanded(a.fileView),
 			)
 		}),
 	)
