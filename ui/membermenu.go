@@ -273,6 +273,12 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 		line()
 	}
 	item("Profile", false, func(layout.Context) { a.post(func() { a.openFullProfile(id) }) })
+	if a.plugin(pluginViewIcons) {
+		item("View Avatar", false, func(layout.Context) {
+			user := c.User(id)
+			a.post(func() { a.viewImage(user.Username, client.AvatarURL(user)) })
+		})
+	}
 	if len(a.userApps) > 0 {
 		row("apps", "Apps", "", "›", false, true, func(layout.Context) { a.menuApps, a.menuInvite, a.menuInfo = !a.menuApps, false, false })
 	}

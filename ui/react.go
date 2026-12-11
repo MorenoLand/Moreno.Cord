@@ -52,6 +52,9 @@ const (
 	menuApps
 	menuReport
 	menuViewThread
+	menuClone
+	menuViewAvatar
+	menuImageSearch
 	menuItems
 )
 
@@ -63,7 +66,7 @@ type popups struct {
 	bookmarks             map[discord.MessageID]bool
 	quick                 [4]widget.Clickable
 	submenuClicks         [10]widget.Clickable
-	submenu               int
+	submenu, cloning      int
 	appCommands           []client.Command
 	reporting             *report
 	viewMore              widget.Clickable
@@ -249,6 +252,16 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			copyText(id.String())
 		case menuAuthorID:
 			copyText(m.Author.ID.String())
+		case menuClone:
+			a.submenu, a.cloning = menuClone+1, -1
+			gtx.Execute(op.InvalidateCmd{})
+		case menuViewAvatar:
+			author := m.Author
+			a.message = nil
+			a.post(func() { a.viewImage(author.Username, client.AvatarURL(author)) })
+		case menuImageSearch:
+			searchImage(imageOf(m))
+			a.message = nil
 		case menuInteraction:
 			a.submenu = menuInteraction + 1
 			gtx.Execute(op.InvalidateCmd{})
@@ -294,7 +307,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 					color = alertColor
 				}
 				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					nested, open := i == menuReact || i == menuRemind || i == menuApps || i == menuClearEmoji || i == menuInteraction, 0
+					nested, open := i == menuReact || i == menuRemind || i == menuApps || i == menuClearEmoji || i == menuInteraction || i == menuClone, 0
 					if nested {
 						open = i + 1
 					}
@@ -375,6 +388,15 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			if m.Content != "" {
 				item(menuSpeak, "Speak Message", "VoiceNormalIcon")
 			}
+			if a.plugin(pluginCloner) && len(clonables(m)) > 0 {
+				item(menuClone, "Clone Expression", "CopyIcon")
+			}
+			if a.plugin(pluginViewIcons) {
+				item(menuViewAvatar, "View Avatar", "CircleInformationIcon")
+			}
+			if a.plugin(pluginImageSearch) && imageOf(m) != "" {
+				item(menuImageSearch, "Search Image", "LinkIcon")
+			}
 			if mine || manage {
 				line()
 				if manage && len(m.Reactions) > 0 {
@@ -417,6 +439,8 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 							return a.label(gtx, 14, textColor, font.Medium, 1, user.Username)
 						})
 					}))
+				} else if a.submenu == menuClone+1 {
+					a.cloneRows(gtx, list, m)
 				} else if a.submenu == menuClearEmoji+1 {
 					for _, r := range m.Reactions {
 						click := a.part("messagesub/clear/" + string(r.Emoji.APIString()))

@@ -233,7 +233,8 @@ func (a *App) updated(id discord.MessageID, channel discord.ChannelID) {
 				if len(next.revealed) > 0 {
 					next.spans = markdown(c, next.Message, "", next.revealed)
 				}
-				if a.plugin(pluginLogger) {
+				next.gone = a.messages[i].gone
+				if a.logged(next) && !a.option("log.noedits") {
 					a.keepEdit(a.messages[i], next)
 				}
 				a.messages[i] = next
@@ -245,7 +246,7 @@ func (a *App) updated(id discord.MessageID, channel discord.ChannelID) {
 
 func (a *App) deleted(id discord.MessageID, channel discord.ChannelID) {
 	if i := a.index(id); channel == a.channel && i >= 0 {
-		if a.plugin(pluginLogger) {
+		if a.logged(a.messages[i]) && !a.option("log.nodeletes") {
 			a.keepDeleted(a.messages[i])
 			return
 		}

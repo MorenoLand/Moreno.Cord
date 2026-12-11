@@ -211,6 +211,14 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 	}
 	row("leave", "Leave Server", "", "", true, false, func() { a.post(func() { a.askLeave(t) }) })
 	line()
+	if g, err := c.Cabinet.Guild(guild); err == nil && a.plugin(pluginViewIcons) {
+		if g.Icon != "" {
+			row("viewicon", "View Server Icon", "", "", false, false, func() { a.post(func() { a.viewImage(g.Name, g.IconURLWithType(discord.PNGImage)+"?size=1024") }) })
+		}
+		if g.Banner != "" {
+			row("viewbanner", "View Server Banner", "", "", false, false, func() { a.post(func() { a.viewImage(g.Name, g.BannerURLWithType(discord.PNGImage)+"?size=1024") }) })
+		}
+	}
 	row("copy", "Copy Server Info", "", "›", false, true, expand("copy"))
 	if t.header {
 		parts = nil

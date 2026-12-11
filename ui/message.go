@@ -38,6 +38,7 @@ type message struct {
 	nameClick  widget.Clickable
 	richClicks map[string]map[int]*widget.Clickable
 	revealed   map[string]bool
+	gone       bool
 }
 
 const stickerGIF = 4
@@ -157,7 +158,9 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	area := clip.Rect{Max: dims.Size}.Push(gtx.Ops)
 	pass := pointer.PassOp{}.Push(gtx.Ops)
 	event.Op(gtx.Ops, m)
-	if a.client.MentionsMe(m.Message, m.GuildID) {
+	if m.gone {
+		fill(gtx, color.NRGBA{R: 242, G: 63, B: 67, A: 28}, dims.Size, 0)
+	} else if a.client.MentionsMe(m.Message, m.GuildID) {
 		fill(gtx, rgb(0x2b2722), dims.Size, 0)
 		fill(gtx, rgb(0xf0b232), image.Pt(gtx.Dp(2), dims.Size.Y), 0)
 	} else if m.hovered {

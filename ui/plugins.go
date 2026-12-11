@@ -16,6 +16,9 @@ const (
 	pluginClearURLs    = "ClearURLs"
 	pluginFakeNitro    = "FakeNitro"
 	pluginRealNames    = "ShowMeYourName"
+	pluginViewIcons    = "ViewIcons"
+	pluginCloner       = "ExpressionCloner"
+	pluginImageSearch  = "ReverseImageSearch"
 )
 
 var plugins = []struct{ name, info string }{
@@ -25,6 +28,9 @@ var plugins = []struct{ name, info string }{
 	{pluginClearURLs, "Remove tracking parameters from links you send"},
 	{pluginFakeNitro, "Send emoji from other servers and animated emoji as links"},
 	{pluginRealNames, "Show usernames next to display names in chat"},
+	{pluginViewIcons, "Open avatars, server icons and server banners full size"},
+	{pluginCloner, "Copy emoji and stickers from a message to your server"},
+	{pluginImageSearch, "Search for an attached image with Google Lens"},
 }
 
 var (
@@ -108,6 +114,9 @@ func (a *App) pluginRows(gtx layout.Context, title func(string), add func(layout
 				)
 			})
 		})
+		if on {
+			a.optionRows(gtx, p.name, add)
+		}
 	}
 }
 
@@ -118,6 +127,10 @@ func (a *App) applyPlugins() {
 }
 
 func (a *App) keepDeleted(m *message) {
+	if a.option("log.overlay") {
+		m.gone = true
+		return
+	}
 	for i := range m.spans {
 		m.spans[i].color = alertColor
 	}
