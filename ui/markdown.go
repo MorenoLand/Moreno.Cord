@@ -336,8 +336,7 @@ func (p *parser) entity(m []string, s style) {
 			ext = ".gif"
 		}
 		name := m[0][strings.Index(m[0], ":")+1 : strings.LastIndex(m[0], ":")]
-		s.url = emojiLink + m[2] + ":" + name + ":" + m[1]
-		p.add(span{image: "https://cdn.discordapp.com/emojis/" + m[2] + ext + "?size=96"}, s)
+		p.add(span{image: "https://cdn.discordapp.com/emojis/" + m[2] + ext + "?size=96", url: emojiLink + m[2] + ":" + name + ":" + m[1]}, s)
 	case m[3] != "":
 		u := p.client.User(discord.UserID(id(m[3])))
 		for _, mentioned := range p.users {
