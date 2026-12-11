@@ -133,7 +133,7 @@ func decode(url string, loops *int) ([]paint.ImageOp, []time.Duration, error) {
 	if format == "gif" {
 		return animation(data, loops)
 	}
-	if format == "png" && bytes.Contains(data, []byte("acTL")) {
+	if (format == "png" || format == "apng") && bytes.Contains(data, []byte("acTL")) {
 		return animatedPNG(data, loops)
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))

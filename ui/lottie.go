@@ -40,6 +40,8 @@ func stickerURL(id discord.StickerID, format discord.StickerFormatType) string {
 	switch format {
 	case discord.StickerFormatLottie:
 		return "https://discord.com/stickers/" + id.String() + ".json"
+	case discord.StickerFormatAPNG:
+		return "https://media.discordapp.net/stickers/" + id.String() + ".png?size=160&passthrough=true"
 	case stickerGIF:
 		return "https://media.discordapp.net/stickers/" + id.String() + ".gif?size=160"
 	}
