@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -12,6 +11,7 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/font"
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
@@ -35,6 +35,7 @@ type login struct {
 	eyeClick, register, restart widget.Clickable
 	showPassword                bool
 	mfaNote                     string
+	loginTags                   map[*widget.Editor]*int
 
 	email, password, code widget.Editor
 	signClick             widget.Clickable
@@ -159,12 +160,22 @@ func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
 	box := func(e *widget.Editor, hint string, eye bool) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			focus := a.part(fmt.Sprintf("login/%p", e))
-			if focus.Clicked(gtx) {
-				gtx.Execute(key.FocusCmd{Tag: e})
-			}
-			return focus.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			tag := a.loginTag(e)
+			return layout.Stack{}.Layout(gtx, layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+				defer clip.Rect{Max: gtx.Constraints.Min}.Push(gtx.Ops).Pop()
+				event.Op(gtx.Ops, tag)
 				pointer.CursorText.Add(gtx.Ops)
+				for {
+					ev, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press})
+					if !ok {
+						break
+					}
+					if p, ok := ev.(pointer.Event); ok && p.Kind == pointer.Press {
+						gtx.Execute(key.FocusCmd{Tag: e})
+					}
+				}
+				return layout.Dimensions{Size: gtx.Constraints.Min}
+			}), layout.Stacked(func(gtx layout.Context) layout.Dimensions {
 				return background(gtx, railColor, 3, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(40))
 					return layout.Inset{Left: 10, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -200,7 +211,7 @@ func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
 						)
 					})
 				})
-			})
+			}))
 		})
 	}
 	a.password.Mask = '•'
@@ -212,6 +223,16 @@ func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
 		fields = []layout.FlexChild{label("Enter Discord Auth/Backup Code"), box(&a.code, "6-digit authentication code/8-digit backup code", false)}
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, append(fields, layout.Rigid(layout.Spacer{Height: 20}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.loginButton(gtx, &a.signClick, "Log In") }))...)
+}
+
+func (a *App) loginTag(e *widget.Editor) *int {
+	if a.loginTags == nil {
+		a.loginTags = map[*widget.Editor]*int{}
+	}
+	if a.loginTags[e] == nil {
+		a.loginTags[e] = new(int)
+	}
+	return a.loginTags[e]
 }
 
 func (a *App) loginButton(gtx layout.Context, c *widget.Clickable, text string) layout.Dimensions {
