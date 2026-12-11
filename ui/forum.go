@@ -620,7 +620,7 @@ func (a *App) postActions(gtx layout.Context) layout.Dimensions {
 					return layout.Dimensions{}
 				}
 				return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return clickable(gtx, first, func(gtx layout.Context) layout.Dimensions { return a.postReaction(gtx, post) })
+					return clickable(gtx, first, func(gtx layout.Context) layout.Dimensions { return a.defaultReaction(gtx, post) })
 				})
 			}),
 			pill(react, "ReactionIcon", "React to Post"),
@@ -658,6 +658,43 @@ func (a *App) startConversation(gtx layout.Context) layout.Dimensions {
 						)
 					}),
 				)
+			})
+		})
+	})
+}
+
+func (a *App) defaultReaction(gtx layout.Context, p client.Post) layout.Dimensions {
+	edge := activeColor
+	if p.Mine {
+		edge = accentColor
+	}
+	gtx.Constraints.Min = image.Pt(gtx.Dp(32), gtx.Dp(32))
+	return background(gtx, edge, 8, func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return background(gtx, activeColor, 7, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Pt(gtx.Dp(30), gtx.Dp(30))
+				gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
+				if p.Reactions == 0 {
+					gtx.Constraints.Max.X = gtx.Constraints.Min.X
+				}
+				return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min = image.Point{}
+					pad := unit.Dp(0)
+					if p.Reactions > 0 {
+						pad = 7
+					}
+					return layout.Inset{Left: pad, Right: pad}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						parts := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return a.reactionIcon(gtx, reactionPick{api: discord.APIEmoji(p.Reaction), image: p.EmojiImage}, 18)
+						})}
+						if p.Reactions > 0 {
+							parts = append(parts, layout.Rigid(layout.Spacer{Width: 5}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 14, textColor, font.Medium, 1, strconv.Itoa(p.Reactions))
+							}))
+						}
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
+					})
+				})
 			})
 		})
 	})

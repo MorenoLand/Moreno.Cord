@@ -31,6 +31,7 @@ type target struct {
 	text     bool
 	thread   bool
 	post     bool
+	more     bool
 	friend   discord.UserID
 	image    string
 }

@@ -21,6 +21,7 @@ type menuList struct {
 	scope string
 	parts []layout.FlexChild
 	icon  string
+	keys  map[string]layout.FlexChild
 }
 
 func (a *App) checkBox(gtx layout.Context, on bool) layout.Dimensions {
