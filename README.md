@@ -1,8 +1,6 @@
 This is a native Discord desktop client for Windows with its own renderer instead of a browser, covering chat, friends, servers, forums, voice and QR login.
 
-![Screenshot](docs/screenshot.png)
-
-![Screenshot with channel tabs](docs/screenshot-tabs.png)
+<p align="center"><img src="docs/screenshot.png" alt="Screenshot" width="49%"> <img src="docs/screenshot-tabs.png" alt="Screenshot with channel tabs" width="49%"></p>
 
 - Low memory use and fast startup.
 - Frameless window with the familiar layout: server rail, channels, chat and member list.
