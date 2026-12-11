@@ -9,6 +9,7 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
@@ -144,7 +145,9 @@ func (a *App) resultsHeader(gtx layout.Context) layout.Dimensions {
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					return a.label(gtx, 15, brightColor, font.SemiBold, 1, count)
 				}),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.chipButton(gtx, filters, "FiltersHorizontalIcon", label) }),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.chipButton(gtx, filters, "FiltersHorizontalIcon", label)
+				}),
 				layout.Rigid(layout.Spacer{Width: 8}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return a.chipButton(gtx, sorting, "ArrowsUpDownIcon", "Sort")
@@ -172,7 +175,8 @@ func (a *App) resultsHeader(gtx layout.Context) layout.Dimensions {
 func (a *App) resultCard(gtx layout.Context, i int) layout.Dimensions {
 	m := a.results[i]
 	card := a.part("results/card/" + m.ID.String())
-	if card.Clicked(gtx) {
+	jump := a.part("results/jump/" + m.ID.String())
+	if jumped, clicked := jump.Clicked(gtx), card.Clicked(gtx); jumped || clicked {
 		channel, id := m.ChannelID, m.ID
 		a.post(func() {
 			if channel != a.channel {
@@ -202,7 +206,7 @@ func (a *App) resultCard(gtx layout.Context, i int) layout.Dimensions {
 					if card.Hovered() {
 						edge = menuEdge
 					}
-					return framed(gtx, edge, sideColor, func(gtx layout.Context) layout.Dimensions {
+					dims := framed(gtx, edge, sideColor, func(gtx layout.Context) layout.Dimensions {
 						return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{}.Layout(gtx,
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -219,6 +223,23 @@ func (a *App) resultCard(gtx layout.Context, i int) layout.Dimensions {
 							)
 						})
 					})
+					if card.Hovered() || jump.Hovered() {
+						record := op.Record(gtx.Ops)
+						local := gtx
+						local.Constraints.Min = image.Point{}
+						size := jump.Layout(local, func(gtx layout.Context) layout.Dimensions {
+							pointer.CursorPointer.Add(gtx.Ops)
+							return background(gtx, activeColor, 6, func(gtx layout.Context) layout.Dimensions {
+								return layout.Inset{Left: 8, Right: 8, Top: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return a.label(gtx, 12, brightColor, font.Medium, 1, "Jump")
+								})
+							})
+						}).Size
+						call := record.Stop()
+						defer op.Offset(image.Pt(dims.Size.X-size.X-gtx.Dp(8), gtx.Dp(8))).Push(gtx.Ops).Pop()
+						call.Add(gtx.Ops)
+					}
+					return dims
 				})
 			}),
 		)
