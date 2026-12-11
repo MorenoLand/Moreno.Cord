@@ -98,6 +98,7 @@ func (a *App) initChat() {
 func (a *App) openChannel(id discord.ChannelID) {
 	a.cancelCompose()
 	a.clearPick()
+	a.profile = nil
 	if a.channel.IsValid() {
 		a.drafts[a.channel] = a.composer.Text()
 	}

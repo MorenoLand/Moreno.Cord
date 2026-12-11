@@ -156,12 +156,12 @@ func (a *App) openInbox() {
 }
 
 func (a *App) showProfile(user discord.UserID) {
-	c, guild, session := a.client, a.guild, a.session
+	c, guild, session, channel := a.client, a.guild, a.session, a.channel
 	a.profileAt = a.mouse
 	a.async(func() error {
 		p, err := c.Profile(user, guild)
 		a.post(func() {
-			if err == nil && session == a.session {
+			if err == nil && session == a.session && channel == a.channel {
 				a.profile = &p
 			}
 		})

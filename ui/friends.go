@@ -224,17 +224,23 @@ func (a *App) friendRow(gtx layout.Context, f client.Friend) layout.Dimensions {
 		a.friendClicks[f.ID] = new([3]widget.Clickable)
 	}
 	clicks, c := a.friendClicks[f.ID], a.client
-	if clicks[0].Clicked(gtx) {
-		a.post(func() { a.showProfile(f.ID) })
+	picked, inner := clicks[0].Clicked(gtx), clicks[1].Clicked(gtx)
+	menu := clicks[2].Clicked(gtx)
+	if picked && !inner && !menu {
+		if f.Type == discord.FriendRelationship {
+			a.direct(f.ID)
+		} else {
+			a.post(func() { a.showProfile(f.ID) })
+		}
 	}
-	if clicks[1].Clicked(gtx) {
+	if inner {
 		if f.Type == discord.IncomingFriendRequest {
 			a.friendRequest(func() error { return c.AcceptFriend(f.ID) }, "")
 		} else {
 			a.direct(f.ID)
 		}
 	}
-	if clicks[2].Clicked(gtx) {
+	if menu {
 		if f.Type == discord.FriendRelationship {
 			a.menu, a.menuAt = &target{friend: f.ID, name: f.Name}, a.mouse
 			gtx.Execute(op.InvalidateCmd{})
