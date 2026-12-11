@@ -50,7 +50,7 @@ func (a *App) inviteCard(gtx layout.Context, code string) layout.Dimensions {
 			a.post(func() { a.selectGuild(id) })
 		} else {
 			c := a.client
-			a.async(func() error { return c.JoinServer(code) })
+			a.async(func() error { return c.JoinServer(code, a.solveCaptcha) })
 		}
 	}
 	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(300))

@@ -7,7 +7,6 @@ import (
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
-	"github.com/diamondburned/arikawa/v3/utils/httputil"
 )
 
 type Listing struct {
@@ -35,11 +34,11 @@ func (c *Client) Discover(query string, offset int) ([]Listing, error) {
 	return out.Guilds, err
 }
 
-func (c *Client) JoinListing(l Listing) error {
+func (c *Client) JoinListing(l Listing, solve Solver) error {
 	if l.Vanity != "" {
-		return c.JoinServer(l.Vanity)
+		return c.JoinServer(l.Vanity, solve)
 	}
-	return c.FastRequest("PUT", api.EndpointGuilds+l.ID.String()+"/members/@me?lurker=false", httputil.WithJSONBody(map[string]any{}))
+	return c.solving("PUT", api.EndpointGuilds+l.ID.String()+"/members/@me?lurker=false", solve)
 }
 
 func (l Listing) IconURL() string {

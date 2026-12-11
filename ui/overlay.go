@@ -82,6 +82,7 @@ type overlay struct {
 	authorized                                 []client.Linked
 	dropdown                                   string
 	full                                       fullProfile
+	captcha                                    captchaState
 	headerTag                                  discord.UserID
 	micLevel, speakerLevel                     widget.Float
 	navList                                    widget.List

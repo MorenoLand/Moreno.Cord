@@ -51,7 +51,7 @@ func (a *App) startQR() {
 				}
 			}, func(name string) {
 				update(func() { a.modules, a.hint = nil, "Confirm on your phone, "+name })
-			})
+			}, a.solveCaptcha)
 			if err == nil {
 				update(func() { a.connect(token) })
 				return
@@ -76,9 +76,9 @@ func (a *App) signIn() {
 		var next client.Ticket
 		var err error
 		if mfa.Ticket != "" {
-			token, err = client.LoginCode(context.Background(), mfa, code)
+			token, err = client.LoginCode(context.Background(), mfa, code, a.solveCaptcha)
 		} else {
-			token, next, err = client.Login(context.Background(), login, password)
+			token, next, err = client.Login(context.Background(), login, password, a.solveCaptcha)
 		}
 		a.post(func() {
 			a.signing = false

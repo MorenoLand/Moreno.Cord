@@ -10,10 +10,10 @@ import (
 	"github.com/diamondburned/arikawa/v3/utils/httputil"
 )
 
-func (c *Client) JoinServer(invite string) error {
+func (c *Client) JoinServer(invite string, solve Solver) error {
 	code := strings.TrimSpace(invite)
 	code = code[strings.LastIndexByte(code, '/')+1:]
-	return c.FastRequest("POST", api.EndpointInvites+code, httputil.WithJSONBody(map[string]any{}))
+	return c.solving("POST", api.EndpointInvites+code, solve)
 }
 
 func (c *Client) NewServer(name string) error {

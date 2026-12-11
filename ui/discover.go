@@ -153,7 +153,7 @@ func (a *App) listingCard(gtx layout.Context, l client.Listing) layout.Dimension
 			a.post(func() { a.selectGuild(l.ID) })
 		} else {
 			c := a.client
-			a.async(func() error { return c.JoinListing(l) })
+			a.async(func() error { return c.JoinListing(l, a.solveCaptcha) })
 		}
 	}
 	return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {

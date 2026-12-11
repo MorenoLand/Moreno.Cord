@@ -35,7 +35,7 @@ func (a *App) joinDialog() {
 	c := a.client
 	a.dialog("Add a Server", []client.Component{input("invite", "Join with an invite link", ""), input("name", "Or create a server named", "")}, func(v map[string]string) {
 		if v["invite"] != "" {
-			a.async(func() error { return c.JoinServer(v["invite"]) })
+			a.async(func() error { return c.JoinServer(v["invite"], a.solveCaptcha) })
 		} else if v["name"] != "" {
 			a.async(func() error { return c.NewServer(v["name"]) })
 		}

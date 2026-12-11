@@ -321,6 +321,7 @@ func (a *App) layout(gtx layout.Context) {
 		a.splashView(gtx)
 		return
 	}
+	defer a.captchaView(gtx, gtx.Constraints.Max)
 	layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(a.titleBar),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
