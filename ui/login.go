@@ -34,6 +34,7 @@ type login struct {
 	scanned, scannedAvatar      string
 	eyeClick, register, restart widget.Clickable
 	showPassword                bool
+	mfaNote                     string
 
 	email, password, code widget.Editor
 	signClick             widget.Clickable
@@ -103,7 +104,7 @@ func (a *App) signIn() {
 				a.code.SetText("")
 				a.connect(token)
 			default:
-				a.mfa, a.status = next, "Two-factor methods on this account: "+client.Methods(next)
+				a.mfa, a.mfaNote = next, "Available: "+client.Methods(next)
 				if !next.TOTP && next.SMS {
 					go client.SendSMS(context.Background(), next, a.solveCaptcha)
 				}
@@ -313,6 +314,12 @@ func (a *App) loginView(gtx layout.Context) layout.Dimensions {
 						layout.Rigid(a.centered(24, brightColor, font.SemiBold, "Welcome back!")),
 						layout.Rigid(layout.Spacer{Height: 8}.Layout),
 						layout.Rigid(a.centered(16, mutedColor, font.Normal, "We’re so excited to see you again!")),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if a.mfa.Ticket == "" || a.mfaNote == "" {
+								return layout.Dimensions{}
+							}
+							return layout.Inset{Top: 8}.Layout(gtx, a.centered(14, linkColor, font.Medium, a.mfaNote))
+						}),
 						layout.Rigid(layout.Spacer{Height: 20}.Layout),
 						layout.Rigid(a.loginForm),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
