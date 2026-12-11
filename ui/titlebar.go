@@ -101,7 +101,9 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 	}
 	height := gtx.Dp(32)
 	gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, height))
-	fill(gtx, railColor, gtx.Constraints.Max, 0)
+	if a.client != nil {
+		fill(gtx, railColor, gtx.Constraints.Max, 0)
+	}
 	button := func(c *widget.Clickable, i *widget.Icon, width, glyph unit.Dp, hover color.NRGBA) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return iconButton(gtx, c, i, image.Pt(gtx.Dp(width), height), glyph, hover, false)
@@ -144,6 +146,9 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 			lean = gtx.Dp(210 - 72)
 		}
 		defer op.Offset(image.Pt(lean/2, 0)).Push(gtx.Ops).Pop()
+		if a.client == nil {
+			return layout.Dimensions{Size: size}
+		}
 		layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = image.Point{}
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

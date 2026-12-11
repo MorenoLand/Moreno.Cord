@@ -330,6 +330,9 @@ func (a *App) layout(gtx layout.Context) {
 		return
 	}
 	defer a.captchaView(gtx, gtx.Constraints.Max)
+	if a.client == nil {
+		a.loginBackdrop(gtx)
+	}
 	layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(a.titleBar),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {

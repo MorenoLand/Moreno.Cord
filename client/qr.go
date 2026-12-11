@@ -44,7 +44,7 @@ func browserHeaders() http.Header {
 	return http.Header{"User-Agent": {userAgent}, "Origin": {origin}, "Accept-Language": {"en-US"}, "X-Discord-Locale": {"en-US"}, "X-Super-Properties": {base64.StdEncoding.EncodeToString(props)}}
 }
 
-func QRLogin(ctx context.Context, code, scanned func(string), solve Solver) (string, error) {
+func QRLogin(ctx context.Context, code func(string), scanned func(name, avatar string), solve Solver) (string, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return "", err
@@ -106,7 +106,11 @@ func QRLogin(ctx context.Context, code, scanned func(string), solve Solver) (str
 			var user []byte
 			if user, err = decrypt(m.User); err == nil {
 				parts := strings.Split(string(user), ":")
-				scanned(parts[len(parts)-1])
+				avatar := ""
+				if len(parts) >= 4 && parts[2] != "" {
+					avatar = "https://cdn.discordapp.com/avatars/" + parts[0] + "/" + parts[2] + ".png?size=160"
+				}
+				scanned(parts[len(parts)-1], avatar)
 			}
 		case "cancel":
 			return "", errors.New("login cancelled on the phone")

@@ -3,14 +3,18 @@ package ui
 import (
 	"context"
 	"image"
+	"image/color"
 	"strings"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/font"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/text"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/skip2/go-qrcode"
@@ -20,8 +24,11 @@ import (
 
 type login struct {
 	modules [][]bool
-	hint    string
 	cancel  context.CancelFunc
+
+	scanned, scannedAvatar      string
+	eyeClick, register, restart widget.Clickable
+	showPassword                bool
 
 	email, password, code widget.Editor
 	signClick             widget.Clickable
@@ -34,7 +41,7 @@ func (a *App) startQR() {
 		a.cancel()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	a.cancel, a.modules, a.hint = cancel, nil, "Loading…"
+	a.cancel, a.modules, a.scanned = cancel, nil, ""
 	update := func(f func()) {
 		a.post(func() {
 			if ctx.Err() == nil {
@@ -47,10 +54,10 @@ func (a *App) startQR() {
 			token, err := client.QRLogin(ctx, func(url string) {
 				if code, err := qrcode.New(url, qrcode.Medium); err == nil {
 					modules := code.Bitmap()
-					update(func() { a.modules, a.hint = modules, "Scan with the Discord mobile app" })
+					update(func() { a.modules, a.scanned = modules, "" })
 				}
-			}, func(name string) {
-				update(func() { a.modules, a.hint = nil, "Confirm on your phone, "+name })
+			}, func(name, avatar string) {
+				update(func() { a.modules, a.scanned, a.scannedAvatar = nil, name, avatar })
 			}, a.solveCaptcha)
 			if err == nil {
 				update(func() { a.connect(token) })
@@ -114,20 +121,78 @@ func (a *App) loginForm(gtx layout.Context) layout.Dimensions {
 	if a.signClick.Clicked(gtx) {
 		a.signIn()
 	}
-	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(320))
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
-	field := func(label string, e *widget.Editor) layout.FlexChild {
+	label := func(text string) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return a.field(gtx, material.Editor(a.theme, e, label))
+			return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 14, rgb(0xb5bac1), font.SemiBold, 1, text)
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 14, alertColor, font.SemiBold, 1, " *")
+					}),
+				)
 			})
 		})
 	}
-	fields := []layout.FlexChild{field("Email or Phone Number", &a.email), field("Password", &a.password)}
-	if a.mfa.Ticket != "" {
-		fields = []layout.FlexChild{field("Enter code", &a.code)}
+	box := func(e *widget.Editor, hint string, eye bool) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return background(gtx, railColor, 3, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(40))
+				return layout.Inset{Left: 10, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.Y = gtx.Dp(40)
+					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							editor := material.Editor(a.theme, e, hint)
+							editor.HintColor, editor.TextSize, editor.Color = mutedColor, 16, textColor
+							return editor.Layout(gtx)
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if !eye {
+								return layout.Dimensions{}
+							}
+							if a.eyeClick.Clicked(gtx) {
+								a.showPassword = !a.showPassword
+								gtx.Execute(op.InvalidateCmd{})
+							}
+							name := "EyeIcon"
+							if a.showPassword {
+								name = "EyeSlashIcon"
+							}
+							return clickable(gtx, &a.eyeClick, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 20, mutedColor) })
+						}),
+					)
+				})
+			})
+		})
 	}
-	return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx, append(fields, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &a.signClick, "Log In") }))...)
+	a.password.Mask = '•'
+	if a.showPassword {
+		a.password.Mask = 0
+	}
+	fields := []layout.FlexChild{label("Email or Phone Number"), box(&a.email, "", false), layout.Rigid(layout.Spacer{Height: 20}.Layout), label("Password"), box(&a.password, "", true)}
+	if a.mfa.Ticket != "" {
+		fields = []layout.FlexChild{label("Enter Discord Auth/Backup Code"), box(&a.code, "6-digit authentication code/8-digit backup code", false)}
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, append(fields, layout.Rigid(layout.Spacer{Height: 20}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.loginButton(gtx, &a.signClick, "Log In") }))...)
+}
+
+func (a *App) loginButton(gtx layout.Context, c *widget.Clickable, text string) layout.Dimensions {
+	return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
+		bg := accentColor
+		if c.Hovered() {
+			bg = rgb(0x4752c4)
+		}
+		return background(gtx, bg, 3, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(44))
+			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min = image.Point{}
+				return a.label(gtx, 16, brightColor, font.Medium, 1, text)
+			})
+		})
+	})
 }
 
 func (a *App) stopQR() {
@@ -137,53 +202,167 @@ func (a *App) stopQR() {
 	}
 }
 
+const loginLogo = "https://discord.com/assets/bbbc3d376d38e7bc.svg"
+
+func (a *App) loginBackdrop(gtx layout.Context) {
+	size := gtx.Constraints.Max
+	paint.LinearGradientOp{Stop1: f32.Pt(0, 0), Stop2: f32.Pt(float32(size.X), float32(size.Y)), Color1: rgb(0x1c0a78), Color2: rgb(0x0a8cff)}.Add(gtx.Ops)
+	paint.PaintOp{}.Add(gtx.Ops)
+	seed := uint32(7)
+	next := func(n int) int {
+		seed = seed*1664525 + 1013904223
+		return int(seed>>8) % n
+	}
+	for range 90 {
+		at, side := image.Pt(next(size.X), next(size.Y)), gtx.Dp(unit.Dp(2+next(3)))
+		c := rgb(0xb9a8ff)
+		c.A = uint8(70 + next(120))
+		shift := op.Offset(at).Push(gtx.Ops)
+		fill(gtx, c, image.Pt(side, side), 0)
+		shift.Pop()
+	}
+	for range 10 {
+		at, arm := image.Pt(next(size.X), next(size.Y)), gtx.Dp(unit.Dp(6+next(6)))
+		c := rgb(0x8f7dff)
+		c.A = 170
+		shift := op.Offset(at).Push(gtx.Ops)
+		fill(gtx, c, image.Pt(2*arm, gtx.Dp(2)), 0)
+		off := op.Offset(image.Pt(arm-gtx.Dp(1), -arm+gtx.Dp(1))).Push(gtx.Ops)
+		fill(gtx, c, image.Pt(gtx.Dp(2), 2*arm), 0)
+		off.Pop()
+		shift.Pop()
+	}
+}
+
 func (a *App) loginView(gtx layout.Context) layout.Dimensions {
+	size := gtx.Constraints.Max
+	if a.register.Clicked(gtx) {
+		openURL("https://discord.com/register")
+	}
+	if a.restart.Clicked(gtx) {
+		a.startQR()
+	}
+	if p := a.images.get(loginLogo); p.ready {
+		func() {
+			defer op.Offset(image.Pt(gtx.Dp(48), gtx.Dp(16))).Push(gtx.Ops).Pop()
+			local := gtx
+			local.Constraints = layout.Exact(image.Pt(gtx.Dp(130), gtx.Dp(36)))
+			widget.Image{Src: p.frame(local), Fit: widget.Contain, Position: layout.W}.Layout(local)
+		}()
+	}
 	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min = image.Point{}
-		column := func(gtx layout.Context, children ...layout.FlexChild) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx, children...)
+		wide := size.X >= gtx.Dp(830)
+		width := min(gtx.Dp(784), size.X-gtx.Dp(32))
+		if !wide {
+			width = min(gtx.Dp(480), size.X-gtx.Dp(32))
 		}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(360))
-				return column(gtx,
+		gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, size.Y)}
+		return background(gtx, rgb(0x2b2d31), 5, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.UniformInset(32).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				left := func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+						layout.Rigid(a.centered(24, brightColor, font.SemiBold, "Welcome back!")),
+						layout.Rigid(layout.Spacer{Height: 8}.Layout),
+						layout.Rigid(a.centered(16, mutedColor, font.Normal, "We’re so excited to see you again!")),
+						layout.Rigid(layout.Spacer{Height: 20}.Layout),
+						layout.Rigid(a.loginForm),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if a.status == "" {
+								return layout.Dimensions{}
+							}
+							return layout.Inset{Top: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 13, alertColor, font.Normal, 3, a.status)
+							})
+						}),
+						layout.Rigid(layout.Spacer{Height: 8}.Layout),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{}.Layout(gtx,
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return a.label(gtx, 14, mutedColor, font.Normal, 1, "Need an account? ")
+								}),
+								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+									return clickable(gtx, &a.register, func(gtx layout.Context) layout.Dimensions {
+										return a.label(gtx, 14, linkColor, font.Normal, 1, "Register")
+									})
+								}),
+							)
+						}),
+					)
+				}
+				if !wide {
+					return left(gtx)
+				}
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, left),
+					layout.Rigid(layout.Spacer{Width: 32}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return a.label(gtx, 24, brightColor, font.Bold, 1, "Welcome back!")
-					}),
-					layout.Rigid(layout.Spacer{Height: 20}.Layout),
-					layout.Rigid(a.loginForm),
-					layout.Rigid(layout.Spacer{Height: 8}.Layout),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return a.label(gtx, 13, alertColor, font.Normal, 3, a.status)
+						gtx.Constraints.Max.X = gtx.Dp(240)
+						gtx.Constraints.Min.X = gtx.Dp(240)
+						return a.qrColumn(gtx)
 					}),
 				)
-			}),
-			layout.Rigid(layout.Spacer{Width: 48}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(260))
-				return column(gtx,
-					layout.Rigid(a.qrView),
-					layout.Rigid(layout.Spacer{Height: 16}.Layout),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						l := material.Label(a.theme, 15, a.hint)
-						l.Color, l.Alignment, l.Font.Weight = textColor, text.Middle, font.Medium
-						return l.Layout(gtx)
-					}),
-				)
-			}),
-		)
+			})
+		})
 	})
 }
 
-func (a *App) qrView(gtx layout.Context) layout.Dimensions {
-	size := image.Pt(gtx.Dp(260), gtx.Dp(260))
-	if a.modules == nil {
-		return layout.Dimensions{Size: size}
+func (a *App) centered(size unit.Sp, c color.NRGBA, weight font.Weight, s string) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		l := material.Label(a.theme, size, s)
+		l.Color, l.Alignment, l.Font.Weight = c, text.Middle, weight
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return l.Layout(gtx)
 	}
-	fill(gtx, rgb(0xffffff), size, gtx.Dp(8))
+}
+
+func (a *App) qrColumn(gtx layout.Context) layout.Dimensions {
+	if a.scanned != "" {
+		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				side := gtx.Dp(120)
+				dims := a.avatar(gtx, a.scannedAvatar, a.scanned, 120, 60)
+				defer op.Offset(image.Pt(side-gtx.Dp(36), side-gtx.Dp(44))).Push(gtx.Ops).Pop()
+				fill(gtx, rgb(0x2b2d31), image.Pt(gtx.Dp(44), gtx.Dp(44)), gtx.Dp(12))
+				defer op.Offset(image.Pt(gtx.Dp(4), gtx.Dp(4))).Push(gtx.Ops).Pop()
+				fill(gtx, rgb(0x23a55a), image.Pt(gtx.Dp(36), gtx.Dp(36)), gtx.Dp(9))
+				defer op.Offset(image.Pt(gtx.Dp(8), gtx.Dp(8))).Push(gtx.Ops).Pop()
+				glyph(gtx, "PhoneIcon", 20, brightColor)
+				return dims
+			}),
+			layout.Rigid(layout.Spacer{Height: 24}.Layout),
+			layout.Rigid(a.centered(24, brightColor, font.SemiBold, "Check your phone!")),
+			layout.Rigid(layout.Spacer{Height: 8}.Layout),
+			layout.Rigid(a.centered(16, mutedColor, font.Normal, "Logging in as "+a.scanned)),
+			layout.Rigid(layout.Spacer{Height: 20}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return clickable(gtx, &a.restart, func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 14, linkColor, font.Normal, 1, "Not me, start over")
+				})
+			}),
+		)
+	}
+	return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(a.qrView),
+		layout.Rigid(layout.Spacer{Height: 32}.Layout),
+		layout.Rigid(a.centered(24, brightColor, font.SemiBold, "Log in with QR Code")),
+		layout.Rigid(layout.Spacer{Height: 8}.Layout),
+		layout.Rigid(a.centered(16, mutedColor, font.Normal, "Scan this with the Discord mobile app to log in instantly.")),
+	)
+}
+
+func (a *App) qrView(gtx layout.Context) layout.Dimensions {
+	size := image.Pt(gtx.Dp(176), gtx.Dp(176))
+	pad := gtx.Dp(8)
+	tile := size.Add(image.Pt(2*pad, 2*pad))
+	if a.modules == nil {
+		return layout.Dimensions{Size: tile}
+	}
+	fill(gtx, rgb(0xffffff), tile, gtx.Dp(4))
 	n := len(a.modules)
-	module := size.X / n
-	margin := (size.X - module*n) / 2
+	module := max(size.X/n, 1)
+	margin := pad + (size.X-module*n)/2
 	for y, row := range a.modules {
 		for x, dark := range row {
 			if dark {
@@ -192,5 +371,5 @@ func (a *App) qrView(gtx layout.Context) layout.Dimensions {
 			}
 		}
 	}
-	return layout.Dimensions{Size: size}
+	return layout.Dimensions{Size: tile}
 }
