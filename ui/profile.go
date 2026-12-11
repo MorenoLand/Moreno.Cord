@@ -200,13 +200,24 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 					return layout.Dimensions{}
 				}
 				var icons []layout.Widget
-				for _, b := range p.Badges {
+				shown, more := len(p.Badges), 0
+				if !p.User.Bot && shown > 6 {
+					shown, more = 6, shown-6
+				}
+				for _, b := range p.Badges[:shown] {
 					icons = append(icons, func(gtx layout.Context) layout.Dimensions {
 						return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, client.BadgeURL(b.Icon), "", 18, 0) })
 					})
 				}
+				if more > 0 {
+					icons = append(icons, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Left: 3, Right: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+							return a.label(gtx, 13, textColor, font.Medium, 1, "+"+strconv.Itoa(more))
+						})
+					})
+				}
 				gtx.Constraints.Min = image.Point{}
-				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, len(icons)*gtx.Dp(20)+gtx.Dp(4))
+				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, len(icons)*gtx.Dp(20)+gtx.Dp(4)+gtx.Dp(14))
 				return background(gtx, activeColor, 6, func(gtx layout.Context) layout.Dimensions {
 					return layout.UniformInset(2).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints.Min = image.Point{}

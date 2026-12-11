@@ -295,8 +295,8 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 					a.pickedText[m.ID] = mark.out.String()
 				}
 			}()
-			pointer.CursorText.Add(gtx.Ops)
-			return a.flow(gtx, 15, size, 0, spans, m.textClicks, func(url string) {
+			record := op.Record(gtx.Ops)
+			dims := a.flow(gtx, 15, size, 0, spans, m.textClicks, func(url string) {
 				if strings.HasPrefix(url, spoilerLink) {
 					m.revealed[url] = true
 					m.spans = markdown(a.client, m.Message, "", m.revealed)
@@ -305,6 +305,12 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 					a.follow(url)
 				}
 			})
+			call := record.Stop()
+			area := clip.Rect{Max: dims.Size}.Push(gtx.Ops)
+			pointer.CursorText.Add(gtx.Ops)
+			area.Pop()
+			call.Add(gtx.Ops)
+			return dims
 		})
 	}
 	for _, found := range client.InviteLink.FindAllStringSubmatch(m.Content, 4) {
