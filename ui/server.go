@@ -60,29 +60,6 @@ func (a *App) moderate(user discord.UserID, name string) {
 	})
 }
 
-func (a *App) forwardDialog(m *message) {
-	c, from := a.client, m.Message
-	a.message = nil
-	go func() {
-		channels, err := c.DirectChannels()
-		a.post(func() {
-			if err != nil {
-				a.chatError = err.Error()
-				return
-			}
-			field := client.Component{Type: 3, CustomID: "to", Label: "Send to"}
-			for _, ch := range channels {
-				field.Options = append(field.Options, client.Choice{Label: ch.Name, Value: ch.ID.String()})
-			}
-			a.dialog("Forward Message", []client.Component{field}, func(v map[string]string) {
-				if id, err := discord.ParseSnowflake(v["to"]); err == nil {
-					a.async(func() error { return c.Forward(from, discord.ChannelID(id)) })
-				}
-			})
-		})
-	}()
-}
-
 type serverActions struct {
 	serverClick  widget.Clickable
 	joinClick    widget.Clickable

@@ -140,25 +140,27 @@ func (a *App) pickRow(gtx layout.Context, f client.Friend) layout.Dimensions {
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, f.ID, f.Avatar, f.Name, 32, f.Status) }),
 			layout.Rigid(layout.Spacer{Width: 12}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.twoLines(gtx, f.Name, f.Username, brightColor) }),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				side := image.Pt(gtx.Dp(20), gtx.Dp(20))
-				edge := menuEdge
-				if on {
-					edge = accentColor
-				}
-				fill(gtx, edge, side, gtx.Dp(6))
-				defer op.Offset(image.Pt(gtx.Dp(1), gtx.Dp(1))).Push(gtx.Ops).Pop()
-				inner := sideColor
-				if on {
-					inner = accentColor
-				}
-				fill(gtx, inner, side.Sub(image.Pt(gtx.Dp(2), gtx.Dp(2))), gtx.Dp(5))
-				if on {
-					gtx.Constraints.Min = image.Point{}
-					a.label(gtx, 12, brightColor, font.Bold, 1, " ✓")
-				}
-				return layout.Dimensions{Size: side}
-			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.checkbox(gtx, on) }),
 		)
 	})
+}
+
+func (a *App) checkbox(gtx layout.Context, on bool) layout.Dimensions {
+	side := image.Pt(gtx.Dp(20), gtx.Dp(20))
+	edge := menuEdge
+	if on {
+		edge = accentColor
+	}
+	fill(gtx, edge, side, gtx.Dp(6))
+	defer op.Offset(image.Pt(gtx.Dp(1), gtx.Dp(1))).Push(gtx.Ops).Pop()
+	inner := sideColor
+	if on {
+		inner = accentColor
+	}
+	fill(gtx, inner, side.Sub(image.Pt(gtx.Dp(2), gtx.Dp(2))), gtx.Dp(5))
+	if on {
+		gtx.Constraints.Min = image.Point{}
+		a.label(gtx, 12, brightColor, font.Bold, 1, " ✓")
+	}
+	return layout.Dimensions{Size: side}
 }

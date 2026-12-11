@@ -71,6 +71,7 @@ type App struct {
 	deletePrompt
 	sideResize
 	newMessage
+	forwarding
 	imageViewer
 	serverSettings
 	activityFeed
@@ -356,7 +357,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.memberMenuView),
 				layout.Expanded(a.eventsView),
 				layout.Expanded(a.serverSettingsView),
-				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.viewerView), layout.Expanded(a.fileView),
+				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.newMessageView), layout.Expanded(a.forwardView), layout.Expanded(a.viewerView), layout.Expanded(a.fileView),
 			)
 		}),
 	)
