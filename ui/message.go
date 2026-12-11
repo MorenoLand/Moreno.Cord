@@ -389,7 +389,7 @@ func (a *App) reactions(gtx layout.Context, m *message) layout.Dimensions {
 									if r.Emoji.ID.IsValid() {
 										return a.avatar(gtx, emojiURL(r.Emoji), "", 18, 0)
 									}
-									return a.label(gtx, 15, textColor, font.Normal, 1, r.Emoji.Name)
+									return a.avatar(gtx, twemoji(r.Emoji.Name), "", 18, 0)
 								}),
 								layout.Rigid(layout.Spacer{Width: 5}.Layout),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {

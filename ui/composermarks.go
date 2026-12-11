@@ -92,7 +92,7 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 	for short, tag := range a.emojiTags {
 		url := ""
 		if parts := strings.Split(strings.Trim(tag, "<>"), ":"); !strings.HasPrefix(tag, "<") {
-			url = emojiPicture(tag)
+			url = twemoji(tag)
 		} else if parts[0] == "a" {
 			url = "https://cdn.discordapp.com/emojis/" + parts[2] + ".gif?size=48"
 		} else {
@@ -120,7 +120,7 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 				side := min(r.Dx(), gtx.Dp(20))
 				box(r, inputColor, 0)
 				defer op.Offset(image.Pt(r.Min.X+(r.Dx()-side)/2, r.Min.Y+(r.Dy()-side)/2)).Push(gtx.Ops).Pop()
-				a.avatar(gtx, emojiPicture(cluster), "", unit.Dp(float32(side)/gtx.Metric.PxPerDp), 0)
+				a.avatar(gtx, twemoji(cluster), "", unit.Dp(float32(side)/gtx.Metric.PxPerDp), 0)
 			})
 		}
 		offset += len(cluster)

@@ -118,7 +118,7 @@ func (a *App) botButton(gtx layout.Context, m *message, c client.Component, key 
 						}
 						return layout.Inset{Right: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							if c.Emoji.ID == "" {
-								return a.label(gtx, 14, brightColor, font.Normal, 1, c.Emoji.Name)
+								return a.avatar(gtx, twemoji(c.Emoji.Name), "", 18, 0)
 							}
 							return a.avatar(gtx, "https://cdn.discordapp.com/emojis/"+c.Emoji.ID+".png?size=48", "", 18, 0)
 						})

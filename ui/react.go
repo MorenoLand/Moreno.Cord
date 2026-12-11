@@ -551,6 +551,5 @@ func (a *App) reactionIcon(gtx layout.Context, pick reactionPick, size unit.Dp) 
 	if pick.image != "" {
 		return a.avatar(gtx, pick.image, "", size, 3)
 	}
-	gtx.Constraints.Min = image.Point{}
-	return a.label(gtx, unit.Sp(size)-3, textColor, font.Normal, 1, string(pick.api))
+	return a.avatar(gtx, twemoji(string(pick.api)), "", size, 0)
 }

@@ -24,6 +24,7 @@ type span struct {
 	color, bg         color.NRGBA
 	underline, strike bool
 	scale             float32
+	system            bool
 }
 
 type token struct {
@@ -53,8 +54,6 @@ func hasEmoji(s string) bool {
 	}
 	return false
 }
-
-func emojiPicture(cluster string) string { return systemEmoji + cluster }
 
 func twemoji(cluster string) string {
 	var points []string
@@ -97,7 +96,10 @@ func tokenize(spans []span) []token {
 			case isEmoji(cluster):
 				emit(false, false)
 				t := token{span: s}
-				t.image = emojiPicture(cluster)
+				t.image = twemoji(cluster)
+				if s.system {
+					t.image = systemEmoji + cluster
+				}
 				out = append(out, t)
 			default:
 				word.WriteString(cluster)
