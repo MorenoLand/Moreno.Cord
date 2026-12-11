@@ -297,23 +297,31 @@ func (a *App) membersView(gtx layout.Context) layout.Dimensions {
 			color = mutedColor
 		}
 		if (m.Status == "" || m.Status == discord.OfflineStatus || m.Status == discord.InvisibleStatus) && !c.Hovered() {
-			defer paint.PushOpacity(gtx.Ops, 0.4).Pop()
+			defer paint.PushOpacity(gtx.Ops, 0.3).Pop()
 		}
 		return a.memberContext(gtx, m.ID, m.Name, func(gtx layout.Context) layout.Dimensions {
 			return a.nameplate(gtx, m.ID, func(gtx layout.Context) layout.Dimensions {
 				return a.row(gtx, c, false, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.face(gtx, m.ID, m.Avatar, m.Name, 32, m.Status) }),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							status := m.Status
+							if status == discord.OfflineStatus || status == discord.InvisibleStatus {
+								status = ""
+							}
+							return a.face(gtx, m.ID, m.Avatar, m.Name, 32, status)
+						}),
 						layout.Rigid(layout.Spacer{Width: 12}.Layout),
 						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 							name := func(gtx layout.Context) layout.Dimensions {
 								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-										name := m.Name
-										if m.Owner {
-											name += " 👑"
+										return a.userName(gtx, m.ID, m.Name, 15, color, true, true)
+									}),
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										if !m.Owner {
+											return layout.Dimensions{}
 										}
-										return a.userName(gtx, m.ID, name, 15, color, true, true)
+										return layout.Inset{Left: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 13, color, font.Normal, 1, "👑") })
 									}),
 									layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.appBadge(gtx, a.client.User(m.ID).Bot) }),
 								)
@@ -329,9 +337,24 @@ func (a *App) membersView(gtx layout.Context) layout.Dimensions {
 			})
 		})
 	}
+	ch, err := a.client.Cabinet.Channel(a.channel)
+	invitable := err == nil && ch.Type == discord.GroupDM && len(ch.DMRecipients) < 24
 	return material.List(a.theme, &a.memberList).Layout(gtx, len(a.members), func(gtx layout.Context, i int) layout.Dimensions {
 		if i > 0 {
-			return member(gtx, i)
+			if !invitable || i < len(a.members)-1 {
+				return member(gtx, i)
+			}
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(func(gtx layout.Context) layout.Dimensions { return member(gtx, i) }), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				invite := a.part("members/invite")
+				if invite.Clicked(gtx) {
+					a.inviting = a.channel
+					gtx.Execute(op.InvalidateCmd{})
+				}
+				return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					return a.button(gtx, invite, "Invite to Group DM")
+				})
+			}))
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.feedView), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return member(gtx, i) }))
 	})

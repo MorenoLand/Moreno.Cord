@@ -248,6 +248,7 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 										shade := a.nameColor(m)
 										a.underline = &shade
 									}
+									pointer.CursorPointer.Add(gtx.Ops)
 									return a.userName(gtx, m.Author.ID, name, 15, brightColor, true, true)
 								})
 							})
