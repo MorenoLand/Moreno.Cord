@@ -112,6 +112,18 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 			run(gtx)
 			gtx.Execute(op.InvalidateCmd{})
 		}
+		if click.Hovered() {
+			open := key == "invite" && a.menuInvite || key == "roles" && a.menuRoles
+			switch {
+			case mark == "›" && !open:
+				a.hovered = click
+				run(gtx)
+				gtx.Execute(op.InvalidateCmd{})
+			case mark != "›" && (a.menuInvite || a.menuRoles):
+				a.menuInvite, a.menuRoles = false, false
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		}
 		color := textColor
 		if danger {
 			color = alertColor
