@@ -270,6 +270,9 @@ func (a *App) handle(ev gateway.Event) {
 		a.received(ev.Message)
 		a.alert(ev)
 		a.refresh()
+	case *gateway.ThreadUpdateEvent:
+		a.retag(ev.Channel)
+		a.refresh()
 	case *gateway.MessageUpdateEvent:
 		a.updated(ev.ID, ev.ChannelID)
 	case *gateway.MessageDeleteEvent:
@@ -294,7 +297,7 @@ func (a *App) handle(ev gateway.Event) {
 		if ev.GuildID == a.guild {
 			a.loadMembers()
 		}
-	case *gateway.VoiceStateUpdateEvent, *gateway.RelationshipAddEvent, *gateway.RelationshipRemoveEvent, *gateway.PresenceUpdateEvent, *read.UpdateEvent, *gateway.ChannelCreateEvent, *gateway.ChannelUpdateEvent, *gateway.ChannelDeleteEvent, *gateway.GuildCreateEvent, *gateway.GuildDeleteEvent, *gateway.ThreadCreateEvent, *gateway.ThreadUpdateEvent, *gateway.ThreadDeleteEvent, *gateway.ThreadListSyncEvent:
+	case *gateway.VoiceStateUpdateEvent, *gateway.RelationshipAddEvent, *gateway.RelationshipRemoveEvent, *gateway.PresenceUpdateEvent, *read.UpdateEvent, *gateway.ChannelCreateEvent, *gateway.ChannelUpdateEvent, *gateway.ChannelDeleteEvent, *gateway.GuildCreateEvent, *gateway.GuildDeleteEvent, *gateway.ThreadCreateEvent, *gateway.ThreadDeleteEvent, *gateway.ThreadListSyncEvent:
 		a.refresh()
 	}
 }

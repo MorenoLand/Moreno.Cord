@@ -707,3 +707,24 @@ func (a *App) defaultReaction(gtx layout.Context, p client.Post) layout.Dimensio
 		})
 	})
 }
+
+func (a *App) retag(thread discord.Channel) {
+	for i := range a.posts {
+		post := &a.posts[i]
+		if post.ID != thread.ID {
+			continue
+		}
+		var tags []client.Tag
+		for _, id := range thread.AppliedTags {
+			for _, t := range a.tags {
+				if t.ID == id {
+					tags = append(tags, t)
+				}
+			}
+		}
+		post.Tags, post.Name = tags, thread.Name
+	}
+	if thread.ID == a.channel {
+		a.channelName = thread.Name
+	}
+}
