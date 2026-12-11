@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"gioui.org/op/paint"
 	"image"
+	"image/color"
 	"maps"
 	"slices"
 	"strings"
@@ -11,7 +13,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
-	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -347,8 +348,9 @@ func (a *App) timeline(gtx layout.Context, hint string) layout.Dimensions {
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		}),
 		layout.Rigid(a.uploadRows),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.composerView(gtx, hint) }),
 		layout.Rigid(a.statusLine),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.composerView(gtx, hint) }),
+		layout.Rigid(layout.Spacer{Height: 16}.Layout),
 	)
 }
 
@@ -372,23 +374,66 @@ func (a *App) statusLine(gtx layout.Context) layout.Dimensions {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	status, color := " ", mutedColor
-	switch {
-	case a.chatError != "":
-		status, color = a.chatError, alertColor
-	case len(names) > 3:
-		status = "Several people are typing…"
-	case len(names) == 1:
-		status = names[0] + " is typing…"
-	case len(names) > 1:
-		status = strings.Join(names, ", ") + " are typing…"
-	}
 	if !next.IsZero() {
 		gtx.Execute(op.InvalidateCmd{At: next})
 	}
-	return layout.Inset{Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(16))
-		gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
-		return a.label(gtx, unit.Sp(12), color, font.Normal, 1, status)
-	})
+	var words []layout.FlexChild
+	word := func(c color.NRGBA, weight font.Weight, text string) {
+		words = append(words, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Point{}
+			return a.label(gtx, 12, c, weight, 1, text)
+		}))
+	}
+	switch {
+	case a.chatError != "":
+		word(alertColor, font.Normal, a.chatError)
+	case len(names) > 3:
+		word(textColor, font.Normal, "Several people are typing…")
+	default:
+		for i, name := range names {
+			if i > 0 && i == len(names)-1 {
+				word(textColor, font.Normal, " and ")
+			} else if i > 0 {
+				word(textColor, font.Normal, ", ")
+			}
+			word(textColor, font.Bold, name)
+		}
+		if len(names) == 1 {
+			word(textColor, font.Normal, " is typing…")
+		} else if len(names) > 1 {
+			word(textColor, font.Normal, " are typing…")
+		}
+	}
+	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(24))
+	if len(names) > 0 && a.chatError == "" {
+		a.typingDots(gtx, image.Pt(gtx.Dp(24), size.Y/2))
+	}
+	defer op.Offset(image.Pt(gtx.Dp(72), gtx.Dp(4))).Push(gtx.Ops).Pop()
+	local := gtx
+	local.Constraints = layout.Constraints{Max: image.Pt(max(size.X-gtx.Dp(88), 0), size.Y)}
+	layout.Flex{}.Layout(local, words...)
+	return layout.Dimensions{Size: size}
+}
+
+func (a *App) typingDots(gtx layout.Context, left image.Point) {
+	cycle := float32(gtx.Now.UnixMilli()%1200) / 600
+	for i := range 3 {
+		at := cycle + 2 - 0.25*float32(i)
+		for at >= 2 {
+			at -= 2
+		}
+		if at > 1 {
+			at = 2 - at
+		}
+		grow := min(max((at-0.4)/0.4, 0), 1)
+		radius := gtx.Metric.PxPerDp * 3.5 * (0.8 + 0.2*grow)
+		x := float32(left.X) + gtx.Metric.PxPerDp*(3.5+8.75*float32(i))
+		shade := textColor
+		shade.A = uint8(255 * (0.3 + 0.7*grow))
+		dot := clip.Ellipse{Min: image.Pt(int(x-radius+0.5), left.Y-int(radius+0.5)), Max: image.Pt(int(x+radius+0.5), left.Y+int(radius+0.5))}.Push(gtx.Ops)
+		paint.ColorOp{Color: shade}.Add(gtx.Ops)
+		paint.PaintOp{}.Add(gtx.Ops)
+		dot.Pop()
+	}
+	gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(33 * time.Millisecond)})
 }

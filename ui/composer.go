@@ -295,7 +295,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			)
 		})
 	}))
-	return layout.Inset{Left: 8, Right: 8, Top: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return layout.Inset{Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 	})
 }
