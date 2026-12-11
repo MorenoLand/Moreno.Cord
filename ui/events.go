@@ -216,6 +216,10 @@ func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
 		menu.row(gtx, "edit/"+event.ID, "Edit Event", "", "", false, func() { a.post(func() { a.editEvent(event) }) })
 		menu.row(gtx, "link/"+event.ID, "Copy Event Link", "", "", false, copyText("https://discord.com/events/"+guild.String()+"/"+event.ID))
 		menu.row(gtx, "id/"+event.ID, "Copy Event ID", "", "", false, copyText(event.ID))
+		if event.CreatorID.IsValid() {
+			creator := event.CreatorID
+			menu.row(gtx, "profile/"+event.ID, "View Profile", "", "", false, func() { a.post(func() { a.openFullProfile(creator) }) })
+		}
 		menu.parts = append(menu.parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Left: 10, Right: 10, Top: 6, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return a.label(gtx, 12, mutedColor, 600, 1, "Add to Calendar")

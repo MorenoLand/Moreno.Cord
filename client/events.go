@@ -16,6 +16,7 @@ type Event struct {
 	Status      int
 	Type        int
 	ChannelID   discord.ChannelID
+	CreatorID   discord.UserID
 	UserCount   int
 }
 
@@ -28,6 +29,7 @@ func (c *Client) ScheduledEvents(guildID discord.GuildID) ([]Event, error) {
 		Status      int               `json:"status"`
 		Type        int               `json:"entity_type"`
 		ChannelID   discord.ChannelID `json:"channel_id"`
+		CreatorID   discord.UserID    `json:"creator_id"`
 		UserCount   int               `json:"user_count"`
 	}
 	if err := c.RequestJSON(&list, "GET", api.EndpointGuilds+guildID.String()+"/scheduled-events?with_user_count=true"); err != nil {
@@ -35,7 +37,7 @@ func (c *Client) ScheduledEvents(guildID discord.GuildID) ([]Event, error) {
 	}
 	events := make([]Event, len(list))
 	for i, e := range list {
-		events[i] = Event{ID: e.ID, Name: e.Name, Description: e.Description, Start: e.Start, Status: e.Status, Type: e.Type, ChannelID: e.ChannelID, UserCount: e.UserCount}
+		events[i] = Event{ID: e.ID, Name: e.Name, Description: e.Description, Start: e.Start, Status: e.Status, Type: e.Type, ChannelID: e.ChannelID, CreatorID: e.CreatorID, UserCount: e.UserCount}
 	}
 	return events, nil
 }
