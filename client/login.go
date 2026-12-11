@@ -121,6 +121,6 @@ func LoginCode(ctx context.Context, mfa Ticket, code string, solve Solver) (stri
 	if !mfa.TOTP && mfa.SMS {
 		method = "sms"
 	}
-	out, err := authenticate(ctx, "auth/mfa/"+method, map[string]any{"code": code, "ticket": mfa.Ticket, "login_instance_id": mfa.Instance}, solve)
+	out, err := authenticate(ctx, "auth/mfa/"+method, map[string]any{"code": code, "ticket": mfa.Ticket, "login_source": nil, "gift_code_sku_id": nil, "login_instance_id": mfa.Instance}, solve)
 	return out.Token, err
 }
