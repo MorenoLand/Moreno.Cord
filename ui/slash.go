@@ -71,9 +71,11 @@ func (a *App) matches() (found []client.Command) {
 
 func (a *App) chooseCommand(cmd client.Command) {
 	a.command, a.focus = &cmd, true
-	text := "/" + cmd.Name + " "
+	text := "/" + cmd.Name
 	if len(cmd.Options) > 0 && cmd.Options[0].Required {
-		text += cmd.Options[0].Name + ":"
+		text += optionGap + cmd.Options[0].Name + ":" + optionGap
+	} else {
+		text += " "
 	}
 	a.composer.SetText(text)
 	end := a.composer.Len()
@@ -175,7 +177,7 @@ func (a *App) fillOption(name string, value any) {
 	} else if len(a.command.Options) > 0 && a.command.Options[0].Name == name {
 		text = "/" + a.command.Name
 	}
-	a.composer.SetText(strings.TrimRight(text, " ") + " " + name + ":" + fmt.Sprint(value) + " ")
+	a.composer.SetText(strings.TrimRight(text, " ") + optionGap + name + ":" + optionGap + fmt.Sprint(value) + " ")
 	a.composer.SetCaret(a.composer.Len(), a.composer.Len())
 	a.focus, a.suggestions = true, nil
 }

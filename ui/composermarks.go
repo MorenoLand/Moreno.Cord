@@ -21,6 +21,8 @@ var (
 )
 
 func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layout.Dimensions {
+	pad := gtx.Dp(3)
+	defer op.Offset(image.Pt(0, pad)).Push(gtx.Ops).Pop()
 	record := op.Record(gtx.Ops)
 	dims := editor.Layout(gtx)
 	call := record.Stop()
@@ -43,28 +45,31 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 	var colons []image.Rectangle
 	if a.typedCommand() {
 		for _, o := range a.writtenOptions() {
-			end := o.name + 1 + len(strings.TrimRight(text[o.name+1:o.end], " "))
-			var area image.Rectangle
+			end := len(strings.TrimRight(text[:o.end], " "))
+			if end <= o.value {
+				end = min(o.value+len(optionGap), o.end)
+			}
+			var area, colon image.Rectangle
 			paintRange(o.name+1, end, func(r image.Rectangle) { area = area.Union(r) })
-			if area.Empty() {
+			paintRange(o.value-1, o.value, func(r image.Rectangle) { colon = r })
+			if area.Empty() || colon.Empty() {
 				continue
 			}
-			edge := image.Rect(area.Min.X-gtx.Dp(4), area.Min.Y+gtx.Dp(1), area.Max.X+gtx.Dp(4), area.Max.Y-gtx.Dp(1))
-			if end <= o.value {
-				edge.Max.X += gtx.Dp(14)
-			}
+			edge := image.Rect(area.Min.X-gtx.Dp(8), area.Min.Y-pad, area.Max.X+gtx.Dp(8), area.Max.Y+pad)
+			split := colon.Min.X + gtx.Dp(8)
+			edge.Max.X = max(edge.Max.X, split+gtx.Dp(28))
 			box(edge, accentColor, gtx.Dp(5))
-			inner := edge.Inset(gtx.Dp(1))
+			inner := edge.Inset(max(gtx.Dp(1), 1))
 			box(inner, inputColor, gtx.Dp(4))
-			paintRange(o.value-1, o.value, func(r image.Rectangle) {
-				box(image.Rect(r.Min.X, inner.Min.Y, inner.Max.X, inner.Max.Y), activeColor, gtx.Dp(4))
-			})
-			paintRange(o.value-1, o.value, func(r image.Rectangle) { colons = append(colons, r) })
+			value := image.Rect(split, inner.Min.Y, inner.Max.X, inner.Max.Y)
+			box(value, activeColor, gtx.Dp(4))
+			box(image.Rect(value.Min.X, value.Min.Y, value.Min.X+gtx.Dp(4), value.Max.Y), activeColor, 0)
+			colons = append(colons, colon)
 		}
 	}
 	call.Add(gtx.Ops)
 	for _, r := range colons {
-		box(r, activeColor, 0)
+		box(r, inputColor, 0)
 	}
 	for _, m := range styleMark.FindAllStringIndex(text, -1) {
 		paintRange(m[0], m[1], func(r image.Rectangle) {
@@ -120,5 +125,6 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 		}
 		start += len(line)
 	}
+	dims.Size.Y, dims.Baseline = dims.Size.Y+2*pad, dims.Baseline+pad
 	return dims
 }

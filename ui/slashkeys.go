@@ -13,6 +13,8 @@ import (
 	"morenocord/client"
 )
 
+const optionGap = "   "
+
 type optionAt struct {
 	option      client.Option
 	name, value int
@@ -107,9 +109,16 @@ func (a *App) caretTo(byteAt int) {
 }
 
 func (a *App) addOption(name string) {
-	a.composer.SetText(strings.TrimRight(a.composer.Text(), " ") + " " + name + ":")
+	a.composer.SetText(strings.TrimRight(a.composer.Text(), " ") + optionGap + name + ":" + optionGap)
 	a.composer.SetCaret(a.composer.Len(), a.composer.Len())
 	a.focus, a.choiceAt, a.suggestions = true, 0, nil
+}
+
+func (a *App) optionEnd(o optionAt) int {
+	if end := len(strings.TrimRight(a.composer.Text()[:o.end], " ")); end > o.value {
+		return end
+	}
+	return min(o.value+len(optionGap), o.end)
 }
 
 func (a *App) stepOption(back bool) {
@@ -122,10 +131,10 @@ func (a *App) stepOption(back bool) {
 	}
 	switch {
 	case back && at > 0:
-		a.caretTo(written[at-1].end)
+		a.caretTo(a.optionEnd(written[at-1]))
 	case back:
 	case at+1 < len(written):
-		a.caretTo(written[at+1].end)
+		a.caretTo(a.optionEnd(written[at+1]))
 	default:
 		if missing := a.missingOptions(); len(missing) > 0 {
 			a.addOption(missing[0].Name)

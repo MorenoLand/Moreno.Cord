@@ -286,13 +286,17 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 					})
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Top: 18, Bottom: 18, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: 15, Bottom: 15, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						if a.composer.Len() == 0 {
 							ghost := material.Label(a.theme, editor.TextSize, hint)
 							ghost.Color, ghost.MaxLines = mutedColor, 1
 							record := op.Record(gtx.Ops)
 							ghost.Layout(gtx)
-							defer record.Stop().Add(gtx.Ops)
+							call := record.Stop()
+							defer func() {
+								defer op.Offset(image.Pt(0, gtx.Dp(3))).Push(gtx.Ops).Pop()
+								call.Add(gtx.Ops)
+							}()
 						}
 						return a.textTarget(func(gtx layout.Context) layout.Dimensions { return a.composerText(gtx, editor) })(gtx)
 					})
