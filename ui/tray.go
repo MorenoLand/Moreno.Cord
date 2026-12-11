@@ -69,6 +69,7 @@ func (a *App) hook(hwnd uintptr) {
 		if message == wmFrame {
 			margins := [4]int32{0, 0, 1, 0}
 			extendFrame.Call(window, uintptr(unsafe.Pointer(&margins)))
+			dragAcceptFiles.Call(window, 1)
 			return 0
 		}
 		result, _, _ := callWindowProc.Call(previous, window, message, wparam, lparam)
@@ -80,7 +81,6 @@ func (a *App) hook(hwnd uintptr) {
 	index := -4
 	previous, _, _ = setWindowLong.Call(hwnd, uintptr(index), proc)
 	postMessage.Call(hwnd, wmFrame, 0, 0)
-	dragAcceptFiles.Call(hwnd, 1)
 }
 
 func (a *App) reveal() {
