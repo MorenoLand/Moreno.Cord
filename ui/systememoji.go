@@ -118,7 +118,13 @@ func drawSystemEmoji(cluster string) ([]paint.ImageOp, error) {
 	f.idle.Reset(20 * time.Second)
 	text := []rune(cluster)
 	shaped := f.shaper.Shape(shaping.Input{Text: text, RunEnd: len(text), Direction: di.DirectionLTR, Face: f.face, Size: fixed.I(96)})
-	if len(shaped.Glyphs) == 0 {
+	visible := 0
+	for _, g := range shaped.Glyphs {
+		if g.Advance > 0 {
+			visible++
+		}
+	}
+	if visible != 1 {
 		return nil, errors.New("emoji: no glyph")
 	}
 	if painted := f.painted(uint16(shaped.Glyphs[0].GlyphID)); painted != nil {

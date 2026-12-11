@@ -32,6 +32,9 @@ func (a *App) trackShift(gtx layout.Context) {
 }
 
 func (a *App) canDelete(m *message) bool {
+	if me, err := a.client.Cabinet.Me(); err == nil && a.client.Invoker(m.ID) == me.ID {
+		return true
+	}
 	return a.mine(m) || m.GuildID.IsValid() && a.manages(m)
 }
 

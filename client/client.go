@@ -35,7 +35,7 @@ type Client struct {
 	indexes                       sync.Map
 	suggest                       atomic.Value
 	session, modal, ring          atomic.Value
-	extras                        sync.Map
+	extras, invoked               sync.Map
 	settingsLock, settingsWrite   sync.Mutex
 	settings                      []byte
 }

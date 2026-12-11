@@ -60,6 +60,9 @@ func (c *Client) walk(value any) {
 			c.walk(item)
 		}
 	case map[string]any:
+		if v["interaction_metadata"] != nil {
+			c.recordInvoker(v)
+		}
 		if v["message_snapshots"] != nil || v["poll"] != nil || v["call"] != nil {
 			c.recordExtra(v)
 		}

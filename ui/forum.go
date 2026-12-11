@@ -643,7 +643,9 @@ func (a *App) startConversation(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, twemoji("\U0001F44B"), "", 32, 0) }),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.avatar(gtx, emojiPicture("\U0001F44B"), "", 32, 0)
+					}),
 					layout.Rigid(layout.Spacer{Width: 16}.Layout),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

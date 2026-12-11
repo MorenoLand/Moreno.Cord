@@ -332,7 +332,9 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 			return a.label(gtx, 15, textColor, font.Medium, 12, extra.Poll)
 		})
 	}
-	if text := client.SystemText(m.Message, a.client.AuthorName(m.GuildID, m.Author)); text != "" {
+	if m.Flags&128 != 0 {
+		line(14, a.client.AuthorName(m.GuildID, m.Author)+" is thinking…")
+	} else if text := client.SystemText(m.Message, a.client.AuthorName(m.GuildID, m.Author)); text != "" {
 		add(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, mutedColor, font.Normal, 2, text) })
 	} else if extra == (client.Extra{}) && m.Content == "" && len(m.Embeds)+len(m.Attachments)+len(m.Stickers)+len(m.Components) == 0 {
 		line(14, "Unsupported message")

@@ -49,18 +49,22 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 			if area.Empty() {
 				continue
 			}
-			edge := area.Inset(-gtx.Dp(3))
+			edge := image.Rect(area.Min.X-gtx.Dp(4), area.Min.Y+gtx.Dp(1), area.Max.X+gtx.Dp(4), area.Max.Y-gtx.Dp(1))
 			if end <= o.value {
 				edge.Max.X += gtx.Dp(14)
 			}
-			box(edge, accentColor, gtx.Dp(4))
-			box(edge.Inset(gtx.Dp(1)), railColor, gtx.Dp(3))
+			box(edge, accentColor, gtx.Dp(5))
+			inner := edge.Inset(gtx.Dp(1))
+			box(inner, inputColor, gtx.Dp(4))
+			paintRange(o.value-1, o.value, func(r image.Rectangle) {
+				box(image.Rect(r.Min.X, inner.Min.Y, inner.Max.X, inner.Max.Y), activeColor, gtx.Dp(4))
+			})
 			paintRange(o.value-1, o.value, func(r image.Rectangle) { colons = append(colons, r) })
 		}
 	}
 	call.Add(gtx.Ops)
 	for _, r := range colons {
-		box(r, railColor, 0)
+		box(r, activeColor, 0)
 	}
 	for _, m := range styleMark.FindAllStringIndex(text, -1) {
 		paintRange(m[0], m[1], func(r image.Rectangle) {
@@ -73,7 +77,7 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 	for short, tag := range a.emojiTags {
 		url := ""
 		if parts := strings.Split(strings.Trim(tag, "<>"), ":"); !strings.HasPrefix(tag, "<") {
-			url = twemoji(tag)
+			url = emojiPicture(tag)
 		} else if parts[0] == "a" {
 			url = "https://cdn.discordapp.com/emojis/" + parts[2] + ".gif?size=48"
 		} else {
@@ -101,7 +105,7 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 				side := min(r.Dx(), gtx.Dp(20))
 				box(r, inputColor, 0)
 				defer op.Offset(image.Pt(r.Min.X+(r.Dx()-side)/2, r.Min.Y+(r.Dy()-side)/2)).Push(gtx.Ops).Pop()
-				a.avatar(gtx, twemoji(cluster), "", unit.Dp(float32(side)/gtx.Metric.PxPerDp), 0)
+				a.avatar(gtx, emojiPicture(cluster), "", unit.Dp(float32(side)/gtx.Metric.PxPerDp), 0)
 			})
 		}
 		offset += len(cluster)

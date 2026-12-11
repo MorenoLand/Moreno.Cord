@@ -58,6 +58,11 @@ func styleFlags(text string) []byte {
 
 func (a *App) composerStyles(gtx layout.Context, editor material.EditorStyle, text string) {
 	flags := styleFlags(text)
+	if a.typedCommand() {
+		for i := range min(len(a.command.Name)+1, len(flags)) {
+			flags[i] |= styleBold
+		}
+	}
 	from, to := a.composer.Selection()
 	from, to = min(from, to), max(from, to)
 	caret := a.composer.CaretCoords()
