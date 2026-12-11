@@ -65,6 +65,7 @@ const (
 )
 
 type popups struct {
+	menuScroll              widget.List
 	viewCtx                 bool
 	viewCtxAt               image.Point
 	menuMedia, pressedMedia *mediaRef
@@ -304,7 +305,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 		}
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	width, height := gtx.Dp(224), gtx.Constraints.Max.Y
+	width, height := gtx.Dp(224), gtx.Constraints.Max.Y-gtx.Dp(16)
 	panel := func(gtx layout.Context, w layout.Widget) layout.Dimensions {
 		gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, height)}
 		return background(gtx, menuEdge, 8, func(gtx layout.Context) layout.Dimensions {
@@ -468,7 +469,10 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			if !a.prefs.NoDeveloper && m.Interaction != nil {
 				item(menuInteraction, "View Interaction Info", "CircleInformationIcon")
 			}
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
+			a.menuScroll.Axis = layout.Vertical
+			return material.List(a.theme, &a.menuScroll).Layout(gtx, len(parts), func(gtx layout.Context, i int) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts[i])
+			})
 		})
 	}
 	if a.submenu == 0 {
