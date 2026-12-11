@@ -106,6 +106,7 @@ func (a *App) pageRows(gtx layout.Context, v *settingsView) {
 	case pageAppearance:
 		a.syncedRows(gtx, v)
 		v.add(a.switchRow(gtx, "favorites", "Show Favorites server", "Your Favorites stay saved, even if you toggle this off.", !a.prefs.HideFavorites, flip(&a.prefs.HideFavorites)))
+		v.add(a.switchRow(gtx, "tabs", "Channel tabs", "Open several chats at once in tabs along the top of the window.", a.prefs.Tabs, flip(&a.prefs.Tabs)))
 		a.section(v, "Chat Box")
 		v.add(a.switchRow(gtx, "gifbutton", "Show GIF button", "", !a.prefs.HideGIF, flip(&a.prefs.HideGIF)))
 		v.add(a.switchRow(gtx, "stickerbutton", "Show sticker button", "", !a.prefs.HideSticker, flip(&a.prefs.HideSticker)))

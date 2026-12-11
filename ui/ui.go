@@ -72,6 +72,7 @@ type App struct {
 	sideResize
 	newMessage
 	forwarding
+	tabbing
 	imageViewer
 	serverSettings
 	activityFeed

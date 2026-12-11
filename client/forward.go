@@ -68,3 +68,14 @@ func (c *Client) ForwardTo(from discord.Message, to []discord.ChannelID, note st
 	}
 	return first
 }
+
+func (c *Client) DirectName(ch *discord.Channel) string {
+	if ch.Name != "" {
+		return ch.Name
+	}
+	names := make([]string, len(ch.DMRecipients))
+	for i, u := range ch.DMRecipients {
+		names[i] = c.Name(u)
+	}
+	return strings.Join(names, ", ")
+}

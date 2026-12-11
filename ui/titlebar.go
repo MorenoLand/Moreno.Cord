@@ -135,6 +135,9 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 		size := gtx.Constraints.Max
 		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 		system.ActionInputOp(system.ActionMove).Add(gtx.Ops)
+		if a.tabsOn() {
+			return a.tabStrip(gtx)
+		}
 		title := "Moreno.Cord"
 		if a.client != nil {
 			if title = a.guildName; title == "Direct Messages" && !a.channel.IsValid() {
