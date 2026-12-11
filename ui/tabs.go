@@ -51,10 +51,11 @@ type tabbing struct {
 	tabClosed []place
 	tabSaved  string
 	tabDrag   struct {
-		id     int
-		start  int
-		offset int
-		moved  bool
+		id       int
+		start    int
+		offset   int
+		moved    bool
+		settling bool
 	}
 	tabTags    map[int]*int
 	ctrl       bool
@@ -616,6 +617,29 @@ func (a *App) tabPointer(gtx layout.Context, id int, box image.Point) {
 	tag := a.tabTags[id]
 	event.Op(gtx.Ops, tag)
 	pointer.CursorPointer.Add(gtx.Ops)
+	dragX, dragging := 0, false
+	defer func() {
+		if !dragging || a.tabDrag.id != id {
+			return
+		}
+		if a.tabDrag.settling {
+			a.tabDrag.settling = false
+			return
+		}
+		step := box.X + gtx.Dp(8)
+		if d := dragX - a.tabDrag.start; d > 3 || d < -3 || a.tabDrag.moved {
+			a.tabDrag.moved, a.tabDrag.offset = true, d
+			if shift := (d + step/2*sign(d)) / step; shift != 0 && !a.tabDrag.settling {
+				a.tabDrag.settling = true
+				a.post(func() {
+					at := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id })
+					a.tabMove(id, at+shift)
+					a.tabDrag.offset -= (slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id }) - at) * step
+				})
+			}
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}()
 	for {
 		e, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel | pointer.Enter | pointer.Leave})
 		if !ok {
@@ -637,16 +661,7 @@ func (a *App) tabPointer(gtx layout.Context, id int, box image.Point) {
 		case p.Kind == pointer.Press && p.Buttons == pointer.ButtonPrimary:
 			a.tabDrag.id, a.tabDrag.start, a.tabDrag.moved = id, int(p.Position.X), false
 		case p.Kind == pointer.Drag && a.tabDrag.id == id:
-			step := box.X + gtx.Dp(8)
-			if d := int(p.Position.X) - a.tabDrag.start; d > 3 || d < -3 || a.tabDrag.moved {
-				a.tabDrag.moved, a.tabDrag.offset = true, d
-				if shift := (d + step/2*sign(d)) / step; shift != 0 {
-					at := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id })
-					a.tabMove(id, at+shift)
-					a.tabDrag.offset -= (slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id }) - at) * step
-				}
-				gtx.Execute(op.InvalidateCmd{})
-			}
+			dragX, dragging = int(p.Position.X), true
 		case p.Kind == pointer.Release && a.tabDrag.id == id:
 			if !a.tabDrag.moved {
 				a.post(func() { a.tabSwitch(id) })
