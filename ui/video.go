@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"gioui.org/font"
@@ -37,12 +36,6 @@ var decoder = sync.OnceValue(func() string {
 	path, _ := exec.LookPath("ffmpeg")
 	return path
 })
-
-func hidden(ctx context.Context, name string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
-	return cmd
-}
 
 func stream(ctx context.Context, url string, from float64, args ...string) (io.Reader, error) {
 	cmd := hidden(ctx, decoder(), append([]string{"-loglevel", "error", "-ss", strconv.FormatFloat(from, 'f', 2, 64), "-re", "-i", url}, append(args, "pipe:1")...)...)

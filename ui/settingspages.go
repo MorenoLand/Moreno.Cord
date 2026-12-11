@@ -177,12 +177,14 @@ func (a *App) pageRows(gtx layout.Context, v *settingsView) {
 				gtx.Execute(op.InvalidateCmd{})
 			}))
 		}
-		v.add(a.switchRow(gtx, "tray", "Minimize to tray", "", !a.prefs.ExitOnClose, func() {
-			a.prefs.ExitOnClose = !a.prefs.ExitOnClose
-			a.exitOnClose.Store(a.prefs.ExitOnClose)
-			a.prefs.save()
-			gtx.Execute(op.InvalidateCmd{})
-		}))
+		if closesToTray {
+			v.add(a.switchRow(gtx, "tray", "Minimize to tray", "", !a.prefs.ExitOnClose, func() {
+				a.prefs.ExitOnClose = !a.prefs.ExitOnClose
+				a.exitOnClose.Store(a.prefs.ExitOnClose)
+				a.prefs.save()
+				gtx.Execute(op.InvalidateCmd{})
+			}))
+		}
 	case pageGames:
 		a.gameRows(gtx, v)
 	case pageProfile:

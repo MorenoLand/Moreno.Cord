@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-
-	"golang.org/x/sys/windows"
 )
 
 type saved struct {
@@ -17,16 +15,6 @@ type saved struct {
 func statePath() string {
 	dir, _ := os.UserCacheDir()
 	return filepath.Join(dir, "Moreno.Cord", "activity.json")
-}
-
-func running(pid uint32) bool {
-	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return false
-	}
-	defer windows.CloseHandle(handle)
-	var code uint32
-	return windows.GetExitCodeProcess(handle, &code) == nil && code == 259
 }
 
 func (s *Server) list() []map[string]any {

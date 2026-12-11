@@ -119,6 +119,7 @@ func Run(w *app.Window) error {
 	for {
 		e := w.Event()
 		a.explorer.ListenEvents(e)
+		a.viewEvent(e)
 		switch e := e.(type) {
 		case app.DestroyEvent:
 			a.stopQR()
@@ -129,8 +130,6 @@ func Run(w *app.Window) error {
 				a.client.Close()
 			}
 			return e.Err
-		case app.Win32ViewEvent:
-			a.hook(e.HWND)
 		case app.ConfigEvent:
 			a.focused, a.maximized = e.Config.Focused, e.Config.Mode == app.Maximized
 			w.Invalidate()

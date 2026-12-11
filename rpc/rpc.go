@@ -6,10 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"strconv"
 	"sync"
-
-	"github.com/Microsoft/go-winio"
 )
 
 const (
@@ -41,13 +38,7 @@ type message struct {
 }
 
 func Listen(user map[string]any, resolve Resolver, publish func([]map[string]any)) (*Server, error) {
-	var listener net.Listener
-	var err error
-	for i := 0; i < 10; i++ {
-		if listener, err = winio.ListenPipe(`\\.\pipe\discord-ipc-`+strconv.Itoa(i), nil); err == nil {
-			break
-		}
-	}
+	listener, err := listen()
 	if err != nil {
 		return nil, fmt.Errorf("rich presence pipe: %w", err)
 	}
