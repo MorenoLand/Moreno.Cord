@@ -270,6 +270,14 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 				if t.image != "" {
 					style.text = t.alt
 				}
+				if n := len(line); n > 0 {
+					last := line[n-1].style
+					for _, pill := range []bool{last.bg == mentionColor, style.bg == mentionColor} {
+						if pill && (last.bg != style.bg || last.url != style.url) {
+							x += gtx.Dp(2)
+						}
+					}
+				}
 				line, spaced = append(line, piece{call, dims, x, style}), append(spaced, false)
 				x += dims.Size.X
 				width = max(width, x)
