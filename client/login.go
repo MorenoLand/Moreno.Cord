@@ -8,8 +8,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"os"
-	"path/filepath"
+	"net/http/cookiejar"
 	"strings"
 	"time"
 )
@@ -28,6 +27,11 @@ type signedIn struct {
 	challenge
 }
 
+var (
+	authJar, _ = cookiejar.New(nil)
+	remembered string
+)
+
 func authenticate(ctx context.Context, path string, body any, solve Solver) (out signedIn, err error) {
 	headers := http.Header{}
 	var experiments struct {
@@ -45,7 +49,7 @@ func authenticate(ctx context.Context, path string, body any, solve Solver) (out
 		if experiments.Fingerprint != "" {
 			req.Header.Set("X-Fingerprint", experiments.Fingerprint)
 		}
-		res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+		res, err := (&http.Client{Timeout: 30 * time.Second, Jar: authJar}).Do(req)
 		if err != nil {
 			return "", err
 		}
@@ -54,14 +58,15 @@ func authenticate(ctx context.Context, path string, body any, solve Solver) (out
 		if err == nil {
 			json.Unmarshal(data, into)
 		}
-		if strings.Contains(path, "mfa") {
-			dir, _ := os.UserConfigDir()
-			os.WriteFile(filepath.Join(dir, "Moreno.Cord", "mfa-debug.txt"), []byte(res.Status+"\n"+string(bytes.ReplaceAll(body, []byte(`"ticket"`), []byte(`"t"`)))+"\n"+string(data)), 0o600)
-		}
 		return res.Status, err
 	}
-	if _, err = call(http.MethodGet, "experiments", nil, &experiments); err != nil {
+	if remembered != "" && strings.Contains(path, "mfa") {
+		experiments.Fingerprint = remembered
+	} else if _, err = call(http.MethodGet, "experiments", nil, &experiments); err != nil {
 		return out, err
+	}
+	if strings.Contains(path, "login") {
+		remembered = experiments.Fingerprint
 	}
 	data, _ := json.Marshal(body)
 	for tries := 0; ; tries++ {

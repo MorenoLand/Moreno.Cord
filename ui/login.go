@@ -245,32 +245,36 @@ func (a *App) loginBackdrop(gtx layout.Context) {
 		return int(seed>>8) % n
 	}
 	seconds := float64(gtx.Now.UnixMilli()%3600000) / 1000
-	for range 90 {
-		x0, y, side := next(size.X), next(size.Y), gtx.Dp(unit.Dp(2+next(3)))
-		phase, speed := float64(next(628))/100, float64(2+next(5))
-		x := (x0 + int(seconds*speed*float64(gtx.Metric.PxPerDp))) % size.X
-		c := rgb(0xb9a8ff)
-		c.A = uint8(float64(70+next(120)) * (0.6 + 0.4*math.Sin(seconds*0.9+phase)))
-		shift := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
-		fill(gtx, c, image.Pt(side, side), 0)
-		shift.Pop()
+	dp := float64(gtx.Metric.PxPerDp)
+	dot := func(x, y, radius float64, c color.NRGBA) {
+		defer op.Affine(f32.Affine2D{}.Scale(f32.Pt(0, 0), f32.Pt(float32(radius)/100, float32(radius)/100)).Offset(f32.Pt(float32(x), float32(y)))).Push(gtx.Ops).Pop()
+		defer clip.Ellipse{Min: image.Pt(-100, -100), Max: image.Pt(100, 100)}.Push(gtx.Ops).Pop()
+		paint.ColorOp{Color: c}.Add(gtx.Ops)
+		paint.PaintOp{}.Add(gtx.Ops)
 	}
-	for range 10 {
-		at, arm := image.Pt(next(size.X), next(size.Y)), gtx.Dp(unit.Dp(6+next(6)))
-		phase := float64(next(628)) / 100
-		pulse := 0.65 + 0.35*math.Sin(seconds*0.7+phase)
-		arm = int(float64(arm) * pulse)
-		c := rgb(0x8f7dff)
-		c.A = uint8(170 * pulse)
-		shift := op.Offset(at).Push(gtx.Ops)
-		fill(gtx, c, image.Pt(2*arm, gtx.Dp(2)), 0)
-		off := op.Offset(image.Pt(arm-gtx.Dp(1), -arm+gtx.Dp(1))).Push(gtx.Ops)
-		fill(gtx, c, image.Pt(gtx.Dp(2), 2*arm), 0)
-		off.Pop()
-		shift.Pop()
+	width, height := float64(size.X), float64(size.Y)
+	for range 70 {
+		x0, y0 := float64(next(size.X)), float64(next(size.Y))
+		radius, speed, phase := (1+float64(next(150))/100)*dp, (1.5+float64(next(35))/10)*dp, float64(next(628))/100
+		x, y := math.Mod(x0+seconds*speed, width), math.Mod(y0-seconds*speed*0.4+height*100, height)
+		c := rgb(0xc9bcff)
+		c.A = uint8(float64(60+next(110)) * (0.55 + 0.45*math.Sin(seconds*0.5+phase)))
+		dot(x, y, radius, c)
+	}
+	for range 8 {
+		x0, y0 := float64(next(size.X)), float64(next(size.Y))
+		arm, speed, phase := (6+float64(next(60))/10)*dp, (1+float64(next(20))/10)*dp, float64(next(628))/100
+		pulse := 0.6 + 0.4*math.Sin(seconds*0.45+phase)
+		x, y := math.Mod(x0+seconds*speed, width), math.Mod(y0-seconds*speed*0.4+height*100, height)
+		c := rgb(0x9a89ff)
+		c.A = uint8(190 * pulse)
+		for i := range 5 {
+			dot(x+(float64(i)-2)*arm*pulse/2.5, y, 1.1*dp, c)
+			dot(x, y+(float64(i)-2)*arm*pulse/2.5, 1.1*dp, c)
+		}
 	}
 	if a.focused && !a.prefs.NoAnimate {
-		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(80 * time.Millisecond)})
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(33 * time.Millisecond)})
 	}
 }
 
