@@ -103,7 +103,10 @@ func (a *App) signIn() {
 				a.code.SetText("")
 				a.connect(token)
 			default:
-				a.mfa = next
+				a.mfa, a.status = next, "Two-factor methods on this account: "+client.Methods(next)
+				if !next.TOTP && next.SMS {
+					go client.SendSMS(context.Background(), next, a.solveCaptcha)
+				}
 			}
 		})
 	}()

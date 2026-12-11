@@ -14,8 +14,12 @@ import (
 )
 
 type Ticket struct {
-	Ticket   string `json:"ticket"`
-	Instance string `json:"login_instance_id"`
+	Ticket   string  `json:"ticket"`
+	Instance string  `json:"login_instance_id"`
+	TOTP     bool    `json:"totp"`
+	SMS      bool    `json:"sms"`
+	Backup   bool    `json:"backup"`
+	WebAuthn *string `json:"webauthn"`
 }
 
 type signedIn struct {
@@ -94,7 +98,29 @@ func Login(ctx context.Context, login, password string, solve Solver) (token str
 	return out.Token, out.Ticket, err
 }
 
+func Methods(t Ticket) string {
+	var list []string
+	for _, m := range []struct {
+		on   bool
+		name string
+	}{{t.TOTP, "authenticator app"}, {t.SMS, "text message"}, {t.Backup, "backup code"}, {t.WebAuthn != nil, "security key"}} {
+		if m.on {
+			list = append(list, m.name)
+		}
+	}
+	return strings.Join(list, ", ")
+}
+
+func SendSMS(ctx context.Context, mfa Ticket, solve Solver) error {
+	_, err := authenticate(ctx, "auth/mfa/sms/send", map[string]any{"ticket": mfa.Ticket}, solve)
+	return err
+}
+
 func LoginCode(ctx context.Context, mfa Ticket, code string, solve Solver) (string, error) {
-	out, err := authenticate(ctx, "auth/mfa/totp", map[string]any{"code": code, "ticket": mfa.Ticket, "login_instance_id": mfa.Instance}, solve)
+	method := "totp"
+	if !mfa.TOTP && mfa.SMS {
+		method = "sms"
+	}
+	out, err := authenticate(ctx, "auth/mfa/"+method, map[string]any{"code": code, "ticket": mfa.Ticket, "login_instance_id": mfa.Instance}, solve)
 	return out.Token, err
 }
