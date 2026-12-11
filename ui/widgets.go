@@ -197,9 +197,9 @@ func statusBadge(gtx layout.Context, status discord.Status, size int, hole color
 	}
 	switch status {
 	case discord.IdleStatus:
-		cut(-size/8, -size/8, size*2/3, size*2/3)
+		cut(-size/8, -size/8, size*3/4, size*3/4)
 	case discord.DoNotDisturbStatus:
-		cut(size/6, size*3/8, size*2/3, size/4+1)
+		cut(size/8, size*3/8, size*3/4, size/4)
 	case discord.OnlineStatus:
 	default:
 		cut(size/4, size/4, size/2, size/2)

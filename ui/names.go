@@ -193,16 +193,12 @@ func (a *App) face(gtx layout.Context, id discord.UserID, url, name string, size
 		a.avatar(gtx, decoration, "", outer, 0)
 		offset.Pop()
 	}
-	if status != "" {
+	switch {
+	case status == "":
+	case status == discord.OnlineStatus && a.client.Activity(0, id).Mobile:
+		phoneStatus(gtx, dims.Size)
+	default:
 		presenceDot(gtx, dims.Size, status)
-		if status != discord.OfflineStatus && status != discord.InvisibleStatus && a.client.Activity(0, id).Mobile {
-			offset := op.Offset(dims.Size.Sub(image.Pt(gtx.Dp(11), gtx.Dp(14)))).Push(gtx.Ops)
-			fill(gtx, railColor, image.Pt(gtx.Dp(14), gtx.Dp(17)), gtx.Dp(3))
-			local := gtx
-			local.Constraints = layout.Exact(image.Pt(gtx.Dp(14), gtx.Dp(16)))
-			iconPhone.Layout(local, statusColor(status))
-			offset.Pop()
-		}
 	}
 	return dims
 }
@@ -254,4 +250,15 @@ func (a *App) opBadge(gtx layout.Context, author discord.UserID) layout.Dimensio
 			})
 		})
 	})
+}
+
+func phoneStatus(gtx layout.Context, avatar image.Point) {
+	box := func(x, y, w, h, radius unit.Dp, c color.NRGBA) {
+		defer op.Offset(avatar.Add(image.Pt(gtx.Dp(x), gtx.Dp(y)))).Push(gtx.Ops).Pop()
+		fill(gtx, c, image.Pt(gtx.Dp(w), gtx.Dp(h)), gtx.Dp(radius))
+	}
+	box(-13, -18, 16, 21, 5, railColor)
+	box(-10, -15, 10, 15, 2, statusColor(discord.OnlineStatus))
+	box(-8, -13, 6, 8, 0, railColor)
+	box(-6, -3, 2, 2, 1, railColor)
 }
