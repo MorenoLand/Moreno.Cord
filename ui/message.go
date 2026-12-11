@@ -571,6 +571,9 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 		add(func(gtx layout.Context) layout.Dimensions { return a.videoPreview(gtx, string(e.URL), e.Thumbnail) })
 	} else if e.Thumbnail != nil {
 		add(func(gtx layout.Context) layout.Dimensions {
+			if e.Thumbnail.Width >= 300 && (e.Type == discord.LinkEmbed || e.Type == discord.ArticleEmbed) {
+				return a.picture(gtx, string(e.Thumbnail.Proxy), int(e.Thumbnail.Width), int(e.Thumbnail.Height), gtx.Dp(400), gtx.Dp(300))
+			}
 			return a.picture(gtx, string(e.Thumbnail.Proxy), int(e.Thumbnail.Width), int(e.Thumbnail.Height), gtx.Dp(120), gtx.Dp(80))
 		})
 	}
@@ -608,10 +611,13 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 		})
 		call := record.Stop()
-		defer clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(4)).Push(gtx.Ops).Pop()
-		fill(gtx, sideColor, dims.Size, 0)
-		fill(gtx, bar, image.Pt(gtx.Dp(4), dims.Size.Y), 0)
-		call.Add(gtx.Ops)
+		func() {
+			defer clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(4)).Push(gtx.Ops).Pop()
+			fill(gtx, sideColor, dims.Size, 0)
+			fill(gtx, bar, image.Pt(gtx.Dp(4), dims.Size.Y), 0)
+			call.Add(gtx.Ops)
+		}()
+		a.removeEmbeds(gtx, m, dims)
 		return dims
 	})
 }

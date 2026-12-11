@@ -387,3 +387,7 @@ func (c *Client) ThreadMembership(id discord.ChannelID) (joined, muted bool) {
 	err := c.RequestJSON(&member, "GET", api.EndpointChannels+id.String()+"/thread-members/@me")
 	return err == nil, member.Muted
 }
+
+func (c *Client) SuppressEmbeds(channelID discord.ChannelID, messageID discord.MessageID, flags discord.MessageFlags) error {
+	return c.FastRequest("PATCH", api.EndpointChannels+channelID.String()+"/messages/"+messageID.String(), httputil.WithJSONBody(map[string]any{"flags": flags | discord.SuppressEmbeds}))
+}
