@@ -29,6 +29,7 @@ type prefs struct {
 	HideSticker     bool
 	HideEmoji       bool
 	HideApps        bool
+	ShowStore       bool
 	SendButton      bool
 	Plugins         map[string]bool
 	Games           []game

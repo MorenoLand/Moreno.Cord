@@ -111,6 +111,7 @@ func (a *App) pageRows(gtx layout.Context, v *settingsView) {
 		v.add(a.switchRow(gtx, "stickerbutton", "Show sticker button", "", !a.prefs.HideSticker, flip(&a.prefs.HideSticker)))
 		v.add(a.switchRow(gtx, "emojibutton", "Show emoji button", "", !a.prefs.HideEmoji, flip(&a.prefs.HideEmoji)))
 		v.add(a.switchRow(gtx, "appsbutton", "Show apps button", "", !a.prefs.HideApps, flip(&a.prefs.HideApps)))
+		v.add(a.switchRow(gtx, "storebuttons", "Show Nitro, Shop and Quests buttons", "", a.prefs.ShowStore, flip(&a.prefs.ShowStore)))
 		v.add(a.switchRow(gtx, "sendbutton", "Show send message button", "", a.prefs.SendButton, flip(&a.prefs.SendButton)))
 	case pageAccessibility:
 		a.section(v, "Reduced Motion")

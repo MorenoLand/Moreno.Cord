@@ -244,6 +244,8 @@ func (a *App) friendRow(gtx layout.Context, f client.Friend) layout.Dimensions {
 		if f.Type == discord.FriendRelationship {
 			a.menu, a.menuAt = &target{friend: f.ID, name: f.Name}, a.mouse
 			gtx.Execute(op.InvalidateCmd{})
+		} else if f.Type == discord.BlockedRelationship {
+			a.post(func() { a.unblock(f.ID, f.Name) })
 		} else {
 			a.friendRequest(func() error { return c.RemoveFriend(f.ID) }, "")
 		}
@@ -325,6 +327,14 @@ func (a *App) friendRow(gtx layout.Context, f client.Friend) layout.Dimensions {
 		})
 	}
 	return a.memberContext(gtx, f.ID, f.Name, row)
+}
+
+func (a *App) unblock(id discord.UserID, name string) {
+	c := a.client
+	a.dialog("Unblock "+name, nil, func(map[string]string) {
+		a.friendRequest(func() error { return c.RemoveFriend(id) }, "")
+	})
+	a.submitText = "Unblock"
 }
 
 func (a *App) friendMenuView(gtx layout.Context, t target) layout.Dimensions {

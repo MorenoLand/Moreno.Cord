@@ -320,8 +320,8 @@ func (a *App) blockedRows(gtx layout.Context, v *settingsView) {
 	for _, f := range blocked {
 		click := a.part("unblock/" + f.ID.String())
 		if click.Clicked(gtx) {
-			id := f.ID
-			a.change(func(c *client.Client) error { return c.RemoveFriend(id) })
+			id, name := f.ID, f.Name
+			a.post(func() { a.unblock(id, name) })
 		}
 		add(a.settingRow(f.Name, f.Username, click, "Unblock"))
 	}

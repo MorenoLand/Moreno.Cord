@@ -508,8 +508,6 @@ func (a *App) directHeader(gtx layout.Context) layout.Dimensions {
 	)
 }
 
-const showStoreLinks = false
-
 func (a *App) directRows(gtx layout.Context) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(layout.Spacer{Height: 8}.Layout),
@@ -527,19 +525,19 @@ func (a *App) directRows(gtx layout.Context) layout.Dimensions {
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if !showStoreLinks {
+			if !a.prefs.ShowStore {
 				return layout.Dimensions{}
 			}
 			return a.linkRow(gtx, &a.storeClicks[0], nil, "Nitro Home", "https://discord.com/store")
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if !showStoreLinks {
+			if !a.prefs.ShowStore {
 				return layout.Dimensions{}
 			}
 			return a.linkRow(gtx, &a.storeClicks[1], iconShop, "Shop", "https://discord.com/shop")
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if !showStoreLinks {
+			if !a.prefs.ShowStore {
 				return layout.Dimensions{}
 			}
 			return a.linkRow(gtx, &a.storeClicks[2], iconQuest, "Quests", "https://discord.com/quest-home")
