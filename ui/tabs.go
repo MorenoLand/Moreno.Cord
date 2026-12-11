@@ -11,6 +11,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -466,6 +467,12 @@ func (a *App) tabStrip(gtx layout.Context) layout.Dimensions {
 			})
 		})
 	}))
+	parts = append(parts, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+		area := gtx.Constraints.Max
+		defer clip.Rect{Max: area}.Push(gtx.Ops).Pop()
+		system.ActionInputOp(system.ActionMove).Add(gtx.Ops)
+		return layout.Dimensions{Size: area}
+	}))
 	layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
 	return layout.Dimensions{Size: size}
 }
@@ -485,7 +492,6 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 		}
 	}
 	gtx.Constraints = layout.Exact(box)
-	wide := box.X
 	dims := func(gtx layout.Context) layout.Dimensions {
 		switch {
 		case active:
@@ -498,6 +504,21 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 		}
 		return layout.Inset{Left: 8, Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y = box.Y
+			return layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return a.tabRow(gtx, t, name, icon, voice, active, hot, shut, box.X)
+			})
+		})
+	}(gtx)
+	if index > 0 && !active && !hot && a.tabList[index-1].id != a.tabActive {
+		defer op.Offset(image.Pt(-gtx.Dp(4), (box.Y-gtx.Dp(24))/2)).Push(gtx.Ops).Pop()
+		fill(gtx, borderColor, image.Pt(1, gtx.Dp(24)), 0)
+	}
+	return dims
+}
+
+func (a *App) tabRow(gtx layout.Context, t channelTab, name, icon string, voice, active, hot bool, shut *widget.Clickable, wide int) layout.Dimensions {
+	{
+		{
 			fg := mutedColor
 			if active || hot {
 				fg = brightColor
@@ -535,7 +556,7 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 					return layout.Inset{Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, glyphName, 12, mutedColor) })
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return a.label(gtx, 14, fg, font.Medium, 1, name)
+					return layout.Inset{Top: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, fg, font.Medium, 1, name) })
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					if !hot || wide < gtx.Dp(56) {
@@ -555,13 +576,8 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 					})
 				}),
 			)
-		})
-	}(gtx)
-	if index > 0 && !active && !hot && a.tabList[index-1].id != a.tabActive {
-		defer op.Offset(image.Pt(-gtx.Dp(4), (box.Y-gtx.Dp(24))/2)).Push(gtx.Ops).Pop()
-		fill(gtx, borderColor, image.Pt(1, gtx.Dp(24)), 0)
+		}
 	}
-	return dims
 }
 
 func (a *App) tabPointer(gtx layout.Context, id int, box image.Point) {

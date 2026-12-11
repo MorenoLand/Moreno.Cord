@@ -147,12 +147,12 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 		parts = append(parts, arrow(&a.backClick, iconBack, canBack), arrow(&a.forwardClick, iconForward, canForward))
 	}
 	parts = append(parts, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-		size := gtx.Constraints.Max
-		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
-		system.ActionInputOp(system.ActionMove).Add(gtx.Ops)
 		if a.tabsOn() {
 			return a.tabStrip(gtx)
 		}
+		size := gtx.Constraints.Max
+		defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+		system.ActionInputOp(system.ActionMove).Add(gtx.Ops)
 		title := "Moreno.Cord"
 		if a.client != nil {
 			if title = a.guildName; title == "Direct Messages" && !a.channel.IsValid() {
