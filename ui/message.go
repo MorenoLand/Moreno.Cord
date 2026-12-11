@@ -603,26 +603,24 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 		})
 	}
 	colored := e.Color > 0 && e.Color != discord.NullColor
-	bar := borderColor
+	bar := rgb(0x4c4d54)
 	if colored {
 		bar = rgb(uint32(e.Color))
 	}
 	return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		record := op.Record(gtx.Ops)
-		dims := layout.Inset{Left: 16, Right: 16, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		dims := layout.Inset{Left: 16, Right: 16, Top: 4, Bottom: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 		})
 		call := record.Stop()
 		func() {
 			defer clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(4)).Push(gtx.Ops).Pop()
-			fill(gtx, sideColor, dims.Size, 0)
-			if colored {
-				fill(gtx, bar, image.Pt(gtx.Dp(4), dims.Size.Y), 0)
-			}
+			fill(gtx, rgb(0x393a41), dims.Size, 0)
+			fill(gtx, bar, image.Pt(gtx.Dp(4), dims.Size.Y), 0)
 			call.Add(gtx.Ops)
 		}()
-		if !colored {
-			paint.FillShape(gtx.Ops, menuEdge, clip.Stroke{Path: clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(4)).Path(gtx.Ops), Width: float32(max(gtx.Dp(1), 1))}.Op())
+		{
+			paint.FillShape(gtx.Ops, rgb(0x44454c), clip.Stroke{Path: clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(4)).Path(gtx.Ops), Width: float32(max(gtx.Dp(1), 1))}.Op())
 		}
 		a.removeEmbeds(gtx, m, dims)
 		return dims

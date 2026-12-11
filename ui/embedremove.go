@@ -20,14 +20,14 @@ func (a *App) removeEmbeds(gtx layout.Context, m *message, dims layout.Dimension
 	if !m.hovered && !click.Hovered() {
 		return
 	}
-	side := gtx.Dp(24)
-	defer op.Offset(image.Pt(dims.Size.X-side-gtx.Dp(6), gtx.Dp(8))).Push(gtx.Ops).Pop()
+	side := gtx.Dp(20)
+	defer op.Offset(image.Pt(dims.Size.X+gtx.Dp(2), -gtx.Dp(2))).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(image.Pt(side, side))
 	clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
 		fg := mutedColor
 		if click.Hovered() {
 			fg = brightColor
 		}
-		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "XSmallIcon", 18, fg) })
+		return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "XSmallIcon", 16, fg) })
 	})
 }
