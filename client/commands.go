@@ -1,8 +1,12 @@
 package client
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,22 +38,55 @@ type Command struct {
 	raw                   map[string]any
 }
 
+type commandIndexData struct {
+	Applications []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Icon string `json:"icon"`
+	} `json:"applications"`
+	Commands []json.RawMessage `json:"application_commands"`
+}
+
+func indexPath(url string) string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(url))
+	return filepath.Join(dir, "Moreno.Cord", "commands", hex.EncodeToString(sum[:]))
+}
+
 func (c *Client) commandIndex(url string) []Command {
 	if cached, ok := c.indexes.Load(url); ok {
 		return cached.([]Command)
 	}
-	var index struct {
-		Applications []struct {
-			ID, Name, Icon string
-		} `json:"applications"`
-		Commands []json.RawMessage `json:"application_commands"`
-	}
-	for attempt := 0; c.RequestJSON(&index, "GET", url) != nil; attempt++ {
-		if attempt == 3 {
-			return nil
+	path := indexPath(url)
+	if data, err := os.ReadFile(path); err == nil {
+		var index commandIndexData
+		if json.Unmarshal(data, &index) == nil {
+			list := parseCommands(index)
+			c.indexes.Store(url, list)
+			go c.fetchIndex(url, path)
+			return list
 		}
-		time.Sleep(3 * time.Second)
 	}
+	return c.fetchIndex(url, path)
+}
+
+func (c *Client) fetchIndex(url, path string) []Command {
+	var index commandIndexData
+	if c.RequestJSON(&index, "GET", url) != nil {
+		return nil
+	}
+	if data, err := json.Marshal(index); err == nil && path != "" && os.MkdirAll(filepath.Dir(path), 0o700) == nil {
+		os.WriteFile(path, data, 0o600)
+	}
+	list := parseCommands(index)
+	c.indexes.Store(url, list)
+	return list
+}
+
+func parseCommands(index commandIndexData) []Command {
 	var list []Command
 	for _, raw := range index.Commands {
 		var head struct {
@@ -78,7 +115,6 @@ func (c *Client) commandIndex(url string) []Command {
 		}
 		list = append(list, flatten(base)...)
 	}
-	c.indexes.Store(url, list)
 	return list
 }
 
@@ -96,6 +132,11 @@ func flatten(base Command) (list []Command) {
 		list = []Command{base}
 	}
 	return list
+}
+
+func (cmd Command) ID() string {
+	id, _ := cmd.raw["id"].(string)
+	return id
 }
 
 func (c *Client) Commands(channelID discord.ChannelID, guildID discord.GuildID) []Command {

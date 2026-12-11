@@ -194,12 +194,25 @@ func (a *App) commandKeys(gtx layout.Context) {
 }
 
 func (a *App) frequentCommands(found []client.Command) (list []client.Command) {
+	a.loadFrequent()
+	rank := func(cmd client.Command) int {
+		_, leaf, _ := strings.Cut(cmd.Name, " ")
+		for i, key := range a.usualCommands {
+			if strings.HasPrefix(key, cmd.ID()) && strings.HasSuffix(key, leaf) {
+				return i
+			}
+		}
+		if used := a.prefs.Used[cmd.App+"/"+cmd.Name]; used > 0 {
+			return 1000 - min(used, 999)
+		}
+		return -1
+	}
 	for _, cmd := range found {
-		if a.prefs.Used[cmd.App+"/"+cmd.Name] > 0 {
+		if rank(cmd) >= 0 {
 			list = append(list, cmd)
 		}
 	}
-	slices.SortStableFunc(list, func(x, y client.Command) int { return a.prefs.Used[y.App+"/"+y.Name] - a.prefs.Used[x.App+"/"+x.Name] })
+	slices.SortStableFunc(list, func(x, y client.Command) int { return rank(x) - rank(y) })
 	return list[:min(len(list), 5)]
 }
 

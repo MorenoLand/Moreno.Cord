@@ -49,7 +49,7 @@ func (a *App) composerButtons(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		wide := gtx.Constraints.Max.X >= gtx.Dp(420)
+		wide := gtx.Constraints.Max.X >= gtx.Dp(420) && !a.typedCommand()
 		var parts []layout.FlexChild
 		if wide {
 			parts = append(parts, button("gift", "GiftIcon", false, func() { openURL("https://discord.com/store") }))
@@ -63,7 +63,7 @@ func (a *App) composerButtons(gtx layout.Context) layout.Dimensions {
 		if !a.prefs.HideEmoji {
 			parts = append(parts, button("emoji", "ReactionIcon", a.composing && a.pickTab == tabEmoji, picker(tabEmoji)))
 		}
-		if !a.prefs.HideApps {
+		if !a.prefs.HideApps && !a.typedCommand() {
 			parts = append(parts, button("apps", "AppsIcon", a.launching, func() {
 				a.launching, a.composing = !a.launching, false
 				a.loadLauncher()

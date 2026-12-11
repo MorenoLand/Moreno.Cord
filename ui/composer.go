@@ -277,6 +277,11 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						if a.typedCommand() {
+							return layout.Inset{Left: 6, Right: 6, Top: 6, Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return a.avatar(gtx, a.command.Icon, a.command.App, 24, 12)
+							})
+						}
 						return iconButton(gtx, &a.attachClick, iconAttach, image.Pt(gtx.Dp(36), gtx.Dp(36)), 22, inputColor, false)
 					})
 				}),

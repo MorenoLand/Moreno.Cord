@@ -48,7 +48,13 @@ func (a *App) matches() (found []client.Command) {
 				if channel == a.commandChannel {
 					a.commands = list
 					if list == nil {
-						a.commandChannel = 0
+						time.AfterFunc(5*time.Second, func() {
+							a.post(func() {
+								if channel == a.commandChannel && a.commands == nil {
+									a.commandChannel = 0
+								}
+							})
+						})
 					}
 				}
 			})
@@ -257,23 +263,38 @@ func (a *App) commandPicker(gtx layout.Context, found []client.Command) layout.D
 		section(app.App, app.App, app.Icon, groups[app.App])
 	}
 	rail := []layout.FlexChild{}
-	for _, app := range apps[:min(len(apps), 8)] {
-		click := a.part("rail/" + app.App)
+	jump := func(key string, icon layout.Widget) {
+		click := a.part("rail/" + key)
 		if click.Clicked(gtx) {
-			a.commandList.Position = layout.Position{First: starts[app.App], BeforeEnd: true}
+			a.commandList.Position = layout.Position{First: starts[key], BeforeEnd: true}
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		rail = append(rail, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, app.Icon, app.App, 32, 16) })
-			})
+			return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return clickable(gtx, click, icon) })
 		}))
+	}
+	if len(frequent) > 0 {
+		jump("", func(gtx layout.Context) layout.Dimensions {
+			size := image.Pt(gtx.Dp(32), gtx.Dp(32))
+			fill(gtx, activeColor, size, size.X/2)
+			defer op.Offset(image.Pt(gtx.Dp(6), gtx.Dp(6))).Push(gtx.Ops).Pop()
+			glyph(gtx, "ClockIcon", 20, brightColor)
+			return layout.Dimensions{Size: size}
+		})
+	}
+	for _, app := range apps[:min(len(apps), 8)] {
+		jump(app.App, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, app.Icon, app.App, 32, 16) })
 	}
 	height := gtx.Constraints.Max.Y
 	return layout.Flex{}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Right: 8, Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rail...)
+			return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return background(gtx, railColor, 8, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.Y = height
+					return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rail...)
+					})
+				})
 			})
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -294,10 +315,38 @@ func (a *App) commandRow(gtx layout.Context, section string, cmd client.Command,
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	return a.row(gtx, click, on, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, cmd.Icon, cmd.App, 32, 16) }),
-			layout.Rigid(layout.Spacer{Width: 12}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if section != "" {
+					return layout.Dimensions{}
+				}
+				return layout.Inset{Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, cmd.Icon, cmd.App, 32, 16) })
+			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return a.twoLines(gtx, "/"+cmd.Name, cmd.Info, brightColor)
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						parts := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min = image.Point{}
+							return a.label(gtx, 14, brightColor, font.Medium, 1, "/"+cmd.Name)
+						})}
+						for _, o := range cmd.Options {
+							if !on || !o.Required {
+								continue
+							}
+							parts = append(parts, layout.Rigid(layout.Spacer{Width: 8}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								gtx.Constraints.Min = image.Point{}
+								return background(gtx, railColor, 4, func(gtx layout.Context) layout.Dimensions {
+									return layout.Inset{Left: 6, Right: 6, Top: 1, Bottom: 1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+										return a.label(gtx, 14, textColor, font.Normal, 1, o.Name)
+									})
+								})
+							}))
+						}
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.label(gtx, 12, mutedColor, font.Normal, 1, cmd.Info)
+					}),
+				)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return a.label(gtx, 12, mutedColor, font.Normal, 1, cmd.App)

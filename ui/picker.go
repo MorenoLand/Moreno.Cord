@@ -25,22 +25,23 @@ const (
 )
 
 type picker struct {
-	pickTab    int
-	pickTabs   [3]widget.Clickable
-	pickSearch widget.Editor
-	pickList   widget.List
-	pickClicks map[string]*widget.Clickable
-	pickRail   widget.List
-	gifs       []client.Pick
-	gifQuery   string
-	gifLoaded  bool
-	gifChanged time.Time
-	frequent   []string
-	usual      []string
-	packs      []client.StickerPack
-	quickPicks []string
-	hover      cell
-	fetched    bool
+	pickTab       int
+	pickTabs      [3]widget.Clickable
+	pickSearch    widget.Editor
+	pickList      widget.List
+	pickClicks    map[string]*widget.Clickable
+	pickRail      widget.List
+	gifs          []client.Pick
+	gifQuery      string
+	gifLoaded     bool
+	gifChanged    time.Time
+	frequent      []string
+	usual         []string
+	usualCommands []string
+	packs         []client.StickerPack
+	quickPicks    []string
+	hover         cell
+	fetched       bool
 }
 
 type cell struct {
@@ -62,11 +63,11 @@ func (a *App) loadFrequent() {
 	a.fetched = true
 	c, session := a.client, a.session
 	a.async(func() error {
-		emojis, reactions, stickers, err := c.Frequent()
+		emojis, reactions, stickers, commands, err := c.Frequent()
 		packs, packsErr := c.StickerPacks()
 		a.post(func() {
 			if session == a.session {
-				a.frequent, a.quickPicks, a.usual, a.packs = emojis, reactions, stickers, packs
+				a.frequent, a.quickPicks, a.usual, a.packs, a.usualCommands = emojis, reactions, stickers, packs, commands
 			}
 		})
 		return errors.Join(err, packsErr)
