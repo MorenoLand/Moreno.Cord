@@ -393,10 +393,10 @@ func (a *App) popoutView(gtx layout.Context) layout.Dimensions {
 	if act, ok := a.client.Playing(me); ok {
 		panel(func(gtx layout.Context) layout.Dimensions { return a.playingCard(gtx, act) })
 	}
-	item := func(c *widget.Clickable, i *widget.Icon, tint color.NRGBA, label string, indent unit.Dp) layout.FlexChild {
+	item := func(c *widget.Clickable, i *widget.Icon, tint color.NRGBA, label string, indent unit.Dp, side ...layout.Widget) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return a.row(gtx, c, false, func(gtx layout.Context) layout.Dimensions {
+			dims := a.row(gtx, c, false, func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Left: indent, Top: 3, Bottom: 3}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -409,25 +409,42 @@ func (a *App) popoutView(gtx layout.Context) layout.Dimensions {
 							return i.Layout(gtx, tint)
 						}),
 						layout.Rigid(layout.Spacer{Width: 12}.Layout),
-						layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, textColor, font.Medium, 1, label) }),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, textColor, font.Medium, 1, label) }),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if len(side) == 0 {
+								return layout.Dimensions{}
+							}
+							return glyph(gtx, "ChevronSmallRightIcon", 16, mutedColor)
+						}),
 					)
 				})
 			})
+			if len(side) > 0 && side[0] != nil {
+				a.sidePopout(gtx, dims.Size.X, side[0])
+			}
+			return dims
 		})
 	}
 	menu := []layout.FlexChild{item(&a.editClick, iconEdit, textColor, "Edit Profile", 0)}
-	for i, s := range statuses {
-		if s == status {
-			menu = append(menu, item(&a.statusClick, nil, statusColor(s), statusNames[i]+"  ›", 0))
-		}
-	}
 	for i, s := range statuses {
 		if a.statusClicks[i].Clicked(gtx) {
 			a.setStatus(s)
 			a.statusOpen = false
 		}
-		if a.statusOpen {
-			menu = append(menu, item(&a.statusClicks[i], nil, statusColor(s), statusNames[i], 20))
+	}
+	var statusSide layout.Widget
+	if a.statusOpen {
+		var choices []layout.FlexChild
+		for i, s := range statuses {
+			choices = append(choices, item(&a.statusClicks[i], nil, statusColor(s), statusNames[i], 0))
+		}
+		statusSide = func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, choices...)
+		}
+	}
+	for i, s := range statuses {
+		if s == status {
+			menu = append(menu, item(&a.statusClick, nil, statusColor(s), statusNames[i], 0, statusSide))
 		}
 	}
 	switchRow, manageRow := a.part("accounts/open"), a.part("accounts/manage")
@@ -449,8 +466,9 @@ func (a *App) popoutView(gtx layout.Context) layout.Dimensions {
 		a.switchOpen, a.managing = false, true
 		a.popout = false
 	}
-	menu = append(menu, item(switchRow, iconAccount, textColor, "Switch Accounts  ›", 0))
+	var accountSide layout.Widget
 	if a.switchOpen {
+		var choices []layout.FlexChild
 		for _, acc := range list {
 			click := a.part("accounts/pick/" + acc.ID)
 			if click.Clicked(gtx) {
@@ -458,10 +476,10 @@ func (a *App) popoutView(gtx layout.Context) layout.Dimensions {
 				a.switchOpen = false
 				a.post(func() { a.switchAccount(id) })
 			}
-			menu = append(menu, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			choices = append(choices, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: 20, Top: 2, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Top: 2, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, acc.Avatar, acc.Name, 24, 12) }),
 							layout.Rigid(layout.Spacer{Width: 12}.Layout),
@@ -480,8 +498,25 @@ func (a *App) popoutView(gtx layout.Context) layout.Dimensions {
 				})
 			}))
 		}
-		menu = append(menu, item(manageRow, nil, textColor, "Manage Accounts", 20))
+		choices = append(choices, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			line := image.Pt(gtx.Constraints.Max.X, 1)
+			return layout.Inset{Top: 4, Bottom: 4, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				fill(gtx, menuLine, image.Pt(gtx.Constraints.Max.X, 1), 0)
+				return layout.Dimensions{Size: image.Pt(line.X, 1)}
+			})
+		}), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return a.row(gtx, manageRow, false, func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Top: 2, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 14, textColor, font.Medium, 1, "Manage Accounts")
+				})
+			})
+		}))
+		accountSide = func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, choices...)
+		}
 	}
+	menu = append(menu, item(switchRow, iconAccount, textColor, "Switch Accounts", 0, accountSide))
 	menu = append(menu, item(&a.copyClick, iconCopy, textColor, "Copy User ID", 0))
 	panel(func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, menu...)
@@ -606,4 +641,19 @@ func (a *App) settingRow(label, value string, c *widget.Clickable, button string
 			}),
 		)
 	}
+}
+
+func (a *App) sidePopout(gtx layout.Context, x int, w layout.Widget) {
+	deferred := op.Record(gtx.Ops)
+	offset := op.Offset(image.Pt(x, -gtx.Dp(6))).Push(gtx.Ops)
+	local := gtx
+	local.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(320), gtx.Dp(400))}
+	framed(local, menuEdge, menuColor, func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Dp(172)
+			return w(gtx)
+		})
+	})
+	offset.Pop()
+	op.Defer(gtx.Ops, deferred.Stop())
 }
