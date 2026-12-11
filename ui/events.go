@@ -1,6 +1,7 @@
 ﻿package ui
 
 import (
+	"fmt"
 	"image"
 	"io"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"github.com/diamondburned/arikawa/v3/discord"
 
 	"morenocord/client"
 )
@@ -89,6 +91,23 @@ func (a *App) editEvent(e client.Event) {
 		})
 	})
 	a.submitText = "Save Changes"
+}
+
+func eventICS(e client.Event, guild discord.GuildID) string {
+	end := e.Start.Add(2 * time.Hour)
+	escape := strings.NewReplacer("\\", "\\\\", ";", "\\;", ",", "\\,", "\n", "\\n").Replace
+	var b strings.Builder
+	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Moreno.Cord//EN\r\nBEGIN:VEVENT\r\n")
+	fmt.Fprintf(&b, "UID:%s@discord.com\r\n", e.ID)
+	fmt.Fprintf(&b, "DTSTAMP:%s\r\n", time.Now().UTC().Format("20060102T150405Z"))
+	fmt.Fprintf(&b, "DTSTART:%s\r\nDTEND:%s\r\n", e.Start.UTC().Format("20060102T150405Z"), end.UTC().Format("20060102T150405Z"))
+	fmt.Fprintf(&b, "SUMMARY:%s\r\n", escape(e.Name))
+	if e.Description != "" {
+		fmt.Fprintf(&b, "DESCRIPTION:%s\r\n", escape(e.Description))
+	}
+	fmt.Fprintf(&b, "URL:https://discord.com/events/%s/%s\r\n", guild.String(), e.ID)
+	b.WriteString("END:VEVENT\r\nEND:VCALENDAR\r\n")
+	return b.String()
 }
 
 func calendarURL(kind string, e client.Event) string {
@@ -205,6 +224,20 @@ func (a *App) eventsView(gtx layout.Context) layout.Dimensions {
 		menu.row(gtx, "google/"+event.ID, "Add to Google Calendar", "", "", false, func() { openURL(calendarURL("google", event)) })
 		menu.row(gtx, "yahoo/"+event.ID, "Add to Yahoo", "", "", false, func() { openURL(calendarURL("yahoo", event)) })
 		menu.row(gtx, "outlook/"+event.ID, "Add to Outlook", "", "", false, func() { openURL(calendarURL("outlook", event)) })
+		menu.row(gtx, "ics/"+event.ID, "Download ICS file", "", "", false, func() {
+			event := event
+			a.post(func() {
+				w, err := a.explorer.CreateFile(strings.ReplaceAll(event.Name, " ", "_") + ".ics")
+				if err != nil {
+					a.chatError = err.Error()
+					return
+				}
+				defer w.Close()
+				if _, err := io.WriteString(w, eventICS(event, guild)); err != nil {
+					a.chatError = err.Error()
+				}
+			})
+		})
 		if event.Status == 1 {
 			menu.row(gtx, "cancel/"+event.ID, "Cancel Event", "", "", true, func() {
 				eventID := event.ID
