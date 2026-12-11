@@ -160,6 +160,9 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	event.Op(gtx.Ops, m)
 	if m.gone {
 		fill(gtx, color.NRGBA{R: 242, G: 63, B: 67, A: 28}, dims.Size, 0)
+	} else if a.reply != nil && a.reply.ID == m.ID {
+		fill(gtx, color.NRGBA{R: 88, G: 101, B: 242, A: 24}, dims.Size, 0)
+		fill(gtx, accentColor, image.Pt(gtx.Dp(2), dims.Size.Y), 0)
 	} else if a.client.MentionsMe(m.Message, m.GuildID) {
 		fill(gtx, rgb(0x2b2722), dims.Size, 0)
 		fill(gtx, rgb(0xf0b232), image.Pt(gtx.Dp(2), dims.Size.Y), 0)
