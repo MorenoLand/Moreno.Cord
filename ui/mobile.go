@@ -18,8 +18,11 @@ type shell struct {
 	drawerShift float32
 	drawerScrim widget.Clickable
 	swipe       struct {
-		from  image.Point
-		armed bool
+		from     image.Point
+		armed    bool
+		dragging bool
+		base     float32
+		travel   int
 	}
 }
 
@@ -32,16 +35,16 @@ func (a *App) mobileShell(gtx layout.Context) layout.Dimensions {
 	if a.drawer {
 		target = 1
 	}
-	if d := target - a.drawerShift; d > 0.01 || d < -0.01 {
+	if d := target - a.drawerShift; !a.swipe.dragging && (d > 0.01 || d < -0.01) {
 		a.drawerShift += d * 0.3
 		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(16 * time.Millisecond)})
-	} else {
+	} else if !a.swipe.dragging {
 		a.drawerShift = target
 	}
 	main := gtx
 	main.Constraints = layout.Exact(size)
 	a.mainView(main)
-	a.swipes(gtx, size)
+	a.swipes(gtx, size, width)
 	if a.drawerShift > 0 {
 		if a.drawerScrim.Clicked(gtx) {
 			a.drawer = false
@@ -62,7 +65,7 @@ func (a *App) mobileShell(gtx layout.Context) layout.Dimensions {
 	return layout.Dimensions{Size: size}
 }
 
-func (a *App) swipes(gtx layout.Context, size image.Point) {
+func (a *App) swipes(gtx layout.Context, size image.Point, width int) {
 	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	event.Op(gtx.Ops, &a.swipe)
@@ -77,27 +80,45 @@ func (a *App) swipes(gtx layout.Context, size image.Point) {
 		}
 		switch p.Kind {
 		case pointer.Press:
-			a.swipe.from, a.swipe.armed = p.Position.Round(), true
+			a.swipe.from, a.swipe.armed, a.swipe.dragging, a.swipe.base, a.swipe.travel = p.Position.Round(), true, false, a.drawerShift, 0
 		case pointer.Drag:
-			d := p.Position.Round().Sub(a.swipe.from)
-			if !a.swipe.armed || d.X < gtx.Dp(70) && d.X > -gtx.Dp(70) || abs(d.Y)*2 > abs(d.X) {
+			if !a.swipe.armed {
 				continue
 			}
-			a.swipe.armed = false
-			switch {
-			case d.X > 0 && !a.drawer && !a.shown:
-				a.drawer = true
-			case d.X > 0 && a.shown:
-				a.shown = false
-			case d.X < 0 && a.drawer:
-				a.drawer = false
-			case d.X < 0 && !a.drawer && a.channel.IsValid():
-				a.shown, a.tab = true, panelMembers
-				a.loadMembers()
+			d := p.Position.Round().Sub(a.swipe.from)
+			a.swipe.travel = d.X
+			if !a.swipe.dragging {
+				if abs(d.X) < gtx.Dp(14) || abs(d.Y) > abs(d.X) {
+					continue
+				}
+				a.swipe.dragging = true
 			}
+			if a.shown || !a.drawer && d.X < 0 {
+				continue
+			}
+			a.drawerShift = min(max(a.swipe.base+float32(d.X)/float32(width), 0), 1)
 			gtx.Execute(op.InvalidateCmd{})
+		case pointer.Release:
+			if a.swipe.dragging {
+				d := a.swipe.travel
+				switch {
+				case a.shown && d > gtx.Dp(60):
+					a.shown = false
+				case !a.shown && !a.drawer && d < -gtx.Dp(60) && a.channel.IsValid():
+					a.shown, a.tab = true, panelMembers
+					a.loadMembers()
+				case !a.shown:
+					a.drawer = a.drawerShift > 0.35
+					if d < -gtx.Dp(30) {
+						a.drawer = false
+					}
+				}
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			a.swipe.armed, a.swipe.dragging = false, false
 		default:
-			a.swipe.armed = false
+			a.swipe.armed, a.swipe.dragging = false, false
+			a.drawer = a.drawerShift > 0.35
 		}
 	}
 }

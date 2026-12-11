@@ -119,7 +119,7 @@ func (a *App) floatingBar(gtx layout.Context, m *message, row image.Point) {
 	if a.barOwner != m.ID {
 		m.overBar = false
 	}
-	if a.searching || a.barOwner != m.ID || !m.hovered && !m.overBar {
+	if a.searching || a.barOwner != m.ID || !m.hovered && !m.overBar || mobile() && a.drawerShift > 0 {
 		return
 	}
 	local := gtx

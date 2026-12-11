@@ -39,6 +39,9 @@ type textMark struct {
 func (a *App) clearPick() { a.picked, a.picking, a.pickedText = false, false, nil }
 
 func (a *App) pickPointer(m *message, e pointer.Event) {
+	if mobile() {
+		return
+	}
 	at := e.Position.Round()
 	switch {
 	case e.Kind == pointer.Press && e.Buttons == pointer.ButtonPrimary:
