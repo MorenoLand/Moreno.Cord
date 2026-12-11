@@ -8,9 +8,12 @@ import (
 	"time"
 
 	"gioui.org/font"
+	"gioui.org/gesture"
 	"gioui.org/io/clipboard"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -456,7 +459,33 @@ func (a *App) threadSide(gtx layout.Context, hint string) layout.Dimensions {
 		parent := a.split
 		a.post(func() { a.openChannel(parent) })
 	}
-	width := gtx.Constraints.Max.X * 45 / 100
+	full := gtx.Constraints.Max.X
+	width := full * 45 / 100
+	if a.prefs.ThreadWidth > 0 {
+		width = gtx.Dp(unit.Dp(a.prefs.ThreadWidth))
+	}
+	for {
+		e, ok := a.threadDrag.Update(gtx.Metric, gtx.Source, gesture.Horizontal)
+		if !ok {
+			break
+		}
+		switch e.Kind {
+		case pointer.Press:
+			a.threadAnchor = e.Position.X
+		case pointer.Drag:
+			a.prefs.ThreadWidth = int(float32(width-int(e.Position.X-a.threadAnchor)) / gtx.Metric.PxPerDp)
+			gtx.Execute(op.InvalidateCmd{})
+		case pointer.Release, pointer.Cancel:
+			a.prefs.save()
+		}
+	}
+	width = min(max(width, gtx.Dp(320)), max(full-gtx.Dp(360), gtx.Dp(320)))
+	defer func() {
+		defer clip.Rect{Max: image.Pt(gtx.Dp(8), gtx.Constraints.Max.Y)}.Push(gtx.Ops).Pop()
+		defer pointer.PassOp{}.Push(gtx.Ops).Pop()
+		pointer.CursorColResize.Add(gtx.Ops)
+		a.threadDrag.Add(gtx.Ops)
+	}()
 	gtx.Constraints = layout.Exact(image.Pt(width, gtx.Constraints.Max.Y))
 	fill(gtx, chatColor, gtx.Constraints.Max, 0)
 	fill(gtx, borderColor, image.Pt(1, gtx.Constraints.Max.Y), 0)

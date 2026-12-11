@@ -232,13 +232,11 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 									a.post(func() { a.showProfile(m.Author.ID) })
 								}
 								return clickable(gtx, &m.nameClick, func(gtx layout.Context) layout.Dimensions {
-									dims := a.userName(gtx, m.Author.ID, name, 15, brightColor, true, true)
 									if m.nameClick.Hovered() {
-										line := op.Offset(image.Pt(0, dims.Size.Y-gtx.Dp(2))).Push(gtx.Ops)
-										fill(gtx, a.nameColor(m), image.Pt(dims.Size.X, max(gtx.Dp(1), 1)), 0)
-										line.Pop()
+										shade := a.nameColor(m)
+										a.underline = &shade
 									}
-									return dims
+									return a.userName(gtx, m.Author.ID, name, 15, brightColor, true, true)
 								})
 							})
 						}),

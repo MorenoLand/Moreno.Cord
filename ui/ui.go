@@ -4,6 +4,7 @@ import (
 	"gioui.org/op/paint"
 	"io"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -267,6 +268,9 @@ func (a *App) handle(ev gateway.Event) {
 		}
 	case *gateway.MessageCreateEvent:
 		delete(a.typers[ev.ChannelID], ev.Author.ID)
+		if me, err := a.client.Cabinet.Me(); err == nil && !ev.GuildID.IsValid() && ev.Author.ID != me.ID && a.client.MessageMentions(&ev.Message).Has(ningen.MessageNotifies) && !slices.ContainsFunc(ev.Mentions, func(u discord.GuildUser) bool { return u.ID == me.ID }) {
+			a.client.ReadState.MarkUnread(ev.ChannelID, ev.ID, 1)
+		}
 		a.received(ev.Message)
 		a.alert(ev)
 		a.refresh()

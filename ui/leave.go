@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"gioui.org/font"
+	"gioui.org/gesture"
 	"gioui.org/io/clipboard"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
@@ -37,6 +38,9 @@ type target struct {
 }
 
 type leaving struct {
+	underline                                     *color.NRGBA
+	threadDrag                                    gesture.Drag
+	threadAnchor                                  float32
 	editBox                                       widget.Editor
 	editFocus, editPicking                        bool
 	attachList                                    layout.List

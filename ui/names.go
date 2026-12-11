@@ -130,16 +130,25 @@ func (a *App) userName(gtx layout.Context, id discord.UserID, name string, size 
 			colored, fallback = false, rgb(role.Color)
 		}
 	}
+	underline := a.underline
+	a.underline = nil
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if tag && look.Tag != "" {
 				gtx.Constraints.Max.X = max(gtx.Constraints.Max.X-gtx.Dp(64), 0)
 			}
 			gtx.Constraints.Min = image.Point{}
+			var dims layout.Dimensions
 			if colored && s != nil && len(s.Colors) > 0 && !hasEmoji(name) {
-				return a.styledName(gtx, s, face, weight, size, name)
+				dims = a.styledName(gtx, s, face, weight, size, name)
+			} else {
+				dims = a.flow(gtx, size, unit.Dp(float32(size)*1.25), 1, []span{{text: name, color: fallback, font: font.Font{Typeface: face, Weight: weight}}}, nil, nil)
 			}
-			return a.flow(gtx, size, unit.Dp(float32(size)*1.25), 1, []span{{text: name, color: fallback, font: font.Font{Typeface: face, Weight: weight}}}, nil, nil)
+			if underline != nil {
+				defer op.Offset(image.Pt(0, dims.Size.Y-gtx.Dp(2))).Push(gtx.Ops).Pop()
+				fill(gtx, *underline, image.Pt(dims.Size.X, max(gtx.Dp(1), 1)), 0)
+			}
+			return dims
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if !tag || look.Tag == "" {

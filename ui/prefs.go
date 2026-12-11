@@ -33,6 +33,7 @@ type prefs struct {
 	Plugins         map[string]bool
 	Games           []game
 	SideWidth       int
+	ThreadWidth     int
 	Used            map[string]int
 	Visits          map[discord.ChannelID]int
 }
