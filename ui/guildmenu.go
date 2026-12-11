@@ -96,6 +96,9 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 			color = alertColor
 		}
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if a.measuring {
+				return a.menuNeed(gtx, label, sub, mark, t.header && guildMenuIcons[key] != "")
+			}
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

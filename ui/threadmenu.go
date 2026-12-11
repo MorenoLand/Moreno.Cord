@@ -33,6 +33,11 @@ func (a *App) threadRows(gtx layout.Context, main, side *menuList, t target, don
 	}
 	main.row(gtx, "favorite", favorite, "", "", false, done(func() { a.toggleFavorite(id) }))
 	main.line()
+	if a.threadJoined {
+		main.row(gtx, "leave", leaving, "", "", false, act(func() error { return c.JoinThread(id, false) }))
+	} else {
+		main.row(gtx, "join", joining, "", "", false, act(func() error { return c.JoinThread(id, true) }))
+	}
 	if own {
 		main.row(gtx, "close", "Close "+noun, "", "", false, act(func() error { return c.SetThread(id, map[string]any{"archived": true}) }))
 		if manage {
@@ -77,12 +82,6 @@ func (a *App) threadRows(gtx layout.Context, main, side *menuList, t target, don
 				a.submitText = "Delete " + noun
 			})
 		}))
-	}
-	main.line()
-	if a.threadJoined {
-		main.row(gtx, "leave", leaving, "", "", false, act(func() error { return c.JoinThread(id, false) }))
-	} else {
-		main.row(gtx, "join", joining, "", "", false, act(func() error { return c.JoinThread(id, true) }))
 	}
 	main.line()
 	if forum {

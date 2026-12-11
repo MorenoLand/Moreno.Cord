@@ -54,6 +54,8 @@ type chat struct {
 	keepPicking             bool
 	quiet                   bool
 	hovered                 *widget.Clickable
+	measuring               bool
+	needed                  int
 	sentTyping              time.Time
 	chatError               string
 	reply                   *message
