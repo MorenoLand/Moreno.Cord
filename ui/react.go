@@ -60,10 +60,13 @@ const (
 	menuSaveImage
 	menuCopyMedia
 	menuOpenMedia
+	menuUploadEmoji
 	menuItems
 )
 
 type popups struct {
+	viewCtx                 bool
+	viewCtxAt               image.Point
 	menuMedia, pressedMedia *mediaRef
 	mediaTags               map[string]*mediaRef
 	message, reactor        *message
@@ -337,7 +340,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 					color = alertColor
 				}
 				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					nested, open := i == menuReact || i == menuRemind || i == menuApps || i == menuClearEmoji || i == menuInteraction || i == menuClone, 0
+					nested, open := i == menuReact || i == menuRemind || i == menuApps || i == menuClearEmoji || i == menuInteraction || i == menuClone || i == menuUploadEmoji, 0
 					if nested {
 						open = i + 1
 					}
@@ -453,6 +456,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				if ref.kind == "image" {
 					item(menuCopyImage, "Copy Image", "ImageIcon")
 					item(menuSaveImage, "Save Image", "ImageIcon")
+					if a.plugin(pluginCloner) {
+						item(menuUploadEmoji, "Upload as Emoji", "PlusLargeIcon")
+					}
 					line()
 				}
 				noun := map[string]string{"image": "Image", "media": "Media", "link": ""}[ref.kind]
@@ -486,6 +492,8 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 							return a.label(gtx, 14, textColor, font.Medium, 1, user.Username)
 						})
 					}))
+				} else if a.submenu == menuUploadEmoji+1 {
+					a.emojiUploadRows(gtx, list)
 				} else if a.submenu == menuClone+1 {
 					a.cloneRows(gtx, list, m)
 				} else if a.submenu == menuClearEmoji+1 {

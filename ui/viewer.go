@@ -125,6 +125,7 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 		}
 		area2.Pop()
 		clickable(local, picked, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: shown} })
+		a.viewerPress(local, shown)
 		offset.Pop()
 	}
 	name := a.client.Name(a.viewAuthor)
@@ -177,5 +178,6 @@ func (a *App) viewerView(gtx layout.Context) layout.Dimensions {
 	for i, b := range actions {
 		button(b.c, b.icon, x+i*(bar+gap))
 	}
+	a.viewerContext(gtx, size)
 	return a.viewerMenuView(gtx, size)
 }

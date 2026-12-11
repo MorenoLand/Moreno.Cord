@@ -10,11 +10,14 @@ import (
 
 	"image"
 
+	"gioui.org/io/clipboard"
 	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/x/explorer"
+	"github.com/diamondburned/arikawa/v3/discord"
 )
 
 type mediaRef struct{ link, name, kind string }
@@ -64,6 +67,44 @@ func (a *App) mediaPress(gtx layout.Context, size image.Point, ref *mediaRef) {
 	event.Op(gtx.Ops, tag)
 }
 
+func emojiName(file string) string {
+	base := strings.TrimSuffix(file, path.Ext(file))
+	name := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' {
+			return r
+		}
+		return '_'
+	}, base)
+	for len(name) < 2 {
+		name += "_"
+	}
+	return name[:min(len(name), 32)]
+}
+
+func (a *App) emojiUploadRows(gtx layout.Context, list *menuList) {
+	ref, c := a.menuMedia, a.client
+	if ref == nil {
+		return
+	}
+	name := ref.name
+	if name == "" {
+		name = path.Base(strings.SplitN(ref.link, "?", 2)[0])
+	}
+	guilds, err := c.Cabinet.Guilds()
+	if err != nil {
+		return
+	}
+	for _, g := range guilds {
+		if !c.GuildPermissions(g.ID).Has(discord.PermissionManageEmojisAndStickers) && !c.GuildPermissions(g.ID).Has(1<<43) {
+			continue
+		}
+		list.row(gtx, "upload/"+g.ID.String(), g.Name, "", "", false, func() {
+			a.message, a.submenu = nil, 0
+			a.async(func() error { return c.CloneEmoji(g.ID, emojiName(name), ref.link) })
+		})
+	}
+}
+
 func (a *App) saveImage(ref *mediaRef) {
 	name := ref.name
 	if name == "" {
@@ -83,4 +124,62 @@ func (a *App) saveImage(ref *mediaRef) {
 			a.post(func() { a.chatError = err.Error() })
 		}
 	}()
+}
+
+func (a *App) viewerPress(gtx layout.Context, size image.Point) {
+	tag := &a.viewCtx
+	for {
+		e, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press})
+		if !ok {
+			break
+		}
+		if e, ok := e.(pointer.Event); ok && e.Buttons.Contain(pointer.ButtonSecondary) {
+			a.viewCtx, a.viewCtxAt, a.viewMenu = true, a.mouse, false
+		}
+	}
+	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
+	event.Op(gtx.Ops, tag)
+}
+
+func (a *App) viewerContext(gtx layout.Context, size image.Point) {
+	if !a.viewCtx || a.viewURL == "" {
+		a.viewCtx = false
+		return
+	}
+	shade := a.part("viewer/ctx/shade")
+	if shade.Clicked(gtx) {
+		a.viewCtx = false
+		gtx.Execute(op.InvalidateCmd{})
+		return
+	}
+	shade.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: size} })
+	link := a.viewURL
+	var ref *mediaRef
+	if a.viewFile != nil && a.viewFile.Filename != "" {
+		ref = newMedia(link, a.viewFile.Filename)
+	} else {
+		ref = newMedia(link, "")
+	}
+	list := &menuList{a: a, scope: "viewerctx/"}
+	done := func(f func()) func() { return func() { a.viewCtx = false; f() } }
+	list.row(gtx, "save", "Save image as", "", "", false, done(func() { a.saveImage(ref) }))
+	list.row(gtx, "copy", "Copy image", "", "", false, done(func() { a.copyImage(link) }))
+	list.row(gtx, "link", "Copy image link", "", "", false, done(func() {
+		gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(link))})
+	}))
+	record := op.Record(gtx.Ops)
+	local := gtx
+	local.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(260), size.Y)}
+	dims := framed(local, menuEdge, menuColor, func(gtx layout.Context) layout.Dimensions {
+		return layout.UniformInset(6).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Dp(200)
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, list.parts...)
+		})
+	})
+	call := record.Stop()
+	at := a.viewCtxAt
+	at.X, at.Y = min(at.X, size.X-dims.Size.X-gtx.Dp(8)), min(at.Y, size.Y-dims.Size.Y-gtx.Dp(8))
+	defer op.Offset(at).Push(gtx.Ops).Pop()
+	call.Add(gtx.Ops)
 }
