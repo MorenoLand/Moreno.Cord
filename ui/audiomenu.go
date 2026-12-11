@@ -46,30 +46,70 @@ func (a *App) splitButton(c *widget.Clickable, name, key string, kind int, off b
 			}()
 			gtx.Execute(op.InvalidateCmd{})
 		}
-		size, side := image.Pt(gtx.Dp(32), gtx.Dp(32)), image.Pt(gtx.Dp(16), gtx.Dp(32))
+		size, side, gap := image.Pt(gtx.Dp(32), gtx.Dp(32)), image.Pt(gtx.Dp(16), gtx.Dp(32)), gtx.Dp(2)
 		color := mutedColor
 		if off {
-			tint := alertColor
-			tint.A = 50
-			fill(gtx, tint, image.Pt(size.X+side.X, size.Y), gtx.Dp(8))
 			color = alertColor
 		}
+		backing := func(hovered bool, box image.Point) {
+			switch {
+			case off && hovered:
+				tint := alertColor
+				tint.A = 90
+				fill(gtx, tint, box, gtx.Dp(8))
+			case off:
+				tint := alertColor
+				tint.A = 50
+				fill(gtx, tint, box, gtx.Dp(8))
+			case hovered:
+				fill(gtx, rgb(0x2e2e33), box, gtx.Dp(8))
+			}
+		}
+		toggle, label := "Mute", "Unmute"
+		if kind == audioOutput {
+			toggle, label = "Deafen", "Undeafen"
+		}
+		if off {
+			toggle = label
+		}
+		option := "Input Options"
+		if kind == audioOutput {
+			option = "Output Options"
+		}
+		backing(c.Hovered(), size)
 		clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
+			if c.Hovered() {
+				color = brightColor
+				if off {
+					color = alertColor
+				}
+			}
 			defer op.Offset(image.Pt(gtx.Dp(6), gtx.Dp(6))).Push(gtx.Ops).Pop()
 			glyph(gtx, name, 20, color)
 			return layout.Dimensions{Size: size}
 		})
-		defer op.Offset(image.Pt(size.X, 0)).Push(gtx.Ops).Pop()
+		a.tip(gtx, c, size, toggle, false)
+		shift := op.Offset(image.Pt(size.X+gap, 0)).Push(gtx.Ops)
+		backing(more.Hovered(), side)
 		clickable(gtx, more, func(gtx layout.Context) layout.Dimensions {
 			arrow := "ChevronSmallDownIcon"
 			if a.audioKind == kind {
 				arrow = "ChevronSmallUpIcon"
 			}
+			tint := mutedColor
+			if off {
+				tint = alertColor
+			}
+			if more.Hovered() && !off {
+				tint = brightColor
+			}
 			defer op.Offset(image.Pt(gtx.Dp(1), gtx.Dp(9))).Push(gtx.Ops).Pop()
-			glyph(gtx, arrow, 14, color)
+			glyph(gtx, arrow, 14, tint)
 			return layout.Dimensions{Size: side}
 		})
-		return layout.Dimensions{Size: image.Pt(size.X+side.X, size.Y)}
+		a.tip(gtx, more, side, option, false)
+		shift.Pop()
+		return layout.Dimensions{Size: image.Pt(size.X+gap+side.X, size.Y)}
 	})
 }
 
