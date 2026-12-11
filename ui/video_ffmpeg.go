@@ -8,19 +8,75 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 )
 
-var decoder = sync.OnceValue(func() string {
-	path, _ := exec.LookPath("ffmpeg")
-	return path
-})
+func decoderDir() string {
+	dir, _ := os.UserConfigDir()
+	return filepath.Join(dir, "Moreno.Cord", "ffmpeg")
+}
+
+func decoder() string {
+	if path, err := exec.LookPath("ffmpeg"); err == nil {
+		return path
+	}
+	if path := filepath.Join(decoderDir(), "ffmpeg"); fileExists(path) {
+		return path
+	}
+	return ""
+}
+
+func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }
+
+func prober() string {
+	if path, err := exec.LookPath("ffprobe"); err == nil {
+		return path
+	}
+	if path := filepath.Join(decoderDir(), "ffprobe"); fileExists(path) {
+		return path
+	}
+	return ""
+}
+
+var fetching atomic.Int64
+var fetchFailed atomic.Bool
 
 func mediaReady() bool { return decoder() != "" }
+
+func mediaStatus() string {
+	if percent := fetching.Load(); percent > 0 {
+		return fmt.Sprintf("Downloading video support %d%%", percent-1)
+	}
+	return ""
+}
+
+func prepareMedia(done func(ok bool)) {
+	if mediaReady() {
+		done(true)
+		return
+	}
+	if !canFetch() || fetchFailed.Load() || fetching.Load() > 0 {
+		done(false)
+		return
+	}
+	fetching.Store(1)
+	go func() {
+		err := fetchDecoder(func(got, total int64) {
+			if total > 0 {
+				fetching.Store(1 + got*100/total)
+			}
+		})
+		fetching.Store(0)
+		fetchFailed.Store(err != nil)
+		done(err == nil && mediaReady())
+	}()
+}
 
 func stream(ctx context.Context, url string, from float64, args ...string) (io.Reader, error) {
 	cmd := hidden(ctx, decoder(), append([]string{"-loglevel", "error", "-ss", strconv.FormatFloat(from, 'f', 2, 64), "-re", "-i", url}, append(args, "pipe:1")...)...)
@@ -39,8 +95,8 @@ func stream(ctx context.Context, url string, from float64, args ...string) (io.R
 }
 
 func videoLength(url string) float64 {
-	probe, err := exec.LookPath("ffprobe")
-	if err != nil {
+	probe := prober()
+	if probe == "" {
 		return 0
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

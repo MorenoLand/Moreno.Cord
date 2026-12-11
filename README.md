@@ -11,7 +11,7 @@ This is a native Discord desktop client for Windows with its own renderer instea
 
 ## Build
 
-Needs Go, MinGW-w64 GCC, pkg-config, the libopus static library and the MSYS2 `mingw-w64-ucrt-x86_64-rnnoise` package. Run `build.cmd`; the program is written to `bin\`. Captcha challenges use the WebView2 runtime. Inline video playback uses the Windows Media Foundation decoders that ship with the OS; on other platforms it uses `ffmpeg` and `ffprobe` from `PATH`, and without them videos open in the browser.
+Needs Go, MinGW-w64 GCC, pkg-config, the libopus static library and the MSYS2 `mingw-w64-ucrt-x86_64-rnnoise` package. Run `build.cmd`; the program is written to `bin\`. Captcha challenges use the WebView2 runtime. Inline video playback uses the Windows Media Foundation decoders that ship with the OS; on Linux it uses `ffmpeg` and `ffprobe` from `PATH` or, when absent, downloads a pinned, checksum-verified static build into its config folder the first time a video is played; on Android videos open in the browser.
 
 ## Caveat
 

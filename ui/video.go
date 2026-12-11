@@ -134,8 +134,17 @@ func (a *App) videoCard(gtx layout.Context, file discord.Attachment) layout.Dime
 	pressed := surface.Clicked(gtx)
 	if toggle.Clicked(gtx) || pressed {
 		switch {
+		case mediaStatus() != "":
 		case !mediaReady():
-			openURL(url)
+			prepareMedia(func(ok bool) {
+				a.post(func() {
+					if ok {
+						a.playVideo(v, url, size)
+					} else {
+						openURL(url)
+					}
+				})
+			})
 		case v.playing:
 			a.pauseVideo(v)
 		default:
@@ -186,6 +195,16 @@ func (a *App) videoCard(gtx layout.Context, file discord.Attachment) layout.Dime
 			return layout.UniformInset(4).Layout(gtx, icon(save, "DownloadIcon"))
 		})
 	})
+	if status := mediaStatus(); status != "" {
+		gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(300 * time.Millisecond)})
+		at(gtx.Dp(12), size.Y/2-gtx.Dp(10), func(gtx layout.Context) layout.Dimensions {
+			return background(gtx, shadow, 6, func(gtx layout.Context) layout.Dimensions {
+				return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return a.label(gtx, 13, brightColor, font.Medium, 1, status)
+				})
+			})
+		})
+	}
 	if !v.playing && !v.shown {
 		at((size.X-gtx.Dp(56))/2, (size.Y-gtx.Dp(56))/2, func(gtx layout.Context) layout.Dimensions {
 			return clickable(gtx, toggle, func(gtx layout.Context) layout.Dimensions {

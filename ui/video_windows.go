@@ -63,6 +63,10 @@ var started = sync.OnceValue(func() bool {
 	return int32(r) >= 0
 })
 
+func prepareMedia(done func(ok bool)) { done(mediaReady()) }
+
+func mediaStatus() string { return "" }
+
 func mediaReady() bool { return procStartup.Find() == nil && procReader.Find() == nil && started() }
 
 func call(object, index uintptr, args ...uintptr) error {
