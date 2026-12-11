@@ -13,6 +13,7 @@ import (
 	"gioui.org/io/transfer"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -57,7 +58,9 @@ func (a *App) attachText(text string) bool {
 }
 
 func (a *App) pasted(gtx layout.Context) {
+	area := clip.Rect{}.Push(gtx.Ops)
 	event.Op(gtx.Ops, &a.pasteTag)
+	area.Pop()
 	for {
 		e, ok := gtx.Event(transfer.TargetFilter{Target: &a.pasteTag, Type: "application/text"})
 		if !ok {
