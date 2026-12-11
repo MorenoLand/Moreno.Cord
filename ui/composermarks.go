@@ -58,6 +58,7 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 			box(r, shade, 0)
 		})
 	}
+	a.composerStyles(gtx, editor, text)
 	for short, tag := range a.emojiTags {
 		url := ""
 		if parts := strings.Split(strings.Trim(tag, "<>"), ":"); !strings.HasPrefix(tag, "<") {

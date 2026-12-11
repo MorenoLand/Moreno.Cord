@@ -341,8 +341,8 @@ func (a *App) timeline(gtx layout.Context, hint string) layout.Dimensions {
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		}),
 		layout.Rigid(a.uploadRows),
-		layout.Rigid(a.statusLine),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.composerView(gtx, hint) }),
+		layout.Rigid(a.statusLine),
 	)
 }
 
