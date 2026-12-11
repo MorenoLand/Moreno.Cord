@@ -1,14 +1,9 @@
 package ui
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"image"
-	"io"
-	"os/exec"
-	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -32,41 +27,8 @@ type video struct {
 	muted          atomic.Bool
 }
 
-var decoder = sync.OnceValue(func() string {
-	path, _ := exec.LookPath("ffmpeg")
-	return path
-})
-
-func stream(ctx context.Context, url string, from float64, args ...string) (io.Reader, error) {
-	cmd := hidden(ctx, decoder(), append([]string{"-loglevel", "error", "-ss", strconv.FormatFloat(from, 'f', 2, 64), "-re", "-i", url}, append(args, "pipe:1")...)...)
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	go func() {
-		<-ctx.Done()
-		cmd.Wait()
-	}()
-	return bufio.NewReaderSize(out, 1<<20), nil
-}
-
-func videoLength(url string) float64 {
-	probe, err := exec.LookPath("ffprobe")
-	if err != nil {
-		return 0
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	out, _ := hidden(ctx, probe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", url).Output()
-	length, _ := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
-	return length
-}
-
 func playSound(ctx context.Context, url string, from float64, muted *atomic.Bool) {
-	in, err := stream(ctx, url, from, "-vn", "-f", "s16le", "-ar", "48000", "-ac", "2")
+	in, rate, channels, err := decodePCM(ctx, url, from)
 	if err != nil {
 		return
 	}
@@ -79,7 +41,7 @@ func playSound(ctx context.Context, url string, from float64, muted *atomic.Bool
 	var turn sync.Mutex
 	var pending []byte
 	config := malgo.DefaultDeviceConfig(malgo.Playback)
-	config.Playback.Format, config.Playback.Channels, config.SampleRate = malgo.FormatS16, 2, 48000
+	config.Playback.Format, config.Playback.Channels, config.SampleRate = malgo.FormatS16, channels, rate
 	device, err := malgo.InitDevice(audio.Context, config, malgo.DeviceCallbacks{Data: func(out, _ []byte, _ uint32) {
 		turn.Lock()
 		defer turn.Unlock()
@@ -130,19 +92,18 @@ func (a *App) playVideo(v *video, url string, size image.Point) {
 		}
 	}()
 	go func() {
-		in, err := stream(ctx, url, from, "-an", "-vf", fmt.Sprintf("fps=30,scale=%d:%d", size.X, size.Y), "-f", "rawvideo", "-pix_fmt", "rgba")
-		for count := 0; err == nil; count++ {
-			picture := image.NewRGBA(image.Rectangle{Max: size})
-			if _, err = io.ReadFull(in, picture.Pix); err != nil || time.Since(time.UnixMilli(v.seen.Load())) > time.Second {
-				break
+		decodeVideo(ctx, url, from, size, func(picture *image.RGBA, at float64) bool {
+			if time.Since(time.UnixMilli(v.seen.Load())) > time.Second {
+				return false
 			}
-			frame, at := paint.NewImageOp(picture), from+float64(count)/30
+			frame := paint.NewImageOp(picture)
 			a.post(func() {
 				if ctx.Err() == nil {
 					v.frame, v.shown, v.at = frame, true, at
 				}
 			})
-		}
+			return true
+		})
 		a.post(func() {
 			if ctx.Err() == nil {
 				if v.length > 0 && v.at >= v.length-0.5 {
@@ -173,7 +134,7 @@ func (a *App) videoCard(gtx layout.Context, file discord.Attachment) layout.Dime
 	pressed := surface.Clicked(gtx)
 	if toggle.Clicked(gtx) || pressed {
 		switch {
-		case decoder() == "":
+		case !mediaReady():
 			openURL(url)
 		case v.playing:
 			a.pauseVideo(v)
