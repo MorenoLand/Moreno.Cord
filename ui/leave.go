@@ -38,7 +38,8 @@ type target struct {
 
 type leaving struct {
 	fileText                                      map[string]string
-	openFiles                                     map[string]bool
+	openFiles                                     map[string]*previewState
+	fullFile                                      *discord.Attachment
 	mouse, menuAt                                 image.Point
 	menu, confirm                                 *target
 	menuShade, menuLeave, menuRead, menuCopy      widget.Clickable
