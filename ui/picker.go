@@ -14,6 +14,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -224,7 +225,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 	categories := tab == tabGIFs && query == "" && !a.gifTrend
 	switch tab {
 	case tabGIFs:
-		size, picture = 136, 130
+		size, picture = 240, 232
 		switch settled := gtx.Now.Sub(a.gifChanged) > 400*time.Millisecond; {
 		case !a.gifLoaded || query != a.gifQuery && settled:
 			a.loadGIFs(query)
@@ -252,7 +253,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 			}
 		}
 	case tabStickers:
-		size, picture = 100, 96
+		size, picture = 108, 96
 		a.loadFrequent()
 		cells = a.stickerCells(query, func(id string) {
 			close()
@@ -273,7 +274,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 	if tab != tabGIFs {
 		rail = gtx.Dp(48)
 	}
-	columns := max((gtx.Constraints.Max.X-gtx.Dp(32)-rail)/gtx.Dp(spDp(size)), 1)
+	columns := max((gtx.Constraints.Max.X-gtx.Dp(16)-rail)/gtx.Dp(spDp(size)), 1)
 	if categories {
 		columns = 2
 	}
@@ -394,7 +395,12 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 						jumps = append(jumps, i)
 					}
 				}
-				paint.FillShape(gtx.Ops, chatColor, clip.RRect{Rect: image.Rectangle{Min: image.Pt(rail, 0), Max: gtx.Constraints.Max}, NW: gtx.Dp(8)}.Op(gtx.Ops))
+				fill(gtx, chatColor, gtx.Constraints.Max, 0)
+				if rail > 0 {
+					paint.FillShape(gtx.Ops, rgb(0x242429), clip.RRect{Rect: image.Rectangle{Min: image.Pt(rail, 0), Max: gtx.Constraints.Max}, NW: gtx.Dp(8)}.Op(gtx.Ops))
+				} else {
+					fill(gtx, rgb(0x323237), image.Pt(gtx.Constraints.Max.X, gtx.Dp(1)), 0)
+				}
 				side := func(gtx layout.Context) layout.Dimensions {
 					if rail == 0 {
 						return layout.Dimensions{}
@@ -407,18 +413,28 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 							a.pickList.Position = layout.Position{First: jumps[i], BeforeEnd: true}
 							gtx.Execute(op.InvalidateCmd{})
 						}
-						return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						chosen := jumps[i] <= a.pickList.Position.First && (i+1 == len(jumps) || jumps[i+1] > a.pickList.Position.First)
+						return layout.Inset{Bottom: 8, Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+								if chosen {
+									mark := op.Offset(image.Pt(-gtx.Dp(8), gtx.Dp(6))).Push(gtx.Ops)
+									fill(gtx, brightColor, image.Pt(gtx.Dp(4), gtx.Dp(20)), gtx.Dp(2))
+									mark.Pop()
+								}
 								if head.text == "" {
 									return a.avatar(gtx, head.icon, head.header, 32, 8)
 								}
 								gtx.Constraints = layout.Exact(image.Pt(gtx.Dp(32), gtx.Dp(32)))
 								return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 									gtx.Constraints.Min = image.Point{}
-									if isEmoji(head.text) {
-										return a.avatar(gtx, twemoji(head.text), "", 24, 0)
+									if head.header != "Frequently Used" {
+										return a.label(gtx, 20, textColor, font.Normal, 1, head.text)
 									}
-									return a.label(gtx, 20, textColor, font.Normal, 1, head.text)
+									if chosen {
+										fill(gtx, textColor, image.Pt(gtx.Dp(24), gtx.Dp(24)), gtx.Dp(12))
+										return glyph(gtx, "ClockIcon", 24, chatColor)
+									}
+									return glyph(gtx, "ClockIcon", 24, mutedColor)
 								})
 							})
 						})
@@ -503,7 +519,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 					if categories {
 						return layout.Inset{Left: 10, Right: 10, Top: 6}.Layout(gtx, body)
 					}
-					return body(gtx)
+					return layout.Inset{Left: 8}.Layout(gtx, body)
 				}))
 			}),
 		)
@@ -570,11 +586,8 @@ func (a *App) categoryTile(gtx layout.Context, click *widget.Clickable, item cel
 }
 
 func footerBox(gtx layout.Context, rail int, w layout.Widget) layout.Dimensions {
-	gtx.Constraints.Max.X -= rail
-	defer op.Offset(image.Pt(rail, 0)).Push(gtx.Ops).Pop()
-	dims := background(gtx, chatColor, 0, func(gtx layout.Context) layout.Dimensions {
+	return background(gtx, chatColor, 0, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return layout.Inset{Top: 8, Bottom: 8, Left: 12}.Layout(gtx, w)
+		return layout.Inset{Top: 8, Bottom: 8, Left: unit.Dp(float32(rail)/gtx.Metric.PxPerDp + 12)}.Layout(gtx, w)
 	})
-	return layout.Dimensions{Size: image.Pt(dims.Size.X+rail, dims.Size.Y)}
 }
