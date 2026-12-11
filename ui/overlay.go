@@ -264,8 +264,16 @@ func (a *App) popoutView(gtx layout.Context) layout.Dimensions {
 	if a.editClick.Clicked(gtx) {
 		a.post(func() { a.openSettings(pageProfile) })
 	}
+	statusHover := a.statusClick.Hovered()
+	for i := range a.statusClicks {
+		statusHover = statusHover || a.statusClicks[i].Hovered()
+	}
+	stray := a.editClick.Hovered() || a.copyClick.Hovered() || a.part("accounts/open").Hovered() || a.part("accounts/manage").Hovered()
+	if statusHover && !a.statusOpen || stray && a.statusOpen {
+		a.statusOpen = statusHover
+		gtx.Execute(op.InvalidateCmd{})
+	}
 	if a.statusClick.Clicked(gtx) {
-		a.statusOpen = !a.statusOpen
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if a.copyClick.Clicked(gtx) {
