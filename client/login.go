@@ -39,6 +39,8 @@ var (
 	remembered string
 )
 
+const chromeAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeVersion + ".0.0.0 Safari/537.36"
+
 var launchID = uuid()
 
 func uuid() string {
@@ -50,7 +52,7 @@ func uuid() string {
 
 func plainProperties() string {
 	props, _ := json.Marshal(map[string]any{
-		"os": "Windows", "browser": "Chrome", "device": "", "system_locale": "en-US", "has_client_mods": false, "browser_user_agent": userAgent, "browser_version": "140.0.0.0",
+		"os": "Windows", "browser": "Chrome", "device": "", "system_locale": "en-US", "has_client_mods": false, "browser_user_agent": chromeAgent, "browser_version": chromeVersion + ".0.0.0",
 		"os_version": "10", "referrer": "", "referring_domain": "", "referrer_current": "", "referring_domain_current": "", "release_channel": "stable", "client_build_number": buildNumber,
 		"client_launch_id": launchID, "client_app_state": "focused", "client_heartbeat_session_id": uuid(), "launch_signature": uuid(),
 	})
@@ -79,7 +81,7 @@ func authenticate(ctx context.Context, path string, body any, solve Solver) (out
 			req.Header.Set("Sec-Fetch-Dest", "empty")
 			req.Header.Set("Sec-Fetch-Mode", "cors")
 			req.Header.Set("Sec-Fetch-Site", "same-origin")
-			req.Header.Set("Sec-Ch-Ua", `"Not_A Brand";v="8", "Chromium";v="140", "Google Chrome";v="140"`)
+			req.Header.Set("Sec-Ch-Ua", `"Not_A Brand";v="8", "Chromium";v="`+chromeVersion+`", "Google Chrome";v="`+chromeVersion+`"`)
 			req.Header.Set("Sec-Ch-Ua-Mobile", "?0")
 			req.Header.Set("Sec-Ch-Ua-Platform", `"Windows"`)
 			req.Header.Set("X-Debug-Options", "bugReporterEnabled")
@@ -90,7 +92,8 @@ func authenticate(ctx context.Context, path string, body any, solve Solver) (out
 		}
 		client := &http.Client{Timeout: 30 * time.Second, Jar: authJar}
 		if plain {
-			client.Jar = nil
+			client.Jar, client.Transport = nil, chromeTransport()
+			req.Header.Set("User-Agent", chromeAgent)
 		}
 		res, err := client.Do(req)
 		if err != nil {

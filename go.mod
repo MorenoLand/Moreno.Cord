@@ -32,6 +32,8 @@ require (
 
 require github.com/kettek/apng v0.0.0-20250827064933-2bb5f5fcf253
 
+require github.com/refraction-networking/utls v1.8.2
+
 require (
 	github.com/jchv/go-winloader v0.0.0-20210711035445-715c2860da7e // indirect
 	github.com/wailsapp/go-webview2 v1.0.23
