@@ -263,7 +263,7 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 				return background(gtx, railColor, 8, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min.X = gtx.Constraints.Max.X
 					return layout.UniformInset(7).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-						return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, editor.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "MagnifyingGlassIcon", 16, mutedColor) }))
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.filterChips(gtx, editor) }), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "MagnifyingGlassIcon", 16, mutedColor) }))
 					})
 				})
 			})

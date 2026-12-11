@@ -59,8 +59,7 @@ func init() {
 		{"Voice and Video", "Toggle mute", []key.Name{"M"}, key.ModShortcut | key.ModShift, []string{"CTRL", "SHIFT", "M"}, func(a *App, _ layout.Context, _ key.Name) { a.muteClick.Click() }},
 		{"Voice and Video", "Toggle deafen", []key.Name{"D"}, key.ModShortcut | key.ModShift, []string{"CTRL", "SHIFT", "D"}, func(a *App, _ layout.Context, _ key.Name) { a.deafClick.Click() }},
 		{"Miscellaneous", "Search", []key.Name{"F"}, key.ModShortcut, []string{"CTRL", "F"}, func(a *App, gtx layout.Context, _ key.Name) {
-			a.searching = true
-			gtx.Execute(key.FocusCmd{Tag: &a.search})
+			a.searchHere(gtx)
 		}},
 	}
 }

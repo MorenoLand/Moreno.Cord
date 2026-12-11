@@ -28,6 +28,9 @@ func (c *Client) searchData(ch *discord.Channel, query string) api.SearchData {
 				data.Mentions = id
 			}
 		case "in":
+			if !ch.GuildID.IsValid() {
+				return ""
+			}
 			channels, _ := c.Cabinet.Channels(ch.GuildID)
 			for _, other := range channels {
 				if ch.GuildID.IsValid() && strings.EqualFold(other.Name, strings.TrimPrefix(value, "#")) {

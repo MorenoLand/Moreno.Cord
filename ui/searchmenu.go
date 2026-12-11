@@ -2,12 +2,16 @@ package ui
 
 import (
 	"image"
+	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/widget"
+	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
 )
 
@@ -40,6 +44,38 @@ func (a *App) runSearch(query string) {
 	}
 	a.tab = panelSearch
 	a.loadResults(func() ([]discord.Message, error) { return c.Find(id, query, sortBy, sortOrder) })
+}
+
+var filterToken = regexp.MustCompile(`\b(from|in|has|mentions|before|after):("[^"]*"|\S+)`)
+
+func (a *App) filterChips(gtx layout.Context, editor material.EditorStyle) layout.Dimensions {
+	record := op.Record(gtx.Ops)
+	dims := editor.Layout(gtx)
+	call := record.Stop()
+	text := a.search.Text()
+	var found []widget.Region
+	for _, m := range filterToken.FindAllStringIndex(text, -1) {
+		found = a.search.Regions(utf8.RuneCountInString(text[:m[0]]), utf8.RuneCountInString(text[:m[1]]), found[:0])
+		for _, r := range found {
+			offset := op.Offset(r.Bounds.Min).Push(gtx.Ops)
+			fill(gtx, activeColor, r.Bounds.Size(), gtx.Dp(3))
+			offset.Pop()
+		}
+	}
+	call.Add(gtx.Ops)
+	return dims
+}
+
+func (a *App) searchHere(gtx layout.Context) {
+	if name := a.channelName; a.search.Len() == 0 && name != "" {
+		if strings.Contains(name, " ") {
+			name = `"` + name + `"`
+		}
+		a.search.SetText("in:" + name + " ")
+		a.search.SetCaret(a.search.Len(), a.search.Len())
+	}
+	a.searching = true
+	gtx.Execute(key.FocusCmd{Tag: &a.search})
 }
 
 func (a *App) searchView(gtx layout.Context) layout.Dimensions {
@@ -84,12 +120,17 @@ func (a *App) searchView(gtx layout.Context) layout.Dimensions {
 			return a.label(gtx, 14, textColor, font.Medium, 1, "Search for "+text)
 		}))
 	}
-	parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Left: 10, Top: 8, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return a.label(gtx, 12, mutedColor, font.Medium, 1, "Sort By")
-		})
-	}))
-	for i, label := range []string{"Newest", "Oldest", "Most Relevant"} {
+	sorts := []string{"Newest", "Oldest", "Most Relevant"}
+	if a.search.Len() > 0 {
+		sorts = nil
+	} else {
+		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: 10, Top: 8, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return a.label(gtx, 12, mutedColor, font.Medium, 1, "Sort By")
+			})
+		}))
+	}
+	for i, label := range sorts {
 		option := i
 		click := a.part("search/sort/" + label)
 		if click.Clicked(gtx) {
