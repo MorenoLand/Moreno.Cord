@@ -23,6 +23,9 @@ func fileSize(n uint64) string {
 }
 
 func (a *App) fileCard(gtx layout.Context, file discord.Attachment) layout.Dimensions {
+	if lang, ok := previewKind(file); ok {
+		return a.previewCard(gtx, file, lang)
+	}
 	open, download := a.part("file/"+string(file.URL)), a.part("download/"+string(file.URL))
 	if open.Clicked(gtx) || download.Clicked(gtx) {
 		openURL(string(file.URL))

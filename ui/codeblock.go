@@ -2,10 +2,14 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"gioui.org/layout"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 )
@@ -14,7 +18,7 @@ var highlight = regexp.MustCompile(`(//[^\n]*|/\*(?s:.*?)\*/|(?:^|\s)#[^\n]*|--[
 
 var highlightColors = []uint32{0xdbdee1, 0x7f848e, 0x98c379, 0xd19a66, 0xc678dd}
 
-func layers(code, lang string) []string {
+func layers(code, wrapped, lang string) []string {
 	kind := make([]int, len(code))
 	if lang != "" && lang != "txt" && lang != "text" {
 		for _, m := range highlight.FindAllStringSubmatchIndex(code, -1) {
@@ -26,9 +30,14 @@ func layers(code, lang string) []string {
 		}
 	}
 	out := make([]strings.Builder, len(highlightColors))
-	for i, r := range code {
+	at := 0
+	for _, r := range wrapped {
+		group := 0
+		if r != '\n' || at < len(code) && code[at] == '\n' {
+			group, at = kind[at], at+utf8.RuneLen(r)
+		}
 		for layer := range out {
-			if r == '\n' || kind[i] == layer {
+			if r == '\n' || group == layer {
 				out[layer].WriteRune(r)
 			} else {
 				out[layer].WriteByte(' ')
@@ -44,26 +53,38 @@ func layers(code, lang string) []string {
 
 func (a *App) codeBlock(gtx layout.Context, size unit.Sp, code, lang string) layout.Dimensions {
 	gtx.Constraints.Min = image.Point{X: gtx.Constraints.Max.X}
-	code = strings.ReplaceAll(code, "\t", "    ")
-	return background(gtx, borderColor, 6, func(gtx layout.Context) layout.Dimensions {
-		return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return background(gtx, codeColor, 5, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					var parts []layout.StackChild
-					for i, text := range layers(code, lang) {
-						if i > 0 && strings.TrimSpace(text) == "" {
-							continue
-						}
-						parts = append(parts, layout.Stacked(func(gtx layout.Context) layout.Dimensions {
-							l := material.Label(a.theme, size*7/8, text)
-							l.Color, l.Font.Typeface = rgb(highlightColors[i]), "Go Mono"
-							return l.Layout(gtx)
-						}))
-					}
-					return layout.Stack{}.Layout(gtx, parts...)
-				})
-			})
-		})
+	return outlined(gtx, codeColor, 5, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return layout.UniformInset(9).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.codeText(gtx, size, code, lang) })
 	})
+}
+
+func (a *App) codeText(gtx layout.Context, size unit.Sp, code, lang string) layout.Dimensions {
+	code = strings.ReplaceAll(code, "\t", "    ")
+	var parts []layout.StackChild
+	for i, text := range layers(code, a.wrapCode(gtx, size*7/8, code, gtx.Constraints.Max.X), lang) {
+		if i > 0 && strings.TrimSpace(text) == "" {
+			continue
+		}
+		parts = append(parts, layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+			l := material.Label(a.theme, size*7/8, text)
+			l.Color, l.Font.Typeface = rgb(highlightColors[i]), "Go Mono"
+			return l.Layout(gtx)
+		}))
+	}
+	return layout.Stack{}.Layout(gtx, parts...)
+}
+
+var codeEdge = color.NRGBA{R: 88, G: 101, B: 242, A: 16}
+
+func outlined(gtx layout.Context, c color.NRGBA, radius int, w layout.Widget) layout.Dimensions {
+	return background(gtx, c, unit.Dp(radius), func(gtx layout.Context) layout.Dimensions {
+		dims := w(gtx)
+		outline(gtx, image.Rectangle{Max: dims.Size}, gtx.Dp(unit.Dp(radius)))
+		return dims
+	})
+}
+
+func outline(gtx layout.Context, r image.Rectangle, radius int) {
+	paint.FillShape(gtx.Ops, codeEdge, clip.Stroke{Path: clip.UniformRRect(r, radius).Path(gtx.Ops), Width: float32(max(gtx.Dp(1), 1))}.Op())
 }

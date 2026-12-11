@@ -534,7 +534,19 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 	}
 	if len(footer) > 0 {
 		add(func(gtx layout.Context) layout.Dimensions {
-			return a.label(gtx, 12, textColor, font.Normal, 2, strings.Join(footer, " • "))
+			text := func(gtx layout.Context) layout.Dimensions {
+				return a.label(gtx, 12, textColor, font.Normal, 2, strings.Join(footer, " • "))
+			}
+			if e.Footer == nil || e.Footer.ProxyIcon == "" {
+				return text(gtx)
+			}
+			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return a.avatar(gtx, string(e.Footer.ProxyIcon), "", 20, 10)
+				}),
+				layout.Rigid(layout.Spacer{Width: 8}.Layout),
+				layout.Flexed(1, text),
+			)
 		})
 	}
 	bar := borderColor

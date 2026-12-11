@@ -18,7 +18,7 @@ import (
 const spoilerLink = "spoiler:"
 
 var (
-	codeColor, spoilerColor, mentionColor = rgb(0x232428), rgb(0x45464d), rgb(0x2e3159)
+	codeColor, spoilerColor, mentionColor = color.NRGBA{R: 88, G: 101, B: 242, A: 7}, rgb(0x45464d), rgb(0x2e3159)
 	entity                                = regexp.MustCompile(`^<(?:(a?):\w+:(\d+)|@!?(\d+)|@&(\d+)|#(\d+)|t:(-?\d+)(?::([tTdDfFR]))?|/([^:>]+):\d+|(https?://[^\s>]+))>`)
 	masked                                = regexp.MustCompile(`^\[((?:[^\[\]]|\[[^\]]*\])+)\]\(<?(https?://(?:[^\s<>()]|\([^\s<>()]*\))+)>?(?:\s+"[^"]*")?\)`)
 	link                                  = regexp.MustCompile(`^https?://[^\s<]+`)

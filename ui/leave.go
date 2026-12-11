@@ -37,6 +37,8 @@ type target struct {
 }
 
 type leaving struct {
+	fileText                                      map[string]string
+	openFiles                                     map[string]bool
 	mouse, menuAt                                 image.Point
 	menu, confirm                                 *target
 	menuShade, menuLeave, menuRead, menuCopy      widget.Clickable

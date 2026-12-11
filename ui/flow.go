@@ -134,7 +134,23 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 				defer op.Offset(image.Pt(from, at)).Push(gtx.Ops).Pop()
 				fill(gtx, c, image.Pt(p.x+p.dims.Size.X-from, height), 0)
 			}
-			if p.style.bg.A > 0 {
+			switch {
+			case p.style.bg == codeColor:
+				if i == 0 || line[i-1].style.bg != codeColor {
+					end := p.x + p.dims.Size.X
+					for _, next := range line[i+1:] {
+						if next.style.bg != codeColor {
+							break
+						}
+						end = next.x + next.dims.Size.X
+					}
+					area := image.Rect(p.x-gtx.Dp(2), top-gtx.Dp(1), end+gtx.Dp(2), top+p.dims.Size.Y+gtx.Dp(1))
+					shift := op.Offset(area.Min).Push(gtx.Ops)
+					fill(gtx, codeColor, area.Size(), gtx.Dp(4))
+					outline(gtx, image.Rectangle{Max: area.Size()}, gtx.Dp(4))
+					shift.Pop()
+				}
+			case p.style.bg.A > 0:
 				rule(top, p.style.bg, p.dims.Size.Y)
 			}
 			if p.style.underline || p.style.url != "" && p.style.color == linkColor && p.style.underline {
