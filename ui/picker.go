@@ -429,7 +429,21 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 					list.AnchorStrategy = material.Overlay
 					return list.Layout(gtx, len(rows), func(gtx layout.Context, i int) layout.Dimensions {
 						if header := rows[i][0].header; header != "" {
-							return layout.Inset{Top: 8, Bottom: 4, Left: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, textColor, font.Medium, 1, header) })
+							first := rows[i][0]
+							return layout.Inset{Top: 8, Bottom: 4, Left: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										if first.text != "" {
+											return glyph(gtx, "ClockIcon", 16, mutedColor)
+										}
+										return a.avatar(gtx, first.icon, header, 16, 4)
+									}),
+									layout.Rigid(layout.Spacer{Width: 6}.Layout),
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										return a.label(gtx, 14, textColor, font.SemiBold, 1, header)
+									}),
+								)
+							})
 						}
 						var line []layout.FlexChild
 						for _, item := range rows[i] {
@@ -485,12 +499,17 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 						return layout.Flex{}.Layout(gtx, line...)
 					})
 				}
-				return layout.Flex{}.Layout(gtx, layout.Rigid(side), layout.Flexed(1, body))
+				return layout.Flex{}.Layout(gtx, layout.Rigid(side), layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+					if categories {
+						return layout.Inset{Left: 10, Right: 10, Top: 6}.Layout(gtx, body)
+					}
+					return body(gtx)
+				}))
 			}),
 		)
 		if tab != tabGIFs && a.hover.name != "" && (a.hover.from != "") == (tab == tabStickers) {
 			parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: 8, Left: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return footerBox(gtx, rail, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							if a.hover.image != "" {
@@ -525,7 +544,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 }
 
 func (a *App) categoryTile(gtx layout.Context, click *widget.Clickable, item cell) layout.Dimensions {
-	return layout.UniformInset(4).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	return layout.UniformInset(6).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
 			size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(110))
 			gtx.Constraints = layout.Exact(size)
@@ -548,4 +567,14 @@ func (a *App) categoryTile(gtx layout.Context, click *widget.Clickable, item cel
 			return layout.Dimensions{Size: size}
 		})
 	})
+}
+
+func footerBox(gtx layout.Context, rail int, w layout.Widget) layout.Dimensions {
+	gtx.Constraints.Max.X -= rail
+	defer op.Offset(image.Pt(rail, 0)).Push(gtx.Ops).Pop()
+	dims := background(gtx, chatColor, 0, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		return layout.Inset{Top: 8, Bottom: 8, Left: 12}.Layout(gtx, w)
+	})
+	return layout.Dimensions{Size: image.Pt(dims.Size.X+rail, dims.Size.Y)}
 }
