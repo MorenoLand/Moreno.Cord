@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -24,8 +23,6 @@ import (
 const origin = "https://discord.com"
 
 var ErrCaptcha = errors.New("Discord asked for a captcha")
-
-type Solver func(sitekey, rqdata string) (string, error)
 
 type remoteMessage struct {
 	Op                string `json:"op"`
@@ -44,7 +41,7 @@ func browserHeaders() http.Header {
 	return http.Header{"User-Agent": {userAgent}, "Origin": {origin}, "Accept-Language": {"en-US"}, "X-Discord-Locale": {"en-US"}, "X-Super-Properties": {base64.StdEncoding.EncodeToString(props)}}
 }
 
-func QRLogin(ctx context.Context, code, scanned func(string), solve Solver) (string, error) {
+func QRLogin(ctx context.Context, code, scanned func(string)) (string, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return "", err
@@ -111,7 +108,7 @@ func QRLogin(ctx context.Context, code, scanned func(string), solve Solver) (str
 		case "cancel":
 			return "", errors.New("login cancelled on the phone")
 		case "pending_login":
-			encrypted, err := exchangeTicket(ctx, fingerprint, m.Ticket, solve)
+			encrypted, err := exchangeTicket(ctx, fingerprint, m.Ticket)
 			if err != nil {
 				return "", err
 			}
@@ -124,53 +121,31 @@ func QRLogin(ctx context.Context, code, scanned func(string), solve Solver) (str
 	}
 }
 
-func exchangeTicket(ctx context.Context, fingerprint, ticket string, solve Solver) (string, error) {
+func exchangeTicket(ctx context.Context, fingerprint, ticket string) (string, error) {
 	body, _ := json.Marshal(map[string]string{"ticket": ticket})
-	captcha := http.Header{}
-	for range 3 {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+"/api/v9/users/@me/remote-auth/login", bytes.NewReader(body))
-		if err != nil {
-			return "", err
-		}
-		req.Header = browserHeaders()
-		maps.Copy(req.Header, captcha)
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Referer", origin+"/login")
-		req.Header.Set("X-Fingerprint", fingerprint)
-		res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
-		if err != nil {
-			return "", err
-		}
-		data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-		res.Body.Close()
-		var out struct {
-			Token   string   `json:"encrypted_token"`
-			Captcha []string `json:"captcha_key"`
-			Service string   `json:"captcha_service"`
-			Sitekey string   `json:"captcha_sitekey"`
-			Data    string   `json:"captcha_rqdata"`
-			Request string   `json:"captcha_rqtoken"`
-			Session string   `json:"captcha_session_id"`
-		}
-		json.Unmarshal(data, &out)
-		switch {
-		case err != nil:
-			return "", err
-		case out.Token != "":
-			return out.Token, nil
-		case len(out.Captcha) == 0:
-			return "", fmt.Errorf("login failed: %s", res.Status)
-		case out.Service != "hcaptcha" || solve == nil:
-			return "", ErrCaptcha
-		}
-		key, err := solve(out.Sitekey, out.Data)
-		if err != nil {
-			return "", err
-		}
-		captcha = http.Header{"X-Captcha-Key": {key}, "X-Captcha-Rqtoken": {out.Request}}
-		if out.Session != "" {
-			captcha.Set("X-Captcha-Session-Id", out.Session)
-		}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+"/api/v9/users/@me/remote-auth/login", bytes.NewReader(body))
+	if err != nil {
+		return "", err
 	}
-	return "", ErrCaptcha
+	req.Header = browserHeaders()
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Referer", origin+"/login")
+	req.Header.Set("X-Fingerprint", fingerprint)
+	res, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	var out struct {
+		Token   string   `json:"encrypted_token"`
+		Captcha []string `json:"captcha_key"`
+	}
+	json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&out)
+	switch {
+	case out.Token != "":
+		return out.Token, nil
+	case len(out.Captcha) > 0:
+		return "", ErrCaptcha
+	}
+	return "", fmt.Errorf("login failed: %s", res.Status)
 }
