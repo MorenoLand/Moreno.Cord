@@ -97,7 +97,7 @@ func (a *App) manageView(gtx layout.Context) layout.Dimensions {
 						if i > 0 {
 							rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								line := image.Pt(gtx.Constraints.Max.X, 1)
-								fill(gtx, borderColor, line, 0)
+								fill(gtx, dividerColor, line, 0)
 								return layout.Dimensions{Size: line}
 							}))
 						}

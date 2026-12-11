@@ -140,7 +140,7 @@ func (a *App) addFriendView(gtx layout.Context) layout.Dimensions {
 	a.friendName.MaxLen, a.friendMessage.MaxLen = 37, 120
 	line := func(gtx layout.Context) layout.Dimensions {
 		size := image.Pt(gtx.Constraints.Max.X, 1)
-		fill(gtx, borderColor, size, 0)
+		fill(gtx, dividerColor, size, 0)
 		return layout.Dimensions{Size: size}
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -286,7 +286,7 @@ func (a *App) friendRow(gtx layout.Context, f client.Friend) layout.Dimensions {
 		})
 	}
 	defer func() {
-		fill(gtx, borderColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
+		fill(gtx, dividerColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
 	}()
 	row := func(gtx layout.Context) layout.Dimensions {
 		return a.row(gtx, &clicks[0], false, func(gtx layout.Context) layout.Dimensions {

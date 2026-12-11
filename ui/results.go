@@ -168,7 +168,7 @@ func (a *App) resultsHeader(gtx layout.Context) layout.Dimensions {
 			}))
 		}
 	}
-	parts = append(parts, layout.Rigid(a.rule(1, borderColor)))
+	parts = append(parts, layout.Rigid(a.rule(1, dividerColor)))
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 }
 

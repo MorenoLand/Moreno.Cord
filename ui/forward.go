@@ -138,7 +138,7 @@ func (a *App) forwardView(gtx layout.Context) layout.Dimensions {
 						})
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						fill(gtx, borderColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
+						fill(gtx, dividerColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
 						return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, 1)}
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -233,7 +233,7 @@ func (a *App) forwardPreview(gtx layout.Context, m discord.Message) layout.Dimen
 		)
 	})
 	call := record.Stop()
-	fill(gtx, borderColor, image.Pt(gtx.Dp(4), dims.Size.Y), gtx.Dp(2))
+	fill(gtx, dividerColor, image.Pt(gtx.Dp(4), dims.Size.Y), gtx.Dp(2))
 	call.Add(gtx.Ops)
 	return dims
 }

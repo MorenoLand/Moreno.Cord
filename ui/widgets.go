@@ -30,6 +30,7 @@ var (
 	accentColor, linkColor, alertColor  = rgb(0x5865f2), rgb(0x479fe0), rgb(0xda3e44)
 	opColor                             = rgb(0xc9cdfb)
 	borderColor                         = rgb(0x29292d)
+	dividerColor                        = color.NRGBA{R: 150, G: 150, B: 157, A: 31}
 	savedColor                          = rgb(0x1f3a2c)
 	playingColor                        = rgb(0x43a25a)
 )
@@ -235,7 +236,7 @@ func (a *App) header(gtx layout.Context, w layout.Widget) layout.Dimensions {
 	size := image.Pt(gtx.Constraints.Max.X, gtx.Dp(48))
 	gtx.Constraints = layout.Exact(size)
 	line := op.Offset(image.Pt(0, size.Y-1)).Push(gtx.Ops)
-	fill(gtx, borderColor, image.Pt(size.X, 1), 0)
+	fill(gtx, dividerColor, image.Pt(size.X, 1), 0)
 	line.Pop()
 	layout.W.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X

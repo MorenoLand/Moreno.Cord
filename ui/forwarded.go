@@ -39,7 +39,7 @@ func (a *App) forwarded(gtx layout.Context, m *message, f *discord.Message) layo
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts...)
 	})
 	call := record.Stop()
-	fill(gtx, borderColor, image.Pt(gtx.Dp(4), dims.Size.Y), gtx.Dp(2))
+	fill(gtx, dividerColor, image.Pt(gtx.Dp(4), dims.Size.Y), gtx.Dp(2))
 	call.Add(gtx.Ops)
 	return dims
 }

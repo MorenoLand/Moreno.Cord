@@ -84,7 +84,7 @@ func (a *App) friendsHeader(gtx layout.Context) layout.Dimensions {
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Left: 14, Right: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					size := image.Pt(gtx.Dp(4), gtx.Dp(4))
-					fill(gtx, borderColor, size, size.X/2)
+					fill(gtx, dividerColor, size, size.X/2)
 					return layout.Dimensions{Size: size}
 				})
 			}),

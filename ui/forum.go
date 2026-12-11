@@ -488,7 +488,7 @@ func (a *App) threadSide(gtx layout.Context, hint string) layout.Dimensions {
 	}()
 	gtx.Constraints = layout.Exact(image.Pt(width, gtx.Constraints.Max.Y))
 	fill(gtx, chatColor, gtx.Constraints.Max, 0)
-	fill(gtx, borderColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
+	fill(gtx, dividerColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Left: 16, Right: 8, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -512,7 +512,7 @@ func (a *App) threadSide(gtx layout.Context, hint string) layout.Dimensions {
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			size := image.Pt(gtx.Constraints.Max.X, 1)
-			fill(gtx, borderColor, size, 0)
+			fill(gtx, dividerColor, size, 0)
 			return layout.Dimensions{Size: size}
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.timeline(gtx, hint) }),

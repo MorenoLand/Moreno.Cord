@@ -38,7 +38,7 @@ func (a *App) section(v *settingsView, name string) {
 				}
 				return layout.Inset{Top: 18, Bottom: 34}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					line := image.Pt(gtx.Constraints.Max.X, max(gtx.Dp(1), 1))
-					fill(gtx, borderColor, line, 0)
+					fill(gtx, dividerColor, line, 0)
 					return layout.Dimensions{Size: line}
 				})
 			}),
@@ -155,7 +155,7 @@ func (a *App) settingsNav(gtx layout.Context, view *settingsView) layout.Dimensi
 	rule := func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: 12, Bottom: 12, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			line := image.Pt(gtx.Constraints.Max.X, max(gtx.Dp(1), 1))
-			fill(gtx, borderColor, line, 0)
+			fill(gtx, dividerColor, line, 0)
 			return layout.Dimensions{Size: line}
 		})
 	}

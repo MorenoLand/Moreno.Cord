@@ -318,7 +318,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					line := image.Pt(gtx.Constraints.Max.X, 1)
-					fill(gtx, borderColor, line, 0)
+					fill(gtx, dividerColor, line, 0)
 					return layout.Dimensions{Size: line}
 				}),
 				layout.Rigid(row),

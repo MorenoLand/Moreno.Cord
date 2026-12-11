@@ -106,12 +106,12 @@ func (a *App) attachedBar(gtx layout.Context) layout.Dimensions {
 	call.Add(gtx.Ops)
 	if offered > 0 {
 		below := op.Offset(image.Pt(0, dims.Size.Y)).Push(gtx.Ops)
-		fill(gtx, borderColor, image.Pt(size.X, 1), 0)
+		fill(gtx, dividerColor, image.Pt(size.X, 1), 0)
 		offer.Add(gtx.Ops)
 		below.Pop()
 	}
 	defer op.Offset(image.Pt(0, size.Y-1)).Push(gtx.Ops).Pop()
-	fill(gtx, borderColor, image.Pt(size.X, 1), 0)
+	fill(gtx, dividerColor, image.Pt(size.X, 1), 0)
 	return layout.Dimensions{Size: size}
 }
 

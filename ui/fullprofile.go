@@ -270,7 +270,7 @@ func (a *App) fullRight(gtx layout.Context, p *client.Profile) layout.Dimensions
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return layout.Flex{}.Layout(gtx, tabs...) }),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				line := image.Pt(gtx.Constraints.Max.X, max(gtx.Dp(1), 1))
-				fill(gtx, borderColor, line, 0)
+				fill(gtx, dividerColor, line, 0)
 				return layout.Dimensions{Size: line}
 			}),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {

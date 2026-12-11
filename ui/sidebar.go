@@ -450,9 +450,9 @@ func (a *App) channelColumn(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	return column(gtx, a.sideWidth(), railColor, func(gtx layout.Context) layout.Dimensions {
-		fill(gtx, borderColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
-		fill(gtx, borderColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
-		defer squircleCorner(gtx, gtx.Dp(12), railColor, borderColor)
+		fill(gtx, dividerColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
+		fill(gtx, dividerColor, image.Pt(gtx.Constraints.Max.X, 1), 0)
+		defer squircleCorner(gtx, gtx.Dp(12), railColor, dividerColor)
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if a.guild.IsValid() {
@@ -552,7 +552,7 @@ func (a *App) directRows(gtx layout.Context) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 8, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				size := image.Pt(gtx.Constraints.Max.X, 1)
-				fill(gtx, borderColor, size, 0)
+				fill(gtx, dividerColor, size, 0)
 				return layout.Dimensions{Size: size}
 			})
 		}),
@@ -771,7 +771,7 @@ func (a *App) userPanel(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	size := gtx.Constraints.Max
-	fill(gtx, borderColor, size, gtx.Dp(8))
+	fill(gtx, dividerColor, size, gtx.Dp(8))
 	inner := op.Offset(image.Pt(1, 1)).Push(gtx.Ops)
 	fill(gtx, sideColor, size.Sub(image.Pt(2, 2)), gtx.Dp(7))
 	inner.Pop()

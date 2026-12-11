@@ -262,8 +262,8 @@ func (a *App) deleted(id discord.MessageID, channel discord.ChannelID) {
 func (a *App) mainView(gtx layout.Context) layout.Dimensions {
 	size := gtx.Constraints.Max
 	fill(gtx, chatColor, size, 0)
-	fill(gtx, borderColor, image.Pt(size.X, 1), 0)
-	fill(gtx, borderColor, image.Pt(1, size.Y), 0)
+	fill(gtx, dividerColor, image.Pt(size.X, 1), 0)
+	fill(gtx, dividerColor, image.Pt(1, size.Y), 0)
 	gtx.Constraints = layout.Exact(size)
 	if a.membersShown() {
 		return a.recentView(gtx)

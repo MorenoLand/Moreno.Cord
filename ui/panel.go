@@ -107,7 +107,7 @@ func (a *App) panelView(gtx layout.Context) layout.Dimensions {
 		width = 408
 	}
 	return column(gtx, width, chatColor, func(gtx layout.Context) layout.Dimensions {
-		fill(gtx, borderColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
+		fill(gtx, dividerColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
 		if a.tab == panelMembers {
 			return a.membersView(gtx)
 		}

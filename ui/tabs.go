@@ -514,7 +514,7 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 	}(gtx)
 	if index > 0 && !active && !hot && a.tabList[index-1].id != a.tabActive {
 		defer op.Offset(image.Pt(-gtx.Dp(4), (box.Y-gtx.Dp(24))/2)).Push(gtx.Ops).Pop()
-		fill(gtx, borderColor, image.Pt(1, gtx.Dp(24)), 0)
+		fill(gtx, dividerColor, image.Pt(1, gtx.Dp(24)), 0)
 	}
 	return dims
 }

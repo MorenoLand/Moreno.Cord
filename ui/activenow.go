@@ -18,7 +18,7 @@ import (
 
 func (a *App) activeNow(gtx layout.Context) layout.Dimensions {
 	size := gtx.Constraints.Max
-	fill(gtx, borderColor, image.Pt(1, size.Y), 0)
+	fill(gtx, dividerColor, image.Pt(1, size.Y), 0)
 	var cards []layout.Widget
 	for _, f := range a.client.Friends() {
 		act, ok := a.client.Playing(f.ID)
