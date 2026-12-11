@@ -37,6 +37,7 @@ type target struct {
 }
 
 type leaving struct {
+	attachList                                    layout.List
 	fileText                                      map[string]string
 	openFiles                                     map[string]*previewState
 	fullFile                                      *discord.Attachment

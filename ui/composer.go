@@ -264,7 +264,6 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 	parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 		return background(gtx, inputColor, 8, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			gtx.Constraints.Max.Y = gtx.Dp(200)
 			hint := placeholder
 			if !a.canSend && !a.fetching {
 				hint = "You can't send messages here"
@@ -272,6 +271,7 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			editor := material.Editor(a.theme, &a.composer, "")
 			editor.HintColor, editor.TextSize = mutedColor, 15
 			row := func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Max.Y, gtx.Constraints.Min.Y = gtx.Dp(200), 0
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -307,9 +307,8 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			}
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					local := gtx
-					local.Constraints.Max.Y = gtx.Dp(260)
-					return layout.Inset{Left: 12, Right: 4, Top: 12, Bottom: 4}.Layout(local, a.attachments)
+					gtx.Constraints.Min.Y = 0
+					return layout.Inset{Left: 10, Right: 10, Top: 10, Bottom: 10}.Layout(gtx, a.attachments)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					line := image.Pt(gtx.Constraints.Max.X, 1)
@@ -350,21 +349,19 @@ func (a *App) attachments(gtx layout.Context) layout.Dimensions {
 					}
 				})
 			}
-			return layout.Inset{Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				width := gtx.Dp(216)
-				gtx.Constraints = layout.Constraints{Min: image.Pt(width, 0), Max: image.Pt(width, gtx.Dp(240))}
-				dims := framed(gtx, menuEdge, sideColor, func(gtx layout.Context) layout.Dimensions {
-					return layout.UniformInset(8).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Right: 24, Top: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				side := gtx.Dp(200)
+				gtx.Constraints = layout.Exact(image.Pt(side, side))
+				dims := framed(gtx, menuEdge, rgb(0x222327), func(gtx layout.Context) layout.Dimensions {
+					return layout.UniformInset(7).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-							layout.Rigid(layout.Spacer{Height: 28}.Layout),
-							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-								box := image.Pt(gtx.Constraints.Max.X, gtx.Dp(116))
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								box := gtx.Constraints.Max
+								gtx.Constraints = layout.Exact(box)
 								if p := a.preview(f); p != nil && !f.Spoiler {
-									gtx.Constraints = layout.Exact(box)
 									widget.Image{Src: *p, Fit: widget.Contain, Position: layout.Center}.Layout(gtx)
 								} else if f.Spoiler {
 									fill(gtx, spoilerColor, box, gtx.Dp(8))
-									gtx.Constraints = layout.Exact(box)
 									layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 										gtx.Constraints.Min = image.Point{}
 										return a.label(gtx, 13, brightColor, font.Bold, 1, "SPOILER")
@@ -372,7 +369,7 @@ func (a *App) attachments(gtx layout.Context) layout.Dimensions {
 								}
 								return layout.Dimensions{Size: box}
 							}),
-							layout.Rigid(layout.Spacer{Height: 16}.Layout),
+							layout.Rigid(layout.Spacer{Height: 8}.Layout),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								gtx.Constraints.Min.X = gtx.Constraints.Max.X
 								return a.label(gtx, 14, textColor, font.Normal, 1, f.Name)
@@ -398,13 +395,16 @@ func (a *App) attachments(gtx layout.Context) layout.Dimensions {
 					}))
 				})
 				call := record.Stop()
-				defer op.Offset(image.Pt(dims.Size.X-size.Size.X+gtx.Dp(8), -gtx.Dp(6))).Push(gtx.Ops).Pop()
+				defer op.Offset(image.Pt(dims.Size.X-size.Size.X*3/4, -size.Size.Y/4)).Push(gtx.Ops).Pop()
 				call.Add(gtx.Ops)
 				return dims
 			})
 		}))
 	}
-	return layout.Flex{}.Layout(gtx, cards...)
+	a.attachList.Axis = layout.Horizontal
+	return a.attachList.Layout(gtx, len(cards), func(gtx layout.Context, i int) layout.Dimensions {
+		return layout.Flex{}.Layout(gtx, cards[i])
+	})
 }
 
 func (a *App) editFile(i int) {
