@@ -6,6 +6,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"github.com/diamondburned/arikawa/v3/discord"
+
+	"morenocord/client"
 )
 
 func (a *App) removeEmbeds(gtx layout.Context, m *message, dims layout.Dimensions) {
@@ -15,7 +17,13 @@ func (a *App) removeEmbeds(gtx layout.Context, m *message, dims layout.Dimension
 	click := a.part("embed/remove/" + m.ID.String())
 	if click.Clicked(gtx) {
 		c, channel, id, flags := a.client, m.ChannelID, m.ID, m.Flags
-		a.async(func() error { return c.SuppressEmbeds(channel, id, flags) })
+		remove := func() { a.async(func() error { return c.SuppressEmbeds(channel, id, flags) }) }
+		if a.shift {
+			remove()
+		} else {
+			a.dialog("Are you sure?", []client.Component{{Type: 10, Content: "This will remove all embeds on this message for everyone."}, {Type: 10, Content: "Hold shift when clearing embeds to skip this modal."}}, func(map[string]string) { remove() })
+			a.submitText = "Remove All Embeds"
+		}
 	}
 	if !m.hovered && !click.Hovered() {
 		return
