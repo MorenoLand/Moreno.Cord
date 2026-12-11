@@ -367,14 +367,7 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 	}
 	extra := a.client.Extra(m.ID)
 	if f := extra.Forwarded; f != nil {
-		line(13, "↪ Forwarded")
-		add(func(gtx layout.Context) layout.Dimensions { return a.rich(gtx, m, "forward", f.Content, 15) })
-		for _, e := range f.Embeds {
-			add(func(gtx layout.Context) layout.Dimensions { return a.embed(gtx, m, e) })
-		}
-		for _, file := range f.Attachments {
-			add(func(gtx layout.Context) layout.Dimensions { return a.attachment(gtx, m, file) })
-		}
+		add(func(gtx layout.Context) layout.Dimensions { return a.forwarded(gtx, m, f) })
 	}
 	if extra.Poll != "" {
 		add(func(gtx layout.Context) layout.Dimensions {
