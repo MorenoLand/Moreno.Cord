@@ -37,6 +37,8 @@ type target struct {
 }
 
 type leaving struct {
+	editBox                                       widget.Editor
+	editFocus, editPicking                        bool
 	attachList                                    layout.List
 	fileText                                      map[string]string
 	openFiles                                     map[string]*previewState

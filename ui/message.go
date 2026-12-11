@@ -163,7 +163,7 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	} else if a.client.MentionsMe(m.Message, m.GuildID) {
 		fill(gtx, rgb(0x2b2722), dims.Size, 0)
 		fill(gtx, rgb(0xf0b232), image.Pt(gtx.Dp(2), dims.Size.Y), 0)
-	} else if m.hovered {
+	} else if m.hovered || a.editing == m.ID {
 		fill(gtx, rgb(0x2e3035), dims.Size, 0)
 	}
 	call.Add(gtx.Ops)
@@ -192,7 +192,7 @@ func (a *App) act(gtx layout.Context, m *message) {
 	}
 	if m.actions[actEdit].Clicked(gtx) && a.mine(m) {
 		a.cancelCompose()
-		a.editing, a.focus = m.ID, true
+		a.startEdit(m)
 		a.composer.SetText(m.Content)
 	}
 }
@@ -250,6 +250,9 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 	}
 	if len(m.spans) > 0 && !bareMedia(m.Message) {
 		add(func(gtx layout.Context) layout.Dimensions {
+			if a.editing == m.ID {
+				return a.editView(gtx, m)
+			}
 			size := unit.Dp(20)
 			if m.jumbo {
 				size = 44
@@ -303,9 +306,18 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 			add(func(gtx layout.Context) layout.Dimensions { return a.embed(gtx, m, e) })
 		}
 	}
+	gallery := mosaicImages(m)
+	if len(gallery) > 0 && !a.prefs.HideAttachments {
+		add(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.mosaic(gtx, m, gallery) })
+		})
+	}
 	for _, file := range m.Attachments {
 		if a.prefs.HideAttachments {
 			break
+		}
+		if slices.ContainsFunc(gallery, func(g discord.Attachment) bool { return g.ID == file.ID }) {
+			continue
 		}
 		add(func(gtx layout.Context) layout.Dimensions { return a.attachment(gtx, m, file) })
 	}
@@ -318,6 +330,9 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 	}
 	if len(m.Reactions) > 0 && !a.prefs.HideReactions {
 		add(func(gtx layout.Context) layout.Dimensions { return a.reactions(gtx, m) })
+	}
+	if m.Flags&flagEphemeral != 0 {
+		add(func(gtx layout.Context) layout.Dimensions { return a.onlyYou(gtx, m) })
 	}
 	extra := a.client.Extra(m.ID)
 	if f := extra.Forwarded; f != nil {

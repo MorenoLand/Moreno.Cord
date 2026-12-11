@@ -246,7 +246,7 @@ func (a *App) updated(id discord.MessageID, channel discord.ChannelID) {
 
 func (a *App) deleted(id discord.MessageID, channel discord.ChannelID) {
 	if i := a.index(id); channel == a.channel && i >= 0 {
-		if a.logged(a.messages[i]) && !a.option("log.nodeletes") {
+		if a.logged(a.messages[i]) && !a.option("log.nodeletes") && a.messages[i].Flags&flagEphemeral == 0 {
 			a.keepDeleted(a.messages[i])
 			return
 		}

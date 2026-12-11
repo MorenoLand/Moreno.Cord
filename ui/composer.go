@@ -25,9 +25,6 @@ import (
 )
 
 func (a *App) cancelCompose() {
-	if a.editing != 0 {
-		a.composer.SetText("")
-	}
 	a.reply, a.editing, a.threading = nil, 0, 0
 }
 
@@ -72,12 +69,6 @@ func (a *App) submit() {
 			a.cancelCompose()
 			a.composer.SetText("")
 			a.enter(func() (discordChannel, error) { return c.NewThread(id, message, content) })
-		}
-	case a.editing != 0:
-		if content != "" {
-			message := a.editing
-			a.cancelCompose()
-			a.async(func() error { _, err := c.EditText(id, message, content); return err })
 		}
 	case a.canSend && (content != "" || len(a.files) > 0):
 		a.send(content)
@@ -127,6 +118,11 @@ func (a *App) send(content string) {
 				return
 			}
 			if session == a.session && id == a.channel {
+				if refused(err) {
+					closeFiles(files)
+					a.clyde(id, content)
+					return
+				}
 				a.chatError, a.files = err.Error(), files
 				a.composer.SetText(content)
 			} else {
@@ -139,10 +135,7 @@ func (a *App) send(content string) {
 func (a *App) editLast() {
 	for i := len(a.messages) - 1; i >= 0; i-- {
 		if m := a.messages[i]; a.mine(m) && (m.Type == discord.DefaultMessage || m.Type == discord.InlinedReplyMessage) {
-			a.cancelCompose()
-			a.editing, a.focus = m.ID, true
-			a.composer.SetText(m.Content)
-			a.composer.SetCaret(a.composer.Len(), a.composer.Len())
+			a.startEdit(m)
 			a.list.ScrollTo(i)
 			return
 		}
@@ -208,8 +201,6 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 	switch {
 	case a.threading != 0:
 		context = append(context, "Name the new thread")
-	case a.editing != 0:
-		context = append(context, "Editing message")
 	}
 	if len(context) > 0 {
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {

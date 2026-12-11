@@ -212,9 +212,8 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				return nil
 			})
 		case menuEdit:
-			a.cancelCompose()
-			a.editing, a.focus, a.message = id, true, nil
-			a.composer.SetText(m.Content)
+			a.startEdit(m)
+			a.message = nil
 		case menuCopy:
 			copyText(m.Content)
 		case menuForward:
