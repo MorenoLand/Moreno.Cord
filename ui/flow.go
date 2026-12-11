@@ -99,6 +99,9 @@ func tokenize(spans []span) []token {
 				emit(false, false)
 				t := token{span: s}
 				t.image, t.alt = twemoji(cluster), cluster
+				if t.url == "" && !s.system && unicodeName(cluster) != "" {
+					t.url = emojiLink + "u:" + cluster
+				}
 				if s.system {
 					t.image = systemEmoji + cluster
 				}

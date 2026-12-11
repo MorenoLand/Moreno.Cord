@@ -4,11 +4,13 @@ import (
 	"image"
 	"slices"
 	"strings"
+	"sync"
 
 	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/widget"
 	"github.com/diamondburned/arikawa/v3/discord"
 
 	"morenocord/client"
@@ -17,9 +19,9 @@ import (
 const emojiLink = "emoji:"
 
 type emojiInfo struct {
-	id, name string
-	animated bool
-	at       image.Point
+	id, name, glyph string
+	animated        bool
+	at              image.Point
 }
 
 type emojiPopout struct{ emojiPop *emojiInfo }
@@ -29,6 +31,10 @@ func parseEmoji(url string) (emojiInfo, bool) {
 	if !ok {
 		return emojiInfo{}, false
 	}
+	if glyph, ok := strings.CutPrefix(rest, "u:"); ok {
+		name := unicodeName(glyph)
+		return emojiInfo{glyph: glyph, name: name}, name != ""
+	}
 	parts := strings.SplitN(rest, ":", 3)
 	if len(parts) < 3 {
 		return emojiInfo{}, false
@@ -37,6 +43,9 @@ func parseEmoji(url string) (emojiInfo, bool) {
 }
 
 func emojiPicture(e emojiInfo) string {
+	if e.glyph != "" {
+		return twemoji(e.glyph)
+	}
 	ext := ".png"
 	if e.animated {
 		ext = ".gif"
@@ -100,6 +109,9 @@ func (a *App) emojiPopView(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{}
 	}
 	shade.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Dimensions{Size: size} })
+	if e.glyph != "" {
+		return a.unicodePopView(gtx, e, size, box)
+	}
 	nitro := false
 	if me, err := a.client.Cabinet.Me(); err == nil {
 		nitro = me.Nitro != discord.NoUserNitro
@@ -193,6 +205,63 @@ func (a *App) emojiPopView(gtx layout.Context) layout.Dimensions {
 	local := gtx
 	local.Constraints = layout.Constraints{Max: size}
 	dims := card(local)
+	call := record.Stop()
+	at := image.Pt(max(min(e.at.X-dims.Size.X/2, size.X-dims.Size.X-gtx.Dp(8)), gtx.Dp(8)), e.at.Y-dims.Size.Y-gtx.Dp(12))
+	if at.Y < gtx.Dp(8) {
+		at.Y = e.at.Y + gtx.Dp(24)
+	}
+	defer op.Offset(at).Push(gtx.Ops).Pop()
+	call.Add(gtx.Ops)
+	return layout.Dimensions{Size: size}
+}
+
+var unicodeNames = sync.OnceValue(func() map[string]string {
+	_, names := emojiTable()
+	out := map[string]string{}
+	for name, glyph := range names {
+		for _, key := range []string{glyph, strings.ReplaceAll(glyph, "\ufe0f", "")} {
+			if old, ok := out[key]; !ok || len(name) < len(old) || len(name) == len(old) && name < old {
+				out[key] = name
+			}
+		}
+	}
+	return out
+})
+
+func unicodeName(glyph string) string {
+	names := unicodeNames()
+	if name, ok := names[glyph]; ok {
+		return name
+	}
+	return names[strings.ReplaceAll(glyph, "\ufe0f", "")]
+}
+
+func (a *App) unicodePopView(gtx layout.Context, e *emojiInfo, size image.Point, box *widget.Clickable) layout.Dimensions {
+	record := op.Record(gtx.Ops)
+	local := gtx
+	local.Constraints = layout.Constraints{Max: image.Pt(min(gtx.Dp(340), size.X-gtx.Dp(16)), size.Y)}
+	local.Constraints.Min.X = local.Constraints.Max.X
+	dims := box.Layout(local, func(gtx layout.Context) layout.Dimensions {
+		return framed(gtx, menuEdge, rgb(0x2b2b30), func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, emojiPicture(*e), "", 48, 0) }),
+					layout.Rigid(layout.Spacer{Width: 12}.Layout),
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 15, brightColor, font.SemiBold, 1, ":"+e.name+":")
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 13, mutedColor, font.Normal, 4, "A default emoji. You can use this emoji everywhere on Discord.")
+							}),
+						)
+					}),
+				)
+			})
+		})
+	})
 	call := record.Stop()
 	at := image.Pt(max(min(e.at.X-dims.Size.X/2, size.X-dims.Size.X-gtx.Dp(8)), gtx.Dp(8)), e.at.Y-dims.Size.Y-gtx.Dp(12))
 	if at.Y < gtx.Dp(8) {
