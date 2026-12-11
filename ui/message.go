@@ -14,6 +14,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -277,7 +278,7 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 				spans = append(append([]span{}, m.history...), spans...)
 			}
 			if m.EditedTimestamp.IsValid() {
-				spans = append(spans[:len(spans):len(spans)], span{text: " (edited)", color: mutedColor})
+				spans = append(spans[:len(spans):len(spans)], span{text: " (edited)", color: mutedColor, scale: 0.66})
 			}
 			origin := image.Pt(gtx.Dp(72), gtx.Dp(2))
 			if grouped {
@@ -513,7 +514,7 @@ func (a *App) videoPreview(gtx layout.Context, url string, t *discord.EmbedThumb
 }
 
 func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dimensions {
-	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(520))
+	gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(432))
 	gtx.Constraints.Min = image.Point{}
 	scope := e.Title + e.Timestamp.Format(time.RFC3339Nano)
 	var parts []layout.FlexChild
@@ -601,8 +602,9 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 			)
 		})
 	}
+	colored := e.Color > 0 && e.Color != discord.NullColor
 	bar := borderColor
-	if e.Color > 0 && e.Color != discord.NullColor {
+	if colored {
 		bar = rgb(uint32(e.Color))
 	}
 	return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -614,9 +616,14 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 		func() {
 			defer clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(4)).Push(gtx.Ops).Pop()
 			fill(gtx, sideColor, dims.Size, 0)
-			fill(gtx, bar, image.Pt(gtx.Dp(4), dims.Size.Y), 0)
+			if colored {
+				fill(gtx, bar, image.Pt(gtx.Dp(4), dims.Size.Y), 0)
+			}
 			call.Add(gtx.Ops)
 		}()
+		if !colored {
+			paint.FillShape(gtx.Ops, menuEdge, clip.Stroke{Path: clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(4)).Path(gtx.Ops), Width: float32(max(gtx.Dp(1), 1))}.Op())
+		}
 		a.removeEmbeds(gtx, m, dims)
 		return dims
 	})
