@@ -28,6 +28,7 @@ import (
 )
 
 type App struct {
+	emojiPopout
 	accountsUI
 	window   *app.Window
 	theme    *material.Theme
@@ -380,7 +381,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.memberMenuView),
 				layout.Expanded(a.eventsView),
 				layout.Expanded(a.serverSettingsView),
-				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.manageView), layout.Expanded(a.addView), layout.Expanded(a.newMessageView), layout.Expanded(a.forwardView), layout.Expanded(a.tabPickerView), layout.Expanded(a.viewerView), layout.Expanded(a.fileView),
+				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.manageView), layout.Expanded(a.emojiPopView), layout.Expanded(a.addView), layout.Expanded(a.newMessageView), layout.Expanded(a.forwardView), layout.Expanded(a.tabPickerView), layout.Expanded(a.viewerView), layout.Expanded(a.fileView),
 			)
 		}),
 	)

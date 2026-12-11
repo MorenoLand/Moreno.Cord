@@ -254,6 +254,9 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 					pointer.CursorPointer.Add(gtx.Ops)
 					return draw(gtx)
 				})
+				if e, ok := parseEmoji(t.url); ok && c.Hovered() {
+					a.emojiTip(local, e, dims.Size)
+				}
 			} else {
 				dims = draw(local)
 			}

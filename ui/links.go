@@ -71,6 +71,11 @@ func (p *parser) channelLink(url string, s style) bool {
 }
 
 func (a *App) follow(url string) {
+	if e, ok := parseEmoji(url); ok {
+		e.at = a.mouse
+		a.post(func() { a.emojiPop = &e })
+		return
+	}
 	if id, ok := strings.CutPrefix(url, userLink); ok {
 		user, _ := discord.ParseSnowflake(id)
 		a.post(func() { a.showProfile(discord.UserID(user)) })
