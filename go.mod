@@ -22,7 +22,6 @@ require (
 	github.com/srwiley/scanFT v0.0.0-20220128184157-0d1ee492111f
 	github.com/tdewolff/font v0.0.0-20261010204837-88a7f6b56918
 	github.com/thomas-vilte/dave-go v0.5.1
-	github.com/wailsapp/go-webview2 v1.0.23
 	github.com/zalando/go-keyring v0.2.8
 	golang.org/x/exp/shiny v0.0.0-20261206190424-7640f1e0f9bf
 	golang.org/x/image v0.49.0
@@ -45,7 +44,6 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
 	github.com/gorilla/schema v1.4.1 // indirect
-	github.com/jchv/go-winloader v0.0.0-20250406163304-c1995be93bd1 // indirect
 	github.com/klauspost/compress v1.19.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/sasha-s/go-csync v0.0.0-20240107134140-fcbab37b09ad // indirect

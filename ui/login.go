@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"errors"
 	"image"
 	"time"
 
@@ -11,20 +10,16 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/text"
-	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/skip2/go-qrcode"
 
 	"morenocord/client"
-	"morenocord/weblogin"
 )
 
 type login struct {
-	modules  [][]bool
-	hint     string
-	cancel   context.CancelFunc
-	web      widget.Clickable
-	browsing bool
+	modules [][]bool
+	hint    string
+	cancel  context.CancelFunc
 }
 
 func (a *App) startQR() {
@@ -49,47 +44,17 @@ func (a *App) startQR() {
 				}
 			}, func(name string) {
 				update(func() { a.modules, a.hint = nil, "Confirm on your phone, "+name })
-			}, func(sitekey, rqdata string) (string, error) {
-				update(func() { a.hint = "Solve the captcha to finish logging in" })
-				return weblogin.Captcha(ctx, sitekey, rqdata)
-			})
+			}, nil)
 			if err == nil {
 				update(func() { a.connect(token) })
 				return
 			}
 			update(func() { a.modules, a.status = nil, err.Error() })
-			if errors.Is(err, client.ErrCaptcha) {
-				update(a.browserLogin)
-				return
-			}
 			select {
 			case <-ctx.Done():
 			case <-time.After(3 * time.Second):
 			}
 		}
-	}()
-}
-
-func (a *App) browserLogin() {
-	if a.browsing {
-		return
-	}
-	a.stopQR()
-	ctx, cancel := context.WithCancel(context.Background())
-	a.cancel, a.browsing, a.hint, a.status = cancel, true, "Finish logging in in the Discord window", ""
-	go func() {
-		token, err := weblogin.Login(ctx)
-		a.post(func() {
-			a.browsing = false
-			switch {
-			case ctx.Err() != nil:
-			case err != nil:
-				a.status = err.Error()
-				a.startQR()
-			default:
-				a.connect(token)
-			}
-		})
 	}()
 }
 
@@ -101,9 +66,6 @@ func (a *App) stopQR() {
 }
 
 func (a *App) loginView(gtx layout.Context) layout.Dimensions {
-	if a.web.Clicked(gtx) {
-		a.post(a.browserLogin)
-	}
 	return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min = image.Point{}
 		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
@@ -118,8 +80,6 @@ func (a *App) loginView(gtx layout.Context) layout.Dimensions {
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return a.label(gtx, 13, alertColor, font.Normal, 3, a.status)
 			}),
-			layout.Rigid(layout.Spacer{Height: 16}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &a.web, "Log in on discord.com") }),
 		)
 	})
 }
