@@ -66,6 +66,7 @@ func init() {
 }
 
 func (a *App) shortcuts(gtx layout.Context) {
+	a.formatKeys(gtx)
 	filters := []event.Filter{key.Filter{Name: key.NameEscape}}
 	for _, bind := range keybinds {
 		for _, name := range bind.names {

@@ -160,7 +160,6 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
-	a.formatKeys(gtx)
 	for {
 		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: "V", Required: key.ModShortcut})
 		if !ok {

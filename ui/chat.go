@@ -343,7 +343,6 @@ func (a *App) timeline(gtx layout.Context, hint string) layout.Dimensions {
 		layout.Rigid(a.uploadRows),
 		layout.Rigid(a.statusLine),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.composerView(gtx, hint) }),
-		layout.Rigid(layout.Spacer{Height: 8}.Layout),
 	)
 }
 
@@ -381,8 +380,9 @@ func (a *App) statusLine(gtx layout.Context) layout.Dimensions {
 	if !next.IsZero() {
 		gtx.Execute(op.InvalidateCmd{At: next})
 	}
-	return layout.Inset{Left: 16, Right: 16, Top: 3, Bottom: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+	return layout.Inset{Left: 16, Right: 16, Top: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(22))
+		gtx.Constraints.Max.Y = gtx.Constraints.Min.Y
 		return a.label(gtx, unit.Sp(12), color, font.Normal, 1, status)
 	})
 }
