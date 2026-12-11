@@ -55,6 +55,7 @@ type tabbing struct {
 		moved bool
 	}
 	ctrl       bool
+	tabHot     int
 	tabPicking bool
 	tabQuery   widget.Editor
 	tabResults widget.List
@@ -412,7 +413,6 @@ func (a *App) openPicker() {
 func (a *App) tabStrip(gtx layout.Context) layout.Dimensions {
 	a.syncTabs()
 	size := gtx.Constraints.Max
-	height := gtx.Dp(32)
 	gap := gtx.Dp(8)
 	search, plus := a.part("tabs/search"), a.part("tabs/new")
 	if search.Clicked(gtx) {
@@ -446,7 +446,7 @@ func (a *App) tabStrip(gtx layout.Context) layout.Dimensions {
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints = layout.Exact(image.Pt(each+gap, size.Y))
 			return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return a.tabItem(gtx, id, i, image.Pt(each, height))
+				return a.tabItem(gtx, id, i, image.Pt(each, gtx.Dp(32)))
 			})
 		}))
 	}
@@ -474,29 +474,28 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 	t := a.tabList[index]
 	name, icon, voice := a.tabLabel(t.at())
 	active := id == a.tabActive
-	pick, shut := a.part("tabs/pick/"+strconv.Itoa(id)), a.part("tabs/close/"+strconv.Itoa(id))
+	shut := a.part("tabs/close/" + strconv.Itoa(id))
+	a.tabPointer(gtx, id, box)
+	hot := a.tabHot == id || shut.Hovered()
 	if shut.Clicked(gtx) {
 		if t.pinned {
 			a.menu, a.menuAt = &target{tabID: id}, a.mouse
 		} else {
 			a.post(func() { a.tabClose(id) })
 		}
-	} else if pick.Clicked(gtx) {
-		a.post(func() { a.tabSwitch(id) })
 	}
 	gtx.Constraints = layout.Exact(box)
 	wide := box.X
-	dims := clickable(gtx, pick, func(gtx layout.Context) layout.Dimensions {
+	dims := func(gtx layout.Context) layout.Dimensions {
 		switch {
 		case active:
 			fill(gtx, menuEdge, box, gtx.Dp(6))
 			defer op.Offset(image.Pt(gtx.Dp(1), gtx.Dp(1))).Push(gtx.Ops).Pop()
 			fill(gtx, rgb(0x2b2d31), box.Sub(image.Pt(gtx.Dp(2), gtx.Dp(2))), gtx.Dp(5))
 			defer op.Offset(image.Pt(-gtx.Dp(1), -gtx.Dp(1))).Push(gtx.Ops).Pop()
-		case pick.Hovered() || shut.Hovered():
+		case hot:
 			fill(gtx, hoverColor, box, gtx.Dp(6))
 		}
-		hot := pick.Hovered() || shut.Hovered()
 		return layout.Inset{Left: 8, Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min.Y = box.Y
 			fg := mutedColor
@@ -557,22 +556,21 @@ func (a *App) tabItem(gtx layout.Context, id, index int, box image.Point) layout
 				}),
 			)
 		})
-	})
-	a.tabPointer(gtx, id, index, box)
-	if index > 0 && !active && id != a.tabActive && !pick.Hovered() && a.tabList[index-1].id != a.tabActive {
+	}(gtx)
+	if index > 0 && !active && !hot && a.tabList[index-1].id != a.tabActive {
 		defer op.Offset(image.Pt(-gtx.Dp(4), (box.Y-gtx.Dp(24))/2)).Push(gtx.Ops).Pop()
 		fill(gtx, borderColor, image.Pt(1, gtx.Dp(24)), 0)
 	}
 	return dims
 }
 
-func (a *App) tabPointer(gtx layout.Context, id, index int, box image.Point) {
-	defer pointer.PassOp{}.Push(gtx.Ops).Pop()
+func (a *App) tabPointer(gtx layout.Context, id int, box image.Point) {
 	defer clip.Rect{Max: box}.Push(gtx.Ops).Pop()
-	tag := &a.tabList[index]
+	tag := &a.tabList[slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id })]
 	event.Op(gtx.Ops, tag)
+	pointer.CursorPointer.Add(gtx.Ops)
 	for {
-		e, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel})
+		e, ok := gtx.Event(pointer.Filter{Target: tag, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel | pointer.Enter | pointer.Leave})
 		if !ok {
 			return
 		}
@@ -581,6 +579,10 @@ func (a *App) tabPointer(gtx layout.Context, id, index int, box image.Point) {
 			continue
 		}
 		switch {
+		case p.Kind == pointer.Enter:
+			a.tabHot = id
+		case p.Kind == pointer.Leave && a.tabHot == id:
+			a.tabHot = 0
 		case p.Kind == pointer.Press && p.Buttons == pointer.ButtonTertiary:
 			a.post(func() { a.tabClose(id) })
 		case p.Kind == pointer.Press && p.Buttons == pointer.ButtonSecondary:
@@ -588,16 +590,21 @@ func (a *App) tabPointer(gtx layout.Context, id, index int, box image.Point) {
 		case p.Kind == pointer.Press && p.Buttons == pointer.ButtonPrimary:
 			a.tabDrag.id, a.tabDrag.start, a.tabDrag.moved = id, int(p.Position.X), false
 		case p.Kind == pointer.Drag && a.tabDrag.id == id:
+			step := box.X + gtx.Dp(8)
 			if d := int(p.Position.X) - a.tabDrag.start; d > 3 || d < -3 || a.tabDrag.moved {
 				a.tabDrag.moved = true
-				step := box.X + gtx.Dp(8)
-				if shift := (int(p.Position.X) - a.tabDrag.start) / step; shift != 0 {
+				if shift := d / step; shift != 0 {
 					to := slices.IndexFunc(a.tabList, func(t channelTab) bool { return t.id == id }) + shift
 					a.post(func() { a.tabMove(id, to) })
 					a.tabDrag.start += shift * step
 				}
 			}
-		case p.Kind == pointer.Release || p.Kind == pointer.Cancel:
+		case p.Kind == pointer.Release && a.tabDrag.id == id:
+			if !a.tabDrag.moved {
+				a.post(func() { a.tabSwitch(id) })
+			}
+			a.tabDrag.id = 0
+		case p.Kind == pointer.Cancel:
 			a.tabDrag.id = 0
 		}
 	}

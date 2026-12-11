@@ -108,6 +108,9 @@ func (a *App) titleBar(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	height := gtx.Dp(32)
+	if a.tabsOn() {
+		height = gtx.Dp(40)
+	}
 	gtx.Constraints = layout.Exact(image.Pt(gtx.Constraints.Max.X, height))
 	if a.client != nil {
 		fill(gtx, railColor, gtx.Constraints.Max, 0)
