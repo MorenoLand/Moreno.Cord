@@ -423,16 +423,26 @@ func (a *App) popoutView(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	switchRow, manageRow := a.part("accounts/open"), a.part("accounts/manage")
-	if switchRow.Clicked(gtx) {
-		a.switchOpen = !a.switchOpen
+	hover := switchRow.Hovered() || manageRow.Hovered()
+	list, active := client.Accounts()
+	for _, acc := range list {
+		hover = hover || a.part("accounts/pick/"+acc.ID).Hovered()
 	}
+	other := a.editClick.Hovered() || a.statusClick.Hovered() || a.copyClick.Hovered()
+	for i := range a.statusClicks {
+		other = other || a.statusClicks[i].Hovered()
+	}
+	if open := a.switchOpen; hover && !open || other && open {
+		a.switchOpen = hover
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	switchRow.Clicked(gtx)
 	if manageRow.Clicked(gtx) {
 		a.switchOpen, a.managing = false, true
 		a.popout = false
 	}
 	menu = append(menu, item(switchRow, iconAccount, textColor, "Switch Accounts  ›", 0))
 	if a.switchOpen {
-		list, active := client.Accounts()
 		for _, acc := range list {
 			click := a.part("accounts/pick/" + acc.ID)
 			if click.Clicked(gtx) {
