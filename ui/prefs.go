@@ -25,6 +25,11 @@ type prefs struct {
 	HideEmbeds      bool
 	HideReactions   bool
 	HideAttachments bool
+	HideGIF         bool
+	HideSticker     bool
+	HideEmoji       bool
+	HideApps        bool
+	SendButton      bool
 	Plugins         map[string]bool
 	Games           []game
 	SideWidth       int

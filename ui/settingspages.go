@@ -106,6 +106,12 @@ func (a *App) pageRows(gtx layout.Context, v *settingsView) {
 	case pageAppearance:
 		a.syncedRows(gtx, v)
 		v.add(a.switchRow(gtx, "favorites", "Show Favorites server", "Your Favorites stay saved, even if you toggle this off.", !a.prefs.HideFavorites, flip(&a.prefs.HideFavorites)))
+		a.section(v, "Chat Box")
+		v.add(a.switchRow(gtx, "gifbutton", "Show GIF button", "", !a.prefs.HideGIF, flip(&a.prefs.HideGIF)))
+		v.add(a.switchRow(gtx, "stickerbutton", "Show sticker button", "", !a.prefs.HideSticker, flip(&a.prefs.HideSticker)))
+		v.add(a.switchRow(gtx, "emojibutton", "Show emoji button", "", !a.prefs.HideEmoji, flip(&a.prefs.HideEmoji)))
+		v.add(a.switchRow(gtx, "appsbutton", "Show apps button", "", !a.prefs.HideApps, flip(&a.prefs.HideApps)))
+		v.add(a.switchRow(gtx, "sendbutton", "Show send message button", "", a.prefs.SendButton, flip(&a.prefs.SendButton)))
 	case pageAccessibility:
 		a.section(v, "Reduced Motion")
 		v.add(a.switchRow(gtx, "animate", "Play GIFs, animated emoji and stickers", "", !a.prefs.NoAnimate, flip(&a.prefs.NoAnimate)))

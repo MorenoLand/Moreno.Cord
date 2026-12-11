@@ -49,16 +49,30 @@ func (a *App) composerButtons(gtx layout.Context) layout.Dimensions {
 		}
 	}
 	return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-			button("gift", "GiftIcon", false, func() { openURL("https://discord.com/store") }),
-			button("gif", "GifIcon", a.composing && a.pickTab == tabGIFs, picker(tabGIFs)),
-			button("sticker", "StickerIcon", a.composing && a.pickTab == tabStickers, picker(tabStickers)),
-			button("emoji", "ReactionIcon", a.composing && a.pickTab == tabEmoji, picker(tabEmoji)),
-			button("apps", "AppsIcon", a.launching, func() {
+		parts := []layout.FlexChild{button("gift", "GiftIcon", false, func() { openURL("https://discord.com/store") })}
+		if !a.prefs.HideGIF {
+			parts = append(parts, button("gif", "GifIcon", a.composing && a.pickTab == tabGIFs, picker(tabGIFs)))
+		}
+		if !a.prefs.HideSticker {
+			parts = append(parts, button("sticker", "StickerIcon", a.composing && a.pickTab == tabStickers, picker(tabStickers)))
+		}
+		if !a.prefs.HideEmoji {
+			parts = append(parts, button("emoji", "ReactionIcon", a.composing && a.pickTab == tabEmoji, picker(tabEmoji)))
+		}
+		if !a.prefs.HideApps {
+			parts = append(parts, button("apps", "AppsIcon", a.launching, func() {
 				a.launching, a.composing = !a.launching, false
 				a.loadLauncher()
-			}),
-		)
+			}))
+		}
+		if a.prefs.SendButton {
+			parts = append(parts, button("send", "SendMessageIcon", false, func() {
+				if !a.runCommand() {
+					a.submit()
+				}
+			}))
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, parts...)
 	})
 }
 
