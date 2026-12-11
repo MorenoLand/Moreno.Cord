@@ -463,9 +463,17 @@ func (a *App) threadSide(gtx layout.Context, hint string) layout.Dimensions {
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Left: 16, Right: 8, Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				more := a.part("thread/more")
+				if more.Clicked(gtx) {
+					a.menu, a.menuAt = &target{channel: a.channel, name: a.channelName, thread: true, post: true, more: true}, a.mouse
+					gtx.Execute(op.InvalidateCmd{})
+				}
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 						return a.label(gtx, 15, brightColor, font.Bold, 1, a.channelName)
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return a.glyphButton(gtx, more, "MoreHorizontalIcon", "More", false)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return a.glyphButton(gtx, closing, "XSmallIcon", "Close", false)

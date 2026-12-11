@@ -110,6 +110,9 @@ func (m *menuList) row(gtx layout.Context, key, label, sub, mark string, danger 
 			)
 		})
 	}))
+	if m.keys != nil && len(m.parts) > 0 {
+		m.keys[key] = m.parts[len(m.parts)-1]
+	}
 }
 
 func hasMenuIcon(label string) bool {

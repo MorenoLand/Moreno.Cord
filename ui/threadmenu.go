@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"github.com/diamondburned/arikawa/v3/discord"
 	"slices"
@@ -21,6 +22,9 @@ func (a *App) threadRows(gtx layout.Context, main, side *menuList, t target, don
 		}
 	}
 	ch, err := c.Cabinet.Channel(id)
+	if t.more {
+		main.keys = map[string]layout.FlexChild{}
+	}
 	manage := c.GuildPermissions(guild).Has(discord.PermissionManageThreads)
 	me, meErr := c.Cabinet.Me()
 	own := manage || err == nil && meErr == nil && ch.OwnerID == me.ID
@@ -101,6 +105,26 @@ func (a *App) threadRows(gtx layout.Context, main, side *menuList, t target, don
 		main.row(gtx, "top", "Jump To Top", "", "", false, done(func() { a.jumpTop() }))
 	}
 	main.row(gtx, "id", "Copy Thread ID", "", "", false, copyText(id.String()))
+	if t.more {
+		main.row(gtx, "search", "Search", "", "", false, done(func() {
+			a.searching = true
+			gtx.Execute(key.FocusCmd{Tag: &a.search})
+		}))
+		main.row(gtx, "pins", "Pins", "", "", false, done(func() { a.post(a.openPins) }))
+		main.parts = nil
+		for _, group := range [][]string{{"join", "leave", "full", "split"}, {"unmute", "mute", "notify"}, {"edit", "pin", "tags"}, {"search", "pins"}, {"close", "lock", "delete"}, {"link", "id"}} {
+			start := len(main.parts)
+			for _, name := range group {
+				if part, ok := main.keys[name]; ok {
+					if len(main.parts) == start && start > 0 {
+						main.line()
+						start++
+					}
+					main.parts = append(main.parts, part)
+				}
+			}
+		}
+	}
 	switch a.channelExpanded {
 	case "threadnotify":
 		for _, n := range []struct {
