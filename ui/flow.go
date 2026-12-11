@@ -203,7 +203,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 			dims := a.codeBlock(local, size, t.text, t.lang)
 			offset.Pop()
 			if mark != nil && mark.from.Y < y+dims.Size.Y && mark.to.Y > y {
-				mark.out.WriteString(t.text + "\n")
+				a.pickCode(gtx, size, t.text, y+gtx.Dp(2), dims, mark)
 			}
 			y, width = y+dims.Size.Y+gtx.Dp(6), max(width, dims.Size.X)
 			continue

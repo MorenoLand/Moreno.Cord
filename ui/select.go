@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"gioui.org/font"
 	"gioui.org/io/clipboard"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -219,4 +220,48 @@ func (a *App) copyPick(gtx layout.Context) {
 			}
 		}
 	}
+}
+
+func (a *App) pickCode(gtx layout.Context, size unit.Sp, code string, top int, dims layout.Dimensions, mark *textMark) {
+	code = strings.ReplaceAll(code, "\t", "    ")
+	pad, face := gtx.Dp(9), unit.Sp(float32(size)*7/8)
+	lines := strings.Split(a.wrapCode(gtx, face, code, dims.Size.X-2*pad), "\n")
+	line := (dims.Size.Y - 2*pad) / max(len(lines), 1)
+	var charWidth fixed.Int26_6
+	a.theme.Shaper.LayoutString(text.Parameters{Font: font.Font{Typeface: "Go Mono"}, PxPerEm: fixed.I(gtx.Sp(face)), MaxWidth: 1 << 20}, "0")
+	for g, ok := a.theme.Shaper.NextGlyph(); ok; g, ok = a.theme.Shaper.NextGlyph() {
+		charWidth += g.Advance
+	}
+	column := func(at image.Point, y int, length int) int {
+		switch {
+		case at.Y < y:
+			return 0
+		case at.Y >= y+line:
+			return length
+		}
+		return min(max(int((fixed.I(at.X-pad)+charWidth/2)/max(charWidth, 1)), 0), length)
+	}
+	cursor := 0
+	for i, content := range lines {
+		y, runes := top+pad+i*line, []rune(content)
+		cursor += len(content)
+		hard := cursor < len(code) && code[cursor] == '\n'
+		if hard {
+			cursor++
+		}
+		if mark.from.Y >= y+line || mark.to.Y < y {
+			continue
+		}
+		start, end := column(mark.from, y, len(runes)), column(mark.to, y, len(runes))
+		if start < end {
+			shift := op.Offset(image.Pt(pad+int((charWidth*fixed.Int26_6(start)).Round()), y)).Push(gtx.Ops)
+			fill(gtx, color.NRGBA{R: 88, G: 101, B: 242, A: 110}, image.Pt(int((charWidth*fixed.Int26_6(end-start)).Round()), line), 0)
+			shift.Pop()
+			mark.out.WriteString(string(runes[start:end]))
+		}
+		if hard && i < len(lines)-1 && mark.to.Y >= y+line {
+			mark.out.WriteString("\n")
+		}
+	}
+	mark.out.WriteString("\n")
 }
