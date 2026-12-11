@@ -97,18 +97,26 @@ func dibPNG(dib []byte) []byte {
 }
 
 func clipboardFiles() (files []client.File) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	if ok, _, _ := openClipboard.Call(0); ok == 0 {
 		return nil
 	}
-	defer closeClipboard.Call()
 	if drop, _, _ := clipboardData.Call(cfHDROP); drop != 0 {
-		return dropped(drop)
+		files = dropped(drop)
+		closeClipboard.Call()
+		return files
 	}
 	name, _ := windows.UTF16PtrFromString("PNG")
 	format, _, _ := registerFormat.Call(uintptr(unsafe.Pointer(name)))
 	data := clipboardBytes(format)
+	var dib []byte
 	if data == nil {
-		data = dibPNG(clipboardBytes(cfDIB))
+		dib = clipboardBytes(cfDIB)
+	}
+	closeClipboard.Call()
+	if data == nil {
+		data = dibPNG(dib)
 	}
 	if data != nil {
 		files = append(files, client.File{Name: "image.png", Reader: memory{bytes.NewReader(data)}})
