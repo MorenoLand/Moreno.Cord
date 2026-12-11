@@ -26,7 +26,7 @@ func (a *App) stickerCells(query string, send func(string)) (list []cell) {
 	add := func(header, icon string, stickers []client.Sticker) {
 		var found []cell
 		for _, s := range stickers {
-			item := cell{key: "sticker/" + s.ID, image: picture(s), name: s.Name, from: header, run: func() { send(s.ID) }}
+			item := cell{key: "sticker/" + s.ID, image: picture(s), name: s.Name, from: header, source: icon, run: func() { send(s.ID) }}
 			byID[s.ID] = item
 			if query == "" || strings.Contains(strings.ToLower(s.Name), query) {
 				found = append(found, item)

@@ -173,7 +173,7 @@ func (a *App) userName(gtx layout.Context, id discord.UserID, name string, size 
 
 func (a *App) tag(gtx layout.Context, badge, text string) layout.Dimensions {
 	gtx.Constraints.Min = image.Point{}
-	return background(gtx, activeColor, 4, func(gtx layout.Context) layout.Dimensions {
+	return background(gtx, color.NRGBA{R: 150, G: 150, B: 157, A: 51}, 4, func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Left: 4, Right: 4, Top: 1, Bottom: 1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {

@@ -58,6 +58,7 @@ type picker struct {
 type cell struct {
 	key, text, image, header, icon, name string
 	run                                  func()
+	source                               string
 	from                                 string
 }
 
@@ -117,16 +118,19 @@ func (a *App) emojiCells(query string, pick func(choice)) (list []cell) {
 		}
 	}
 	byID := map[string]discord.Emoji{}
+	iconOf := map[string]string{}
 	var groups []cell
 	for _, g := range order {
 		emojis, _ := a.client.Cabinet.Emojis(g.ID)
 		var found []cell
 		for _, e := range emojis {
-			byID[e.ID.String()] = e
+			byID[e.ID.String()], iconOf[e.ID.String()] = e, g.Icon
 			if query != "" && !strings.Contains(strings.ToLower(e.Name), query) || !nitro && (e.Animated || g.ID != a.guild) {
 				continue
 			}
-			found = append(found, custom(e))
+			entry := custom(e)
+			entry.source = g.Icon
+			found = append(found, entry)
 		}
 		if len(found) > 0 {
 			groups = append(append(groups, cell{header: g.Name, icon: g.Icon}), found...)
@@ -137,7 +141,7 @@ func (a *App) emojiCells(query string, pick func(choice)) (list []cell) {
 		for _, key := range a.frequent {
 			if e, ok := byID[key]; ok {
 				entry := custom(e)
-				entry.key = "often/" + key
+				entry.key, entry.source = "often/"+key, iconOf[key]
 				often = append(often, entry)
 			} else if glyph, ok := names[key]; ok {
 				often = append(often, cell{key: "often/" + key, text: glyph, name: key, run: run(choice{API: discord.APIEmoji(glyph), Text: glyph})})
@@ -271,9 +275,9 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 	}
 	gtx.Constraints = layout.Exact(image.Pt(min(gtx.Constraints.Max.X, gtx.Dp(498)), min(gtx.Constraints.Max.Y, gtx.Dp(470))))
 	panel := gtx.Constraints.Max
-	for i := 1; i <= 12; i++ {
+	for i := 1; i <= 18; i++ {
 		grow := gtx.Dp(unit.Dp(i))
-		paint.FillShape(gtx.Ops, color.NRGBA{A: 5}, clip.UniformRRect(image.Rectangle{Min: image.Pt(-grow, gtx.Dp(12)-grow), Max: image.Pt(panel.X+grow, panel.Y+gtx.Dp(12)+grow)}, gtx.Dp(16)+grow).Op(gtx.Ops))
+		paint.FillShape(gtx.Ops, color.NRGBA{A: 6}, clip.UniformRRect(image.Rectangle{Min: image.Pt(-grow, gtx.Dp(12)-grow), Max: image.Pt(panel.X+grow, panel.Y+gtx.Dp(12)+grow)}, gtx.Dp(16)+grow).Op(gtx.Ops))
 	}
 	fill(gtx, rgb(0x242429), panel, gtx.Dp(16))
 	defer clip.UniformRRect(image.Rectangle{Max: panel}, gtx.Dp(16)).Push(gtx.Ops).Pop()
@@ -552,7 +556,7 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 		)
 		if tab != tabGIFs && a.hover.name != "" && (a.hover.from != "") == (tab == tabStickers) {
 			parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return footerBox(gtx, rail, func(gtx layout.Context) layout.Dimensions {
+				return a.footerIcon(gtx, rail, a.hover.source, func(gtx layout.Context) layout.Dimensions {
 					return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							if a.hover.image != "" {
@@ -617,4 +621,14 @@ func footerBox(gtx layout.Context, rail int, w layout.Widget) layout.Dimensions 
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
 		return layout.Inset{Top: 8, Bottom: 8, Left: unit.Dp(float32(rail)/gtx.Metric.PxPerDp + 12)}.Layout(gtx, w)
 	})
+}
+
+func (a *App) footerIcon(gtx layout.Context, rail int, icon string, w layout.Widget) layout.Dimensions {
+	dims := footerBox(gtx, rail, w)
+	if icon != "" {
+		side := gtx.Dp(24)
+		defer op.Offset(image.Pt(dims.Size.X-side-gtx.Dp(16), (dims.Size.Y-side)/2)).Push(gtx.Ops).Pop()
+		a.avatar(gtx, icon, "", 24, 8)
+	}
+	return dims
 }
