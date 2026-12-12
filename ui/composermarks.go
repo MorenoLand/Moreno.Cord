@@ -21,12 +21,18 @@ var (
 )
 
 func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layout.Dimensions {
-	pad := gtx.Dp(3)
-	defer op.Offset(image.Pt(0, pad)).Push(gtx.Ops).Pop()
+	pad, text := gtx.Dp(3), editor.Editor.Text()
+	gutter := 0
+	if strings.HasPrefix(text, "> ") || strings.Contains(text, "\n> ") {
+		gutter = gtx.Dp(14)
+	}
+	defer op.Offset(image.Pt(gutter, pad)).Push(gtx.Ops).Pop()
 	record := op.Record(gtx.Ops)
-	dims := editor.Layout(gtx)
+	inner := gtx
+	inner.Constraints.Max.X -= gutter
+	inner.Constraints.Min.X = min(inner.Constraints.Min.X, inner.Constraints.Max.X)
+	dims := editor.Layout(inner)
 	call := record.Stop()
-	text := editor.Editor.Text()
 	a.needFaces(text)
 	var found []widget.Region
 	paintRange := func(from, to int, each func(image.Rectangle)) {
@@ -131,10 +137,10 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 			paintRange(start, start+2, func(r image.Rectangle) { box(r, inputColor, 0) })
 			var rows image.Rectangle
 			paintRange(start, start+len(strings.TrimRight(line, "\n")), func(r image.Rectangle) { rows = rows.Union(r) })
-			box(image.Rect(-gtx.Dp(14), rows.Min.Y, -gtx.Dp(10), rows.Max.Y), spoilerColor, gtx.Dp(2))
+			box(image.Rect(-gtx.Dp(12), rows.Min.Y, -gtx.Dp(8), rows.Max.Y), spoilerColor, gtx.Dp(2))
 		}
 		start += len(line)
 	}
-	dims.Size.Y, dims.Baseline = dims.Size.Y+2*pad, dims.Baseline+pad
+	dims.Size.X, dims.Size.Y, dims.Baseline = dims.Size.X+gutter, dims.Size.Y+2*pad, dims.Baseline+pad
 	return dims
 }
