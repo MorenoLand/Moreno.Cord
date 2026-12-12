@@ -28,6 +28,8 @@ type span struct {
 	above, below      int
 	system            bool
 	quote             bool
+	bullet            bool
+	level             int
 	alt               string
 }
 
@@ -129,9 +131,15 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 	a.marking = nil
 	pend, prevAbove, quoteTop := 0, 0, -1
 	indent := gtx.Dp(16)
-	limit := func(q bool) int {
-		if q {
+	limit := func(t token) int {
+		switch {
+		case t.quote:
 			return maxWidth*9/10 - indent - gtx.Dp(8)
+		case t.level > 0:
+			if len(line) > 0 && line[0].style.bullet {
+				return maxWidth - t.level*indent + line[0].dims.Size.X
+			}
+			return maxWidth - t.level*indent
 		}
 		return maxWidth
 	}
@@ -155,6 +163,20 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 			}
 		} else {
 			closeQuote()
+		}
+		if len(line) > 0 && line[0].style.level > 0 {
+			depth := line[0].style.level * indent
+			if line[0].style.bullet {
+				wide := line[0].dims.Size.X
+				for i := 1; i < len(line); i++ {
+					line[i].x += depth - wide
+				}
+				line[0].x = depth - wide - gtx.Dp(5)
+			} else {
+				for i := range line {
+					line[i].x += depth
+				}
+			}
 		}
 		ascent, descent := 0, 0
 		for _, p := range line {
@@ -284,6 +306,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 				}
 				l := material.Label(a.theme, scaled, t.text)
 				l.Color, l.Font = t.color, t.font
+				l.LineHeight, l.LineHeightScale = scaled*11/8, 1
 				if l.Font.Typeface == "" {
 					l.Font.Typeface = a.theme.Face
 				}
@@ -309,7 +332,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 				dims = draw(local)
 			}
 			call := record.Stop()
-			if maxLines != 1 && x > 0 && x+dims.Size.X > limit(t.quote) {
+			if maxLines != 1 && x > 0 && x+dims.Size.X > limit(t) {
 				flush()
 				if maxLines > 0 && lines >= maxLines {
 					break

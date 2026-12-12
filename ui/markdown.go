@@ -29,7 +29,7 @@ type style struct {
 	bold, italic, underline, strike, quote, small bool
 	spoiler                                       string
 	scale                                         float32
-	above, below                                  int
+	above, below, level                           int
 	url                                           string
 }
 
@@ -113,13 +113,18 @@ func (p *parser) lines(src string) {
 		case strings.HasPrefix(line, "-# "):
 			s, line = style{small: true, scale: 0.8}, line[3:]
 		case strings.HasPrefix(line, "# "):
-			s, line = style{bold: true, scale: 1.55, above: 16, below: 8}, line[2:]
+			s, line = style{bold: true, scale: 1.5, above: 16, below: 8}, line[2:]
 		case strings.HasPrefix(line, "## "):
-			s, line = style{bold: true, scale: 1.35, above: 16, below: 8}, line[3:]
+			s, line = style{bold: true, scale: 1.25, above: 16, below: 8}, line[3:]
 		case strings.HasPrefix(line, "### "):
-			s, line = style{bold: true, scale: 1.15, above: 16, below: 8}, line[4:]
+			s, line = style{bold: true, scale: 1, above: 16, below: 8}, line[4:]
 		case strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* "):
-			prefix, line = strings.Repeat("    ", (len(line)-len(trimmed))/2)+"  •  ", trimmed[2:]
+			depth := (len(line) - len(trimmed)) / 2
+			prefix, line = "•", trimmed[2:]
+			if depth > 0 {
+				prefix = "◦"
+			}
+			s = style{level: depth + 1, below: 4}
 			if !listed {
 				s.above = 4
 			}
@@ -130,7 +135,9 @@ func (p *parser) lines(src string) {
 		flush()
 		listed = prefix != ""
 		p.newline()
-		p.emit(prefix, s)
+		if prefix != "" {
+			p.spans = append(p.spans, span{text: prefix, color: textColor, bullet: true, level: s.level, above: s.above, below: s.below})
+		}
 		p.inline(line, s)
 		if i < len(lines)-1 {
 			p.newline()
@@ -173,6 +180,7 @@ func (p *parser) emit(text string, s style) {
 }
 
 func (p *parser) add(out span, s style) {
+	out.level, out.quote = s.level, s.quote || out.quote
 	if s.spoiler != "" {
 		out.bg = spoilerColor
 		if !p.open[s.spoiler] {
@@ -255,7 +263,7 @@ func (p *parser) inline(src string, s style) {
 			if end := strings.Index(rest[len(ticks):], ticks); end > 0 {
 				code := rest[len(ticks) : len(ticks)+end]
 				plain(i + 2*len(ticks) + end)
-				p.add(span{text: code, color: textColor, bg: codeColor, font: font.Font{Typeface: "Go Mono"}, scale: 0.88}, s)
+				p.add(span{text: code, color: textColor, bg: codeColor, font: font.Font{Typeface: "Go Mono"}, scale: 0.85}, s)
 				continue
 			}
 		case '|', '*', '_', '~':
