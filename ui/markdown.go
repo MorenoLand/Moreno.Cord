@@ -29,6 +29,7 @@ type style struct {
 	bold, italic, underline, strike, quote, small bool
 	spoiler                                       string
 	scale                                         float32
+	above, below                                  int
 	url                                           string
 }
 
@@ -83,6 +84,7 @@ func (p *parser) lines(src string) {
 		return
 	}
 	var pending []string
+	listed := false
 	flush := func() {
 		if len(pending) > 0 {
 			p.inline(strings.Join(pending, "\n"), style{})
@@ -111,23 +113,30 @@ func (p *parser) lines(src string) {
 		case strings.HasPrefix(line, "-# "):
 			s, line = style{small: true, scale: 0.8}, line[3:]
 		case strings.HasPrefix(line, "# "):
-			s, line = style{bold: true, scale: 1.55}, line[2:]
+			s, line = style{bold: true, scale: 1.55, above: 16, below: 8}, line[2:]
 		case strings.HasPrefix(line, "## "):
-			s, line = style{bold: true, scale: 1.35}, line[3:]
+			s, line = style{bold: true, scale: 1.35, above: 16, below: 8}, line[3:]
 		case strings.HasPrefix(line, "### "):
-			s, line = style{bold: true, scale: 1.15}, line[4:]
+			s, line = style{bold: true, scale: 1.15, above: 16, below: 8}, line[4:]
 		case strings.HasPrefix(trimmed, "- ") || strings.HasPrefix(trimmed, "* "):
 			prefix, line = strings.Repeat("    ", (len(line)-len(trimmed))/2)+"  •  ", trimmed[2:]
+			if !listed {
+				s.above = 4
+			}
 		default:
 			pending = append(pending, line)
 			continue
 		}
 		flush()
+		listed = prefix != ""
 		p.newline()
 		p.emit(prefix, s)
 		p.inline(line, s)
 		if i < len(lines)-1 {
 			p.newline()
+			if n := len(p.spans); s.below > 0 && n > 0 && p.spans[n-1].text == "\n" {
+				p.spans[n-1].below = s.below
+			}
 		}
 	}
 	flush()
@@ -147,7 +156,7 @@ func (p *parser) emit(text string, s style) {
 		if line == "" {
 			continue
 		}
-		out := span{text: line, color: textColor, url: s.url, underline: s.underline, strike: s.strike, scale: s.scale}
+		out := span{text: line, color: textColor, url: s.url, underline: s.underline, strike: s.strike, scale: s.scale, above: s.above, below: s.below}
 		if s.bold {
 			out.font.Weight = font.Bold
 		}

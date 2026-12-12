@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"sync"
 
 	"github.com/diamondburned/arikawa/v3/api"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -94,4 +95,22 @@ func (c *Client) ForumOf(id discord.ChannelID) discord.ChannelID {
 		return ch.ParentID
 	}
 	return 0
+}
+
+var unresolved sync.Map
+
+func (c *Client) ResolveChannel(id discord.ChannelID) (*discord.Channel, error) {
+	if ch, err := c.Cabinet.Channel(id); err == nil {
+		return ch, nil
+	}
+	if _, bad := unresolved.LoadOrStore(id, true); bad {
+		return nil, errors.New("unavailable")
+	}
+	var ch discord.Channel
+	if err := c.RequestJSON(&ch, "GET", api.EndpointChannels+id.String()); err != nil {
+		return nil, err
+	}
+	unresolved.Delete(id)
+	c.Cabinet.ChannelSet(&ch, false)
+	return &ch, nil
 }

@@ -25,6 +25,7 @@ type span struct {
 	color, bg         color.NRGBA
 	underline, strike bool
 	scale             float32
+	above, below      int
 	system            bool
 	alt               string
 }
@@ -125,6 +126,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 	x, y, width, lines, baseline := 0, 0, 0, 0, 0
 	mark := a.marking
 	a.marking = nil
+	pend, prevAbove := 0, 0
 	var spaced []bool
 	flush := func() {
 		ascent, descent := 0, 0
@@ -211,6 +213,20 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 			y, width = y+dims.Size.Y+gtx.Dp(6), max(width, dims.Size.X)
 			continue
 		}
+		if t.text != "" || t.image != "" || t.icon != "" {
+			if len(line) == 0 && x == 0 {
+				gap := pend
+				if t.above > 0 && prevAbove == 0 {
+					gap = max(gtx.Dp(unit.Dp(t.above)), pend)
+					if lines == 0 && y == 0 {
+						gap = min(gap, gtx.Dp(8))
+					}
+				}
+				y += gap
+			}
+			pend = 0
+		}
+		prevAbove = t.above
 		if t.newline || t.text != "" || t.image != "" || t.icon != "" {
 			record := op.Record(gtx.Ops)
 			local := gtx
@@ -297,6 +313,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 		}
 		if t.newline {
 			flush()
+			pend = gtx.Dp(unit.Dp(t.below))
 			if mark != nil && mark.from.Y < y && mark.to.Y >= y {
 				mark.out.WriteString("\n")
 			}

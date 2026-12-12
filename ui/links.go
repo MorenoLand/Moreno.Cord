@@ -35,7 +35,7 @@ func (p *parser) channelLink(url string, s style) bool {
 	if !ok {
 		return false
 	}
-	ch, err := p.client.Cabinet.Channel(channel)
+	ch, err := p.client.ResolveChannel(channel)
 	if err != nil {
 		return false
 	}
