@@ -95,7 +95,7 @@ func (a *App) editView(gtx layout.Context, m *message) layout.Dimensions {
 								editor := material.Editor(a.theme, &a.editBox, "")
 								editor.TextSize, editor.Color = 15, textColor
 								gtx.Constraints.Max.Y = gtx.Dp(300)
-								return editor.Layout(gtx)
+								return a.composerText(gtx, editor)
 							}),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								dims := a.glyphButton(gtx, emoji, "ReactionIcon", "Emoji", a.editPicking)
