@@ -414,17 +414,17 @@ func (a *App) reactions(gtx layout.Context, m *message) layout.Dimensions {
 			return layout.Inset{Top: 4, Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return clickable(gtx, chip, func(gtx layout.Context) layout.Dimensions {
 					return framed(gtx, edge, bg, func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Top: 3, Bottom: 3, Left: 7, Right: 7}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Inset{Top: 3, Bottom: 3, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 									if r.Emoji.ID.IsValid() {
-										return a.avatar(gtx, emojiURL(r.Emoji), "", 18, 0)
+										return a.avatar(gtx, emojiURL(r.Emoji), "", 20, 0)
 									}
-									return a.avatar(gtx, twemoji(r.Emoji.Name), "", 18, 0)
+									return a.avatar(gtx, twemoji(r.Emoji.Name), "", 20, 0)
 								}),
-								layout.Rigid(layout.Spacer{Width: 5}.Layout),
+								layout.Rigid(layout.Spacer{Width: 6}.Layout),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									return a.label(gtx, 13, textColor, font.Medium, 1, strconv.Itoa(r.Count))
+									return a.label(gtx, 14, textColor, font.Medium, 1, strconv.Itoa(r.Count))
 								}),
 							)
 						})
@@ -444,7 +444,7 @@ func (a *App) reactions(gtx layout.Context, m *message) layout.Dimensions {
 		return layout.Inset{Top: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return clickable(gtx, add, func(gtx layout.Context) layout.Dimensions {
 				return framed(gtx, activeColor, activeColor, func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Top: 4, Bottom: 4, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ReactionIcon", 17, textColor) })
+					return layout.Inset{Top: 4, Bottom: 4, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "ReactionIcon", 20, textColor) })
 				})
 			})
 		})
