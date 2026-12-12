@@ -20,8 +20,8 @@ import (
 	"github.com/diamondburned/ningen/v3"
 )
 
-const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
-const buildNumber = 649389
+const userAgent = chromeAgent
+const buildNumber = 690964
 
 var channelTypes = []discord.ChannelType{discord.GuildText, discord.GuildAnnouncement, discord.GuildVoice, discord.GuildForum, discord.GuildCategory}
 
@@ -72,7 +72,10 @@ func Connect(token string, handle func(gateway.Event)) (*Client, error) {
 	ws.EnableRawEvents = true
 	id := gateway.DefaultIdentifier(token)
 	id.Capabilities, id.Presence = gateway.LazyUserNotes|gateway.VersionedReadStates|gateway.VersionedUserGuildSetttings|gateway.DedupeUserObjects|gateway.PrioritizedReadyPayload|gateway.MultipleGuildExperimentPopulations|gateway.NonChannelReadStates, nil
-	id.Properties = gateway.IdentifyProperties{gateway.IdentifyOS: "Windows", gateway.IdentifyBrowser: "Chrome", gateway.IdentifyDevice: "", "browser_user_agent": userAgent, "client_build_number": buildNumber}
+	id.Properties = gateway.IdentifyProperties{}
+	for key, value := range superProps() {
+		id.Properties[gateway.IdentifyPropertyKey(key)] = value
+	}
 	s := ningen.NewWithIdentifier(id)
 	s.Client.OnRequest = append(s.Client.OnRequest, httputil.WithHeaders(browserHeaders()))
 	out := &Client{State: s}

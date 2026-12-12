@@ -37,10 +37,7 @@ type remoteMessage struct {
 }
 
 func browserHeaders() http.Header {
-	props, _ := json.Marshal(map[string]any{
-		"os": "Windows", "browser": "Chrome", "device": "", "system_locale": "en-US", "browser_user_agent": userAgent, "browser_version": "140.0.0.0",
-		"os_version": "10", "referrer": "", "referring_domain": "", "release_channel": "stable", "client_build_number": buildNumber,
-	})
+	props, _ := json.Marshal(superProps())
 	return http.Header{"User-Agent": {userAgent}, "Origin": {origin}, "Accept-Language": {"en-US"}, "X-Discord-Locale": {"en-US"}, "X-Super-Properties": {base64.StdEncoding.EncodeToString(props)}}
 }
 

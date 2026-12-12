@@ -50,12 +50,16 @@ func uuid() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-func plainProperties() string {
-	props, _ := json.Marshal(map[string]any{
+func superProps() map[string]any {
+	return map[string]any{
 		"os": "Windows", "browser": "Chrome", "device": "", "system_locale": "en-US", "has_client_mods": false, "browser_user_agent": chromeAgent, "browser_version": chromeVersion + ".0.0.0",
 		"os_version": "10", "referrer": "", "referring_domain": "", "referrer_current": "", "referring_domain_current": "", "release_channel": "stable", "client_build_number": buildNumber,
 		"client_launch_id": launchID, "client_app_state": "focused", "client_heartbeat_session_id": uuid(), "launch_signature": uuid(),
-	})
+	}
+}
+
+func plainProperties() string {
+	props, _ := json.Marshal(superProps())
 	return base64.StdEncoding.EncodeToString(props)
 }
 

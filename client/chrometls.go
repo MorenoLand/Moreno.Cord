@@ -9,7 +9,7 @@ import (
 	tls "github.com/refraction-networking/utls"
 )
 
-const chromeVersion = "120"
+const chromeVersion = "133"
 
 func chromeTransport() *http.Transport {
 	return &http.Transport{
@@ -23,7 +23,7 @@ func chromeTransport() *http.Transport {
 				return nil, err
 			}
 			conn := tls.UClient(raw, &tls.Config{ServerName: host}, tls.HelloCustom)
-			spec, err := tls.UTLSIdToSpec(tls.HelloChrome_120)
+			spec, err := tls.UTLSIdToSpec(tls.HelloChrome_133)
 			if err != nil {
 				raw.Close()
 				return nil, err
