@@ -592,13 +592,21 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 	if idx, ok := a.itemRow[a.submenu-1]; ok {
 		top = max(a.menuY[idx], 0)
 	}
-	first, second := layout.Rigid(main), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: unit.Dp(float32(top) / gtx.Metric.PxPerDp)}.Layout(gtx, side)
-	})
-	if a.popupAt.X+2*width > a.screenWidth {
-		first, second = second, first
+	flip := a.popupAt.X+2*width > a.screenWidth
+	anchored := op.Record(gtx.Ops)
+	anchoredDims := main(gtx)
+	anchoredCall := anchored.Stop()
+	attached := op.Record(gtx.Ops)
+	attachedDims := side(gtx)
+	attachedCall := attached.Stop()
+	anchoredCall.Add(gtx.Ops)
+	x := anchoredDims.Size.X + gtx.Dp(4)
+	if flip {
+		x = -attachedDims.Size.X - gtx.Dp(4)
 	}
-	return layout.Flex{}.Layout(gtx, first, layout.Rigid(layout.Spacer{Width: 4}.Layout), second)
+	defer op.Offset(image.Pt(x, top)).Push(gtx.Ops).Pop()
+	attachedCall.Add(gtx.Ops)
+	return anchoredDims
 }
 
 type reactionPick struct {
