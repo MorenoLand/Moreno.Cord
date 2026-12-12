@@ -128,10 +128,10 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 	start := 0
 	for _, line := range strings.SplitAfter(text, "\n") {
 		if strings.HasPrefix(line, "> ") {
-			paintRange(start, start+2, func(r image.Rectangle) {
-				box(r, inputColor, 0)
-				box(image.Rect(r.Min.X, r.Min.Y, r.Min.X+gtx.Dp(4), r.Max.Y), spoilerColor, gtx.Dp(2))
-			})
+			paintRange(start, start+2, func(r image.Rectangle) { box(r, inputColor, 0) })
+			var rows image.Rectangle
+			paintRange(start, start+len(strings.TrimRight(line, "\n")), func(r image.Rectangle) { rows = rows.Union(r) })
+			box(image.Rect(-gtx.Dp(14), rows.Min.Y, -gtx.Dp(10), rows.Max.Y), spoilerColor, gtx.Dp(2))
 		}
 		start += len(line)
 	}
