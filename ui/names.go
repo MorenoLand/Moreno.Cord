@@ -154,7 +154,7 @@ func (a *App) userName(gtx layout.Context, id discord.UserID, name string, size 
 			if !tag || look.Tag == "" {
 				return layout.Dimensions{}
 			}
-			return layout.Inset{Left: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.tag(gtx, look.Badge, look.Tag) })
+			return layout.Inset{Left: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.guildTag(gtx, look.Guild, look.Badge, look.Tag) })
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if role.Icon == "" && role.Emoji == "" {

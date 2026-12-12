@@ -193,7 +193,7 @@ func (a *App) profileCard(gtx layout.Context) layout.Dimensions {
 				if look.Tag == "" {
 					return layout.Dimensions{}
 				}
-				return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.tag(gtx, look.Badge, look.Tag) })
+				return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.guildTag(gtx, look.Guild, look.Badge, look.Tag) })
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if len(p.Badges) == 0 {

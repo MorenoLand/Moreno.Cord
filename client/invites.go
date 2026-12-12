@@ -30,22 +30,28 @@ type Invite struct {
 
 func (c *Client) InviteInfo(code string) (out Invite, err error) {
 	err = c.RequestJSON(&out, "GET", api.EndpointInvites+code+"?with_counts=true")
-	if err != nil || len(out.Profile.Games) == 0 {
-		return out, err
+	if err == nil {
+		out.Icons = c.gameIcons(out.Profile.Games)
+	}
+	return out, err
+}
+
+func (c *Client) gameIcons(ids []string) (icons []string) {
+	if len(ids) == 0 {
+		return nil
 	}
 	var apps []struct {
 		ID   string `json:"id"`
 		Icon string `json:"icon"`
 	}
-	query := url.Values{"application_ids": out.Profile.Games}
-	if c.RequestJSON(&apps, "GET", api.Endpoint+"applications/public?"+query.Encode()) == nil {
+	if c.RequestJSON(&apps, "GET", api.Endpoint+"applications/public?"+url.Values{"application_ids": ids}.Encode()) == nil {
 		for _, app := range apps {
 			if app.Icon != "" {
-				out.Icons = append(out.Icons, cdn+"app-icons/"+app.ID+"/"+app.Icon+".png?size=64")
+				icons = append(icons, cdn+"app-icons/"+app.ID+"/"+app.Icon+".png?size=64")
 			}
 		}
 	}
-	return out, nil
+	return icons
 }
 
 func (i Invite) IconURL() string {

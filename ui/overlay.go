@@ -359,7 +359,7 @@ func (a *App) popoutView(gtx layout.Context) layout.Dimensions {
 				if look.Tag == "" {
 					return layout.Dimensions{}
 				}
-				return a.tag(gtx, look.Badge, look.Tag)
+				return a.guildTag(gtx, look.Guild, look.Badge, look.Tag)
 			}),
 		)
 	})

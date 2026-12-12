@@ -17,6 +17,7 @@ type NameStyle struct {
 type Look struct {
 	Style                             *NameStyle
 	Tag, Badge, Decoration, Nameplate string
+	Guild                             discord.GuildID
 }
 
 type rawLook struct {
@@ -104,9 +105,12 @@ func (c *Client) record(user map[string]any) {
 		l.Style = r.Styles
 	}
 	if _, ok := user["primary_guild"]; ok {
-		l.Tag, l.Badge = "", ""
+		l.Tag, l.Badge, l.Guild = "", "", 0
 		if g := r.Guild; g != nil && (g.Enabled == nil || *g.Enabled) && g.Tag != "" {
 			l.Tag = g.Tag
+			if id, err := discord.ParseSnowflake(g.ID); err == nil {
+				l.Guild = discord.GuildID(id)
+			}
 			if g.Badge != "" {
 				l.Badge = cdn + "clan-badges/" + g.ID + "/" + g.Badge + ".png?size=32"
 			}
