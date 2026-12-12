@@ -190,7 +190,7 @@ func (a *App) async(work func() error) {
 	go func() {
 		if err := work(); err != nil {
 			a.post(func() {
-				if session == a.session {
+				if session == a.session && !a.limited(err) {
 					a.chatError = err.Error()
 				}
 			})

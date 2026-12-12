@@ -136,6 +136,7 @@ func (a *App) send(content string) {
 					a.clyde(id, content)
 					return
 				}
+				a.limited(err)
 				a.chatError, a.files = err.Error(), files
 				a.composer.SetText(content)
 			} else {
