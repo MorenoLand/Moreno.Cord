@@ -9,7 +9,6 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/paint"
-	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"github.com/diamondburned/arikawa/v3/discord"
@@ -102,12 +101,15 @@ func (a *App) panelView(gtx layout.Context) layout.Dimensions {
 	if a.tab == panelMembers && (!a.shown || !a.hasMembers()) {
 		return layout.Dimensions{}
 	}
-	width := unit.Dp(264)
+	width := a.memberWidth()
 	if a.tab == panelSearch {
 		width = 408
 	}
 	return column(gtx, width, chatColor, func(gtx layout.Context) layout.Dimensions {
 		fill(gtx, dividerColor, image.Pt(1, gtx.Constraints.Max.Y), 0)
+		if a.tab == panelMembers {
+			defer a.memberHandle(gtx, gtx.Constraints.Max.Y)
+		}
 		if a.tab == panelMembers {
 			return a.membersView(gtx)
 		}
@@ -286,6 +288,9 @@ func (a *App) membersView(gtx layout.Context) layout.Dimensions {
 	}
 	member := func(gtx layout.Context, i int) layout.Dimensions {
 		m := a.members[i]
+		if a.compactMembers() {
+			return a.compactMember(gtx, m)
+		}
 		if m.Header {
 			return layout.Inset{Top: 24, Left: 12, Right: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, mutedColor, font.Bold, 1, m.Name) })
 		}

@@ -33,6 +33,7 @@ type App struct {
 	emojiPopout
 	guildCardState
 	toneState
+	memberResize
 	accountsUI
 	window   *app.Window
 	theme    *material.Theme

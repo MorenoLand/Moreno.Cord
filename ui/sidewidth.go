@@ -11,7 +11,7 @@ import (
 	"gioui.org/unit"
 )
 
-const sideMin, sideDefault, sideMax = 184, 240, 440
+const sideMin, sideCompact, sideDefault, sideMax = 184, 64, 240, 440
 
 type sideResize struct {
 	sideDrag   gesture.Drag
@@ -20,11 +20,20 @@ type sideResize struct {
 	sideStart  float32
 }
 
+func (a *App) sideFloor() int {
+	if a.guild.IsValid() {
+		return sideMin
+	}
+	return sideCompact
+}
+
+func (a *App) compactSide() bool { return !a.guild.IsValid() && a.sideWidth() < compactBelow }
+
 func (a *App) sideWidth() unit.Dp {
 	if a.prefs.SideWidth == 0 {
 		return sideDefault
 	}
-	return unit.Dp(min(max(a.prefs.SideWidth, sideMin), sideMax))
+	return unit.Dp(min(max(a.prefs.SideWidth, a.sideFloor()), sideMax))
 }
 
 func (a *App) sideHandle(gtx layout.Context, edge, height int) {
@@ -38,7 +47,7 @@ func (a *App) sideHandle(gtx layout.Context, edge, height int) {
 			a.sideAnchor, a.sideStart = e.Position.X+a.sideOrigin, float32(a.sideWidth())
 		case pointer.Drag:
 			width := a.sideStart + (e.Position.X+a.sideOrigin-a.sideAnchor)/gtx.Metric.PxPerDp
-			a.prefs.SideWidth = int(min(max(width, sideMin), sideMax))
+			a.prefs.SideWidth = int(min(max(width, float32(a.sideFloor())), sideMax))
 			gtx.Execute(op.InvalidateCmd{})
 		case pointer.Release, pointer.Cancel:
 			a.prefs.save()

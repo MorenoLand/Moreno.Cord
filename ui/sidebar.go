@@ -527,6 +527,9 @@ func (a *App) directRows(gtx layout.Context) layout.Dimensions {
 		layout.Rigid(layout.Spacer{Height: 8}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return a.row(gtx, &a.friendsClick, a.channel == 0, func(gtx layout.Context) layout.Dimensions {
+				if a.compactSide() {
+					return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "FriendsIcon", 22, textColor) })
+				}
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						return glyph(gtx, "FriendsIcon", 22, textColor)
@@ -564,6 +567,9 @@ func (a *App) directRows(gtx layout.Context) layout.Dimensions {
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if a.compactSide() {
+				return layout.Dimensions{}
+			}
 			return layout.Inset{Top: 12, Left: 18, Right: 8, Bottom: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
@@ -670,6 +676,18 @@ func (a *App) channelRow(gtx layout.Context, ch client.Channel) layout.Dimension
 		pad := unit.Dp(6)
 		if ch.Icon == "" {
 			pad = 8
+		}
+		if a.compactSide() && ch.Icon != "" {
+			return a.paddedRow(gtx, c, ch.ID == a.channel, 6, func(gtx layout.Context) layout.Dimensions {
+				dims := layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					if ch.Group {
+						return a.avatar(gtx, ch.Icon, ch.Name, 32, 16)
+					}
+					return a.face(gtx, ch.User, ch.Icon, ch.Name, 32, ch.Status)
+				})
+				a.tip(gtx, c, dims.Size, ch.Name, false)
+				return dims
+			})
 		}
 		return a.paddedRow(gtx, c, ch.ID == a.channel, pad, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,

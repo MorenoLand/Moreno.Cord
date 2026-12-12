@@ -41,6 +41,7 @@ type prefs struct {
 	Used            map[string]int
 	Visits          map[discord.ChannelID]int
 	SkinTone        int
+	MemberWidth     int
 }
 
 func prefsPath() string {
