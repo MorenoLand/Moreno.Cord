@@ -397,3 +397,7 @@ func (c *Client) ThreadMembership(id discord.ChannelID) (joined, muted bool) {
 func (c *Client) SuppressEmbeds(channelID discord.ChannelID, messageID discord.MessageID, flags discord.MessageFlags) error {
 	return c.FastRequest("PATCH", api.EndpointChannels+channelID.String()+"/messages/"+messageID.String(), httputil.WithJSONBody(map[string]any{"flags": flags | discord.SuppressEmbeds}))
 }
+
+func (c *Client) SuperReact(channelID discord.ChannelID, id discord.MessageID, emoji discord.APIEmoji) error {
+	return c.FastRequest("PUT", api.EndpointChannels+channelID.String()+"/messages/"+id.String()+"/reactions/"+emoji.PathString()+"/@me?location=Message&type=1")
+}

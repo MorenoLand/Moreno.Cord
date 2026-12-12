@@ -164,6 +164,10 @@ func (a *App) popupView(gtx layout.Context) layout.Dimensions {
 					a.reactor = nil
 					return
 				}
+				if a.superReact {
+					a.superReaction(m, e.API)
+					return
+				}
 				a.react(m, e.API)
 			})
 		})

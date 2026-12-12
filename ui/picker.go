@@ -158,7 +158,8 @@ func (a *App) emojiCells(query string, pick func(choice)) (list []cell) {
 			if query != "" && !slices.ContainsFunc(e[1:], func(name string) bool { return strings.Contains(name, query) }) {
 				continue
 			}
-			found = append(found, cell{key: e[0], text: e[0], name: e[1], run: run(choice{API: discord.APIEmoji(e[0]), Text: e[0]})})
+			shown := a.toned(e[0])
+			found = append(found, cell{key: e[0], text: shown, name: e[1], run: run(choice{API: discord.APIEmoji(shown), Text: shown})})
 		}
 		if len(found) > 0 {
 			list = append(append(list, cell{header: categoryNames[group.Name], text: group.Emojis[0][0]}), found...)
@@ -397,6 +398,12 @@ func (a *App) emojiPicker(gtx layout.Context, tabs bool, pick func(choice)) layo
 									}),
 								)
 							})
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if tab != tabEmoji {
+								return layout.Dimensions{}
+							}
+							return a.pickerExtras(gtx)
 						}),
 					)
 				})

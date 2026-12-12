@@ -32,6 +32,7 @@ type App struct {
 	verifyNote string
 	emojiPopout
 	guildCardState
+	toneState
 	accountsUI
 	window   *app.Window
 	theme    *material.Theme
