@@ -27,6 +27,7 @@ type span struct {
 	scale             float32
 	above, below      int
 	system            bool
+	quote             bool
 	alt               string
 }
 
@@ -126,9 +127,35 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 	x, y, width, lines, baseline := 0, 0, 0, 0, 0
 	mark := a.marking
 	a.marking = nil
-	pend, prevAbove := 0, 0
+	pend, prevAbove, quoteTop := 0, 0, -1
+	indent := gtx.Dp(16)
+	limit := func(q bool) int {
+		if q {
+			return maxWidth*9/10 - indent - gtx.Dp(8)
+		}
+		return maxWidth
+	}
+	closeQuote := func() {
+		if quoteTop >= 0 {
+			defer op.Offset(image.Pt(0, quoteTop)).Push(gtx.Ops).Pop()
+			fill(gtx, spoilerColor, image.Pt(gtx.Dp(4), y-quoteTop), gtx.Dp(2))
+			y, quoteTop = y+gtx.Dp(4), -1
+		}
+	}
 	var spaced []bool
 	flush := func() {
+		quoted := len(line) > 0 && line[0].style.quote
+		if quoted {
+			for i := range line {
+				line[i].x += indent
+			}
+			if quoteTop < 0 {
+				y += gtx.Dp(4)
+				quoteTop = y
+			}
+		} else {
+			closeQuote()
+		}
 		ascent, descent := 0, 0
 		for _, p := range line {
 			up := p.dims.Size.Y - p.dims.Baseline
@@ -190,6 +217,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 			offset := op.Offset(image.Pt(p.x, y+ascent-(p.dims.Size.Y-p.dims.Baseline))).Push(gtx.Ops)
 			p.call.Add(gtx.Ops)
 			offset.Pop()
+			width = max(width, p.x+p.dims.Size.X)
 		}
 		y, x, line, baseline, spaced = y+ascent+descent, 0, line[:0], descent, spaced[:0]
 		lines++
@@ -202,6 +230,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 			if len(line) > 0 {
 				flush()
 			}
+			closeQuote()
 			offset := op.Offset(image.Pt(0, y+gtx.Dp(2))).Push(gtx.Ops)
 			local := gtx
 			local.Constraints = layout.Constraints{Max: image.Pt(maxWidth, 1<<20)}
@@ -280,7 +309,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 				dims = draw(local)
 			}
 			call := record.Stop()
-			if maxLines != 1 && x > 0 && x+dims.Size.X > maxWidth {
+			if maxLines != 1 && x > 0 && x+dims.Size.X > limit(t.quote) {
 				flush()
 				if maxLines > 0 && lines >= maxLines {
 					break
@@ -302,7 +331,6 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 				}
 				line, spaced = append(line, piece{call, dims, x, style}), append(spaced, false)
 				x += dims.Size.X
-				width = max(width, x)
 			}
 		}
 		if t.space {
@@ -322,6 +350,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 	if len(line) > 0 {
 		flush()
 	}
+	closeQuote()
 	a.marking = mark
 	return layout.Dimensions{Size: image.Pt(min(max(width, minWidth), maxWidth), y), Baseline: baseline}
 }

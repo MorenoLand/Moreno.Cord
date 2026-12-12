@@ -144,7 +144,6 @@ func (p *parser) lines(src string) {
 
 func (p *parser) quoted(line string) {
 	p.newline()
-	p.spans = append(p.spans, span{text: "▎ ", color: spoilerColor})
 	p.inline(line, style{quote: true})
 }
 
@@ -156,7 +155,7 @@ func (p *parser) emit(text string, s style) {
 		if line == "" {
 			continue
 		}
-		out := span{text: line, color: textColor, url: s.url, underline: s.underline, strike: s.strike, scale: s.scale, above: s.above, below: s.below}
+		out := span{text: line, color: textColor, url: s.url, underline: s.underline, strike: s.strike, scale: s.scale, above: s.above, below: s.below, quote: s.quote}
 		if s.bold {
 			out.font.Weight = font.Bold
 		}
