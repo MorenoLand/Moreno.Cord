@@ -157,9 +157,7 @@ func (a *App) forumView(gtx layout.Context) layout.Dimensions {
 			func(gtx layout.Context) layout.Dimensions { return a.button(gtx, &a.postClick, "Post") },
 		)
 	}
-	rows = append(rows, a.forumFilters, func(gtx layout.Context) layout.Dimensions {
-		return a.label(gtx, 13, alertColor, font.Normal, 2, a.chatError)
-	})
+	rows = append(rows, a.forumFilters)
 	older := false
 	if a.gallery {
 		columns := max((gtx.Constraints.Max.X-gtx.Dp(32))/gtx.Dp(250), 1)

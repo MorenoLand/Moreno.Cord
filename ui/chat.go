@@ -58,6 +58,7 @@ type chat struct {
 	needed                  int
 	sentTyping              time.Time
 	chatError               string
+	loggedError             string
 	reply                   *message
 	editing, threading      discord.MessageID
 	deleting                discord.MessageID
@@ -396,8 +397,8 @@ func (a *App) statusLine(gtx layout.Context) layout.Dimensions {
 		}))
 	}
 	switch {
-	case a.chatError != "":
-		word(alertColor, font.Normal, a.chatError)
+	case strings.HasPrefix(a.chatError, "Invite link copied"):
+		word(textColor, font.Normal, a.chatError)
 	case len(names) > 3:
 		word(textColor, font.Normal, "Several people are typing…")
 	default:

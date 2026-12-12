@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const Flag, prefix = "--captcha", "token:"
@@ -63,12 +64,18 @@ func Solve(ctx context.Context, parent uintptr, sitekey, rqdata string) (string,
 	if err != nil {
 		return "", err
 	}
-	path, err := dataPath()
+	base, err := dataPath()
 	if err != nil {
 		return "", err
 	}
+	if old, err := os.ReadDir(base); err == nil {
+		for _, e := range old {
+			os.RemoveAll(filepath.Join(base, e.Name()))
+		}
+	}
+	path := filepath.Join(base, strconv.FormatInt(time.Now().UnixNano(), 36))
 	defer os.RemoveAll(path)
-	cmd := exec.CommandContext(ctx, exe, Flag, strconv.FormatUint(uint64(parent), 10), sitekey, rqdata)
+	cmd := exec.CommandContext(ctx, exe, Flag, strconv.FormatUint(uint64(parent), 10), sitekey, rqdata, path)
 	if _, err := cmd.StdinPipe(); err != nil {
 		return "", err
 	}

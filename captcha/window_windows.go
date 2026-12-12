@@ -58,7 +58,7 @@ type message struct {
 }
 
 func Run(args []string) error {
-	if len(args) != 3 {
+	if len(args) != 4 {
 		return errors.New("captcha arguments missing")
 	}
 	number, err := strconv.ParseUint(args[0], 10, 64)
@@ -71,10 +71,7 @@ func Run(args []string) error {
 		io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	}()
-	path, err := dataPath()
-	if err != nil {
-		return err
-	}
+	path := args[3]
 	var instance windows.Handle
 	if err := windows.GetModuleHandleEx(0, nil, &instance); err != nil {
 		return err
