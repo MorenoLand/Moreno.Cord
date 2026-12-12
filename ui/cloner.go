@@ -3,6 +3,7 @@ package ui
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gioui.org/layout"
@@ -81,7 +82,7 @@ func (a *App) cloneRows(gtx layout.Context, list *menuList, m *message) {
 	if err != nil {
 		return
 	}
-	for _, g := range guilds {
+	for _, g := range a.inRailOrder(guilds) {
 		if !c.GuildPermissions(g.ID).Has(discord.PermissionManageEmojisAndStickers) && !c.GuildPermissions(g.ID).Has(1<<43) {
 			continue
 		}
@@ -101,4 +102,29 @@ func (a *App) viewImage(title, link string) {
 	if link != "" {
 		a.view(&message{Message: discord.Message{Author: discord.User{Username: title}}}, link, link, 1024, 1024)
 	}
+}
+
+func (a *App) inRailOrder(guilds []discord.Guild) []discord.Guild {
+	rank := map[discord.GuildID]int{}
+	for _, f := range a.folders {
+		for _, g := range f.Guilds {
+			rank[g.ID] = len(rank)
+		}
+	}
+	out := slices.Clone(guilds)
+	slices.SortStableFunc(out, func(x, y discord.Guild) int {
+		rx, okx := rank[x.ID]
+		ry, oky := rank[y.ID]
+		switch {
+		case okx && oky:
+			return rx - ry
+		case okx != oky:
+			if okx {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name))
+	})
+	return out
 }

@@ -99,7 +99,7 @@ func (a *App) emojiUploadRows(gtx layout.Context, list *menuList) {
 	if err != nil {
 		return
 	}
-	for _, g := range guilds {
+	for _, g := range a.inRailOrder(guilds) {
 		if !c.GuildPermissions(g.ID).Has(discord.PermissionManageEmojisAndStickers) && !c.GuildPermissions(g.ID).Has(1<<43) {
 			continue
 		}

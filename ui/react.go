@@ -67,6 +67,8 @@ const (
 type popups struct {
 	screen                  image.Point
 	menuScroll              widget.List
+	itemRow, menuY          map[int]int
+	menuRun                 int
 	viewCtx                 bool
 	viewCtxAt               image.Point
 	menuMedia, pressedMedia *mediaRef
@@ -334,13 +336,17 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 						})
 					}))
 				}
-				return layout.Inset{Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Flex{}.Layout(gtx, quick...) })
+				return layout.Inset{Bottom: 6, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return layout.Flex{}.Layout(gtx, quick...) })
 			})}
 			item := func(i int, text, name string) {
 				color := textColor
 				if i == menuDelete || i == menuHistory || i == menuClear || i == menuClearEmoji || i == menuReport {
 					color = alertColor
 				}
+				if a.itemRow == nil {
+					a.itemRow, a.menuY = map[int]int{}, map[int]int{}
+				}
+				a.itemRow[i] = len(parts)
 				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					nested, open := i == menuReact || i == menuRemind || i == menuApps || i == menuClearEmoji || i == menuInteraction || i == menuClone || i == menuUploadEmoji, 0
 					if nested {
@@ -471,8 +477,15 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				item(menuInteraction, "View Interaction Info", "CircleInformationIcon")
 			}
 			a.menuScroll.Axis = layout.Vertical
-			return material.List(a.theme, &a.menuScroll).Layout(gtx, len(parts), func(gtx layout.Context, i int) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts[i])
+			scroller := material.List(a.theme, &a.menuScroll)
+			scroller.AnchorStrategy = material.Overlay
+			return scroller.Layout(gtx, len(parts), func(gtx layout.Context, i int) layout.Dimensions {
+				dims := layout.Flex{Axis: layout.Vertical}.Layout(gtx, parts[i])
+				if i == a.menuScroll.Position.First {
+					a.menuRun = -a.menuScroll.Position.Offset
+				}
+				a.menuY[i], a.menuRun = a.menuRun, a.menuRun+dims.Size.Y
+				return dims
 			})
 		})
 	}
@@ -528,7 +541,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				}
 				a.nestList.Axis = layout.Vertical
 				gtx.Constraints.Max.Y, gtx.Constraints.Min.Y = min(gtx.Constraints.Max.Y, gtx.Dp(380)), 0
-				return material.List(a.theme, &a.nestList).Layout(gtx, len(list.parts), func(gtx layout.Context, i int) layout.Dimensions {
+				nested := material.List(a.theme, &a.nestList)
+				nested.AnchorStrategy = material.Overlay
+				return nested.Layout(gtx, len(list.parts), func(gtx layout.Context, i int) layout.Dimensions {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx, list.parts[i])
 				})
 			}
@@ -572,7 +587,13 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
 		})
 	}
-	first, second := layout.Rigid(main), layout.Rigid(side)
+	top := 0
+	if idx, ok := a.itemRow[a.submenu-1]; ok {
+		top = max(a.menuY[idx], 0)
+	}
+	first, second := layout.Rigid(main), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: unit.Dp(float32(top) / gtx.Metric.PxPerDp)}.Layout(gtx, side)
+	})
 	if a.popupAt.X+2*width > a.screenWidth {
 		first, second = second, first
 	}
