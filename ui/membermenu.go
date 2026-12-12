@@ -5,6 +5,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"time"
 	"strings"
 
 	"gioui.org/font"
@@ -357,7 +358,9 @@ func (a *App) memberMenuView(gtx layout.Context) layout.Dimensions {
 	if other && can&(discord.PermissionKickMembers|discord.PermissionBanMembers|discord.PermissionModerateMembers) != 0 {
 		line()
 		item("Open in Mod View", false, func(layout.Context) { a.post(func() { a.moderate(id, name) }) })
-		if can.Has(discord.PermissionModerateMembers) {
+		if member, err := c.Cabinet.Member(guild, id); err == nil && can.Has(discord.PermissionModerateMembers) && member.CommunicationDisabledUntil.IsValid() && member.CommunicationDisabledUntil.Time().After(time.Now()) {
+			item("Remove Timeout From "+name, true, func(layout.Context) { a.async(func() error { return c.Timeout(guild, id, 0) }) })
+		} else if can.Has(discord.PermissionModerateMembers) {
 			item("Timeout "+name, true, func(layout.Context) {
 				a.post(func() {
 					a.dialog("Timeout "+name, []client.Component{input("minutes", "Timeout minutes", "10")}, func(v map[string]string) {
