@@ -560,6 +560,7 @@ func (a *App) tabRow(gtx layout.Context, t channelTab, name, icon string, voice,
 				}),
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 					row := gtx.Dp(32)
+					gtx.Constraints.Max.X = max(gtx.Constraints.Max.X-gtx.Dp(6), 0)
 					record := op.Record(gtx.Ops)
 					dims := a.label(gtx, 14, fg, font.Medium, 1, name)
 					call := record.Stop()
