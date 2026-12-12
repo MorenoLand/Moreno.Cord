@@ -29,6 +29,7 @@ type Client struct {
 	joined, joinedGuilds sync.Map
 	folderLock           sync.Mutex
 	QuietReplies         atomic.Bool
+	required             atomic.Value
 	hidden               sync.Map
 	*ningen.State
 	users, looks, stickers, nicks sync.Map
@@ -78,6 +79,7 @@ func Connect(token string, handle func(gateway.Event)) (*Client, error) {
 	s.Handler.AddSyncHandler(func(ev gateway.Event) {
 		if ready, ok := ev.(*gateway.ReadyEvent); ok {
 			out.remember(ready.RawEventBody)
+			out.learnAction(ready.RawEventBody)
 			out.session.Store(ready.SessionID)
 			out.learn(ready.RawEventBody)
 		}
@@ -90,6 +92,9 @@ func Connect(token string, handle func(gateway.Event)) (*Client, error) {
 			}
 			if strings.HasPrefix(string(raw.OriginalType), "CALL_") {
 				out.showRing(raw.Raw)
+			}
+			if raw.OriginalType == "USER_REQUIRED_ACTION_UPDATE" {
+				out.learnAction(raw.Raw)
 			}
 			if raw.OriginalType == "THREAD_LIST_SYNC" {
 				out.learnThreads(raw.Raw)

@@ -28,6 +28,8 @@ import (
 )
 
 type App struct {
+	verifySending bool
+	verifyNote string
 	emojiPopout
 	accountsUI
 	window   *app.Window
@@ -358,6 +360,9 @@ func (a *App) layout(gtx layout.Context) {
 			gtx.Constraints.Min = gtx.Constraints.Max
 			if a.client == nil {
 				return a.loginView(gtx)
+			}
+			if a.verifying() {
+				return a.verifyView(gtx)
 			}
 			return layout.Stack{}.Layout(gtx,
 				layout.Stacked(func(gtx layout.Context) layout.Dimensions {
