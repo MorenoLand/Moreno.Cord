@@ -320,6 +320,10 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 		if a.prefs.HideEmbeds {
 			break
 		}
+		if notice, ok := parseSafety(e); ok && len(m.Embeds) == 1 {
+			add(func(gtx layout.Context) layout.Dimensions { return a.safetyCard(gtx, notice) })
+			continue
+		}
 		if client.InviteLink.MatchString(string(e.URL)) {
 			continue
 		}
