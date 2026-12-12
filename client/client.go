@@ -96,6 +96,9 @@ func Connect(token string, handle func(gateway.Event)) (*Client, error) {
 			if raw.OriginalType == "USER_REQUIRED_ACTION_UPDATE" {
 				out.learnAction(raw.Raw)
 			}
+			if raw.OriginalType == "THREAD_MEMBER_LIST_UPDATE" {
+				out.learnThreadMembers(raw.Raw)
+			}
 			if raw.OriginalType == "THREAD_LIST_SYNC" {
 				out.learnThreads(raw.Raw)
 			}
@@ -106,6 +109,22 @@ func Connect(token string, handle func(gateway.Event)) (*Client, error) {
 		}
 		if _, ok := ev.(*gateway.ReadyEvent); ok {
 			out.syncStatus()
+		}
+		switch e := ev.(type) {
+		case *gateway.ThreadListSyncEvent:
+			for _, m := range e.Members {
+				out.joined.Store(m.ID, true)
+			}
+		case *gateway.ThreadMemberUpdateEvent:
+			out.joined.Store(e.ID, true)
+		case *gateway.ThreadMembersUpdateEvent:
+			if me, err := out.Cabinet.Me(); err == nil {
+				for _, m := range e.AddedMembers {
+					if m.UserID == me.ID {
+						out.joined.Store(e.ID, true)
+					}
+				}
+			}
 		}
 		handle(ev)
 	})

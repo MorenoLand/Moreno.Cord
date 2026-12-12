@@ -3,6 +3,7 @@ package client
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -113,4 +114,75 @@ func (c *Client) ResolveChannel(id discord.ChannelID) (*discord.Channel, error) 
 	unresolved.Delete(id)
 	c.Cabinet.ChannelSet(&ch, false)
 	return &ch, nil
+}
+
+var threadLists sync.Map
+
+type listedMember struct {
+	UserID   discord.UserID `json:"user_id"`
+	Member   *discord.Member `json:"member"`
+	Presence struct {
+		Status discord.Status `json:"status"`
+	} `json:"presence"`
+}
+
+func (c *Client) learnThreadMembers(raw []byte) {
+	var ev struct {
+		Thread  discord.ChannelID `json:"thread_id"`
+		Members []listedMember    `json:"members"`
+	}
+	if json.Unmarshal(raw, &ev) == nil && ev.Thread.IsValid() {
+		threadLists.Store(ev.Thread, ev.Members)
+	}
+}
+
+func (c *Client) threadRows(guildID discord.GuildID, id discord.ChannelID) []Member {
+	stored, ok := threadLists.Load(id)
+	if !ok {
+		return nil
+	}
+	roles, _ := c.Cabinet.Roles(guildID)
+	slices.SortFunc(roles, func(x, y discord.Role) int { return y.Position - x.Position })
+	groups, order := map[string][]Member{}, []string{}
+	for _, m := range stored.([]listedMember) {
+		row := Member{ID: m.UserID, Status: m.Presence.Status}
+		if m.Member != nil {
+			row.Name, row.Avatar = m.Member.Nick, AvatarURL(m.Member.User)
+			if row.Name == "" {
+				row.Name = c.Name(m.Member.User)
+			}
+		} else {
+			u := c.User(m.UserID)
+			row.Name, row.Avatar = c.Name(u), AvatarURL(u)
+		}
+		if row.Status == "" {
+			row.Status = c.status(guildID, m.UserID)
+		}
+		key := "online"
+		if row.Status == discord.OfflineStatus || row.Status == discord.InvisibleStatus {
+			key = "offline"
+		} else if m.Member != nil {
+			for _, r := range roles {
+				if r.Hoist && slices.Contains(m.Member.RoleIDs, r.ID) {
+					key = r.ID.String()
+					break
+				}
+			}
+		}
+		groups[key] = append(groups[key], row)
+	}
+	for _, r := range roles {
+		if len(groups[r.ID.String()]) > 0 {
+			order = append(order, r.ID.String())
+		}
+	}
+	order = append(order, "online", "offline")
+	var list []Member
+	for _, key := range order {
+		if rows := groups[key]; len(rows) > 0 {
+			list = append(list, Member{Header: true, Name: c.groupName(guildID, key, uint64(len(rows)))})
+			list = append(list, rows...)
+		}
+	}
+	return list
 }

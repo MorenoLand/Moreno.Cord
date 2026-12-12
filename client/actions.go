@@ -287,6 +287,9 @@ func (c *Client) Members(guildID discord.GuildID, channelID discord.ChannelID, c
 		}
 		return list
 	}
+	if ch, err := c.Cabinet.Channel(channelID); err == nil && (ch.Type == discord.GuildPublicThread || ch.Type == discord.GuildPrivateThread || ch.Type == discord.GuildAnnouncementThread) {
+		return c.threadRows(guildID, channelID)
+	}
 	c.MemberState.RequestMemberList(guildID, channelID, chunk)
 	l, err := c.MemberState.GetMemberListDirect(guildID, c.memberListID(guildID, channelID))
 	if err != nil {

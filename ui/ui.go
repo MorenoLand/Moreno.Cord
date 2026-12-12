@@ -320,7 +320,7 @@ func (a *App) handle(ev gateway.Event) {
 		if ev.GuildID == a.guild {
 			a.loadMembers()
 		}
-	case *gateway.VoiceStateUpdateEvent, *gateway.RelationshipAddEvent, *gateway.RelationshipRemoveEvent, *gateway.PresenceUpdateEvent, *read.UpdateEvent, *gateway.ChannelCreateEvent, *gateway.ChannelUpdateEvent, *gateway.ChannelDeleteEvent, *gateway.GuildCreateEvent, *gateway.GuildDeleteEvent, *gateway.ThreadCreateEvent, *gateway.ThreadDeleteEvent, *gateway.ThreadListSyncEvent:
+	case *gateway.VoiceStateUpdateEvent, *gateway.RelationshipAddEvent, *gateway.RelationshipRemoveEvent, *gateway.PresenceUpdateEvent, *read.UpdateEvent, *gateway.ChannelCreateEvent, *gateway.ChannelUpdateEvent, *gateway.ChannelDeleteEvent, *gateway.GuildCreateEvent, *gateway.GuildDeleteEvent, *gateway.ThreadCreateEvent, *gateway.ThreadDeleteEvent, *gateway.ThreadListSyncEvent, *gateway.ThreadMemberUpdateEvent, *gateway.ThreadMembersUpdateEvent:
 		a.refresh()
 	}
 }
