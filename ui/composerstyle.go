@@ -63,9 +63,9 @@ func (a *App) composerStyles(gtx layout.Context, editor material.EditorStyle, te
 			flags[i] |= styleBold
 		}
 	}
-	from, to := a.box().Selection()
+	from, to := editor.Editor.Selection()
 	from, to = min(from, to), max(from, to)
-	caret := a.box().CaretCoords()
+	caret := editor.Editor.CaretCoords()
 	var found []widget.Region
 	for start := 0; start < len(text); {
 		style, end := flags[start], start
@@ -85,7 +85,7 @@ func (a *App) composerStyles(gtx layout.Context, editor material.EditorStyle, te
 			continue
 		}
 		last := first + utf8.RuneCountInString(word)
-		found = a.box().Regions(first, last, found[:0])
+		found = editor.Editor.Regions(first, last, found[:0])
 		if len(found) != 1 {
 			continue
 		}
@@ -119,7 +119,7 @@ func (a *App) composerStyles(gtx layout.Context, editor material.EditorStyle, te
 				boldShift(gtx, glyphs)
 			}
 			offset.Pop()
-			if style&styleItalic != 0 && gtx.Focused(a.box()) && int(caret.X) >= r.Min.X && int(caret.X) <= r.Max.X && int(caret.Y) == base {
+			if style&styleItalic != 0 && gtx.Focused(editor.Editor) && int(caret.X) >= r.Min.X && int(caret.X) <= r.Max.X && int(caret.Y) == base {
 				a.boxAt(gtx, image.Rect(int(caret.X), r.Min.Y, int(caret.X)+max(gtx.Dp(1), 1), r.Max.Y), textColor)
 			}
 		}
