@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"regexp"
 	"strings"
 
 	"gioui.org/font"
@@ -10,14 +11,36 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
+	"github.com/diamondburned/arikawa/v3/discord"
 )
 
 func (a *App) startEdit(m *message) {
 	a.cancelCompose()
 	a.editing, a.editFocus, a.editPicking = m.ID, true, false
 	a.editBox.Submit, a.editBox.SingleLine = true, false
-	a.editBox.SetText(m.Content)
+	a.editBox.SetText(a.mentionsAsNames(m))
 	a.editBox.SetCaret(a.editBox.Len(), a.editBox.Len())
+}
+
+var userMention = regexp.MustCompile(`<@!?(\d+)>`)
+
+func (a *App) mentionsAsNames(m *message) string {
+	return userMention.ReplaceAllStringFunc(m.Content, func(tag string) string {
+		id, err := discord.ParseSnowflake(userMention.FindStringSubmatch(tag)[1])
+		if err != nil {
+			return tag
+		}
+		user := a.client.User(discord.UserID(id))
+		if user.ID != discord.UserID(id) {
+			return tag
+		}
+		name := a.client.AuthorName(m.GuildID, user)
+		if a.mentioned == nil {
+			a.mentioned = map[string]discord.UserID{}
+		}
+		a.mentioned[name] = user.ID
+		return "@" + name
+	})
 }
 
 func (a *App) saveEdit(m *message) {
