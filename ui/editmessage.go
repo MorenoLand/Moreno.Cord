@@ -21,7 +21,7 @@ func (a *App) startEdit(m *message) {
 }
 
 func (a *App) saveEdit(m *message) {
-	content := a.outgoing(strings.TrimSpace(a.editBox.Text()))
+	content := a.outgoing(strings.TrimSpace(a.resolveMentions(a.editBox.Text())))
 	c, channel, id := a.client, m.ChannelID, m.ID
 	if a.overLimit(content) {
 		return
@@ -47,6 +47,7 @@ func (a *App) editView(gtx layout.Context, m *message) layout.Dimensions {
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
+	a.mentionKeys(gtx)
 	for {
 		e, ok := a.editBox.Update(gtx)
 		if !ok {
@@ -83,6 +84,7 @@ func (a *App) editView(gtx layout.Context, m *message) layout.Dimensions {
 		})
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(a.mentionView),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 4, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return framed(gtx, menuEdge, inputColor, func(gtx layout.Context) layout.Dimensions {

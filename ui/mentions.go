@@ -10,6 +10,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/widget"
 	"github.com/diamondburned/arikawa/v3/discord"
 )
 
@@ -18,9 +19,16 @@ type mentionPick struct {
 	name, extra, avatar string
 }
 
+func (a *App) box() *widget.Editor {
+	if a.editing != 0 {
+		return &a.editBox
+	}
+	return &a.composer
+}
+
 func (a *App) mentionQuery() (string, bool) {
-	text := a.composer.Text()
-	_, caret := a.composer.Selection()
+	text := a.box().Text()
+	_, caret := a.box().Selection()
 	runes := []rune(text)
 	head := string(runes[:min(max(caret, 0), len(runes))])
 	at := strings.LastIndex(head, "@")
@@ -65,16 +73,17 @@ func (a *App) pickMention(p mentionPick) {
 	if !ok {
 		return
 	}
-	_, caret := a.composer.Selection()
-	a.composer.SetCaret(caret, caret-len([]rune(query)))
-	a.composer.Insert(p.name + " ")
+	_, caret := a.box().Selection()
+	a.box().SetCaret(caret, caret-len([]rune(query)))
+	a.box().Insert(p.name + " ")
 	if p.id.IsValid() {
 		if a.mentioned == nil {
 			a.mentioned = map[string]discord.UserID{}
 		}
 		a.mentioned[p.name] = p.id
 	}
-	a.focus, a.mentionAt = true, 0
+	a.focus, a.mentionAt = a.editing == 0, 0
+	a.editFocus = a.editing != 0
 }
 
 func (a *App) insertEmoji(text string) {
@@ -101,7 +110,7 @@ func (a *App) insertEmoji(text string) {
 }
 
 func (a *App) mentionNames() map[string]discord.UserID {
-	text, known := a.composer.Text(), map[string]discord.UserID{}
+	text, known := a.box().Text(), map[string]discord.UserID{}
 	if !strings.Contains(text, "@") {
 		return a.mentioned
 	}
@@ -145,7 +154,7 @@ func (a *App) mentionKeys(gtx layout.Context) {
 		return
 	}
 	for {
-		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: key.NameUpArrow}, key.Filter{Focus: &a.composer, Name: key.NameDownArrow}, key.Filter{Focus: &a.composer, Name: key.NameTab}, key.Filter{Focus: &a.composer, Name: key.NameReturn})
+		e, ok := gtx.Event(key.Filter{Focus: a.box(), Name: key.NameUpArrow}, key.Filter{Focus: a.box(), Name: key.NameDownArrow}, key.Filter{Focus: a.box(), Name: key.NameTab}, key.Filter{Focus: a.box(), Name: key.NameReturn})
 		if !ok {
 			return
 		}

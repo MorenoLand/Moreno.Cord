@@ -157,7 +157,9 @@ func (a *App) editLast() {
 
 func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimensions {
 	a.commandKeys(gtx)
-	a.mentionKeys(gtx)
+	if a.editing == 0 {
+		a.mentionKeys(gtx)
+	}
 	a.pasted(gtx)
 	for a.composer.Len() == 0 {
 		e, ok := gtx.Event(key.Filter{Focus: &a.composer, Name: key.NameUpArrow})
@@ -226,7 +228,12 @@ func (a *App) composerView(gtx layout.Context, placeholder string) layout.Dimens
 			)
 		}))
 	}
-	parts = append(parts, layout.Rigid(a.commandView), layout.Rigid(a.mentionView), layout.Rigid(a.attachedBar))
+	parts = append(parts, layout.Rigid(a.commandView), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		if a.editing != 0 {
+			return layout.Dimensions{}
+		}
+		return a.mentionView(gtx)
+	}), layout.Rigid(a.attachedBar))
 	if a.composing || a.launching {
 		parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			record := op.Record(gtx.Ops)
