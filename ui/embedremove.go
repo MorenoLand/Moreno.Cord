@@ -11,7 +11,7 @@ import (
 )
 
 func (a *App) removeEmbeds(gtx layout.Context, m *message, dims layout.Dimensions) {
-	if len(m.Embeds) == 0 || !a.mine(m) && !a.client.Offline().HasPermissions(m.ChannelID, discord.PermissionManageMessages) {
+	if len(m.Embeds) == 0 || m.Content == "" && len(m.Stickers)+len(m.Components) == 0 && a.client.Extra(m.ID) == (client.Extra{}) || !a.mine(m) && !a.client.Offline().HasPermissions(m.ChannelID, discord.PermissionManageMessages) {
 		return
 	}
 	click := a.part("embed/remove/" + m.ID.String())

@@ -614,7 +614,7 @@ func (a *App) embed(gtx layout.Context, m *message, e discord.Embed) layout.Dime
 		call := record.Stop()
 		func() {
 			defer clip.UniformRRect(image.Rectangle{Max: dims.Size}, gtx.Dp(4)).Push(gtx.Ops).Pop()
-			fill(gtx, rgb(0x1d1d21), dims.Size, 0)
+			fill(gtx, rgb(0x242429), dims.Size, 0)
 			fill(gtx, bar, image.Pt(gtx.Dp(4), dims.Size.Y), 0)
 			call.Add(gtx.Ops)
 		}()

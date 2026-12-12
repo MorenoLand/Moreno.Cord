@@ -26,8 +26,8 @@ func rgb(v uint32) color.NRGBA {
 var (
 	railColor, sideColor, chatColor     = rgb(0x121214), rgb(0x1d1d21), rgb(0x1a1a1e)
 	inputColor, hoverColor, activeColor = rgb(0x222327), rgb(0x1f1f23), rgb(0x2c2c31)
-	textColor, mutedColor, brightColor  = rgb(0xdfe0e2), rgb(0x94959c), rgb(0xf2f3f5)
-	accentColor, linkColor, alertColor  = rgb(0x5865f2), rgb(0x479fe0), rgb(0xda3e44)
+	textColor, mutedColor, brightColor  = rgb(0xefeff1), rgb(0x96979e), rgb(0xfbfbfb)
+	accentColor, linkColor, alertColor  = rgb(0x5865f2), rgb(0x4d96ee), rgb(0xda3e44)
 	opColor                             = rgb(0xc9cdfb)
 	borderColor                         = rgb(0x29292d)
 	dividerColor                        = rgb(0x222225)
