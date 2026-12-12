@@ -357,8 +357,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 						gtx.Execute(op.InvalidateCmd{})
 					}
 					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return a.row(gtx, &a.items[i], nested && a.submenu == open, func(gtx layout.Context) layout.Dimensions {
-						return layout.Inset{Top: 1, Bottom: 1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return a.paddedRow(gtx, &a.items[i], nested && a.submenu == open, 0, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min.Y, gtx.Constraints.Max.Y = gtx.Dp(30), gtx.Dp(30)
+						return layout.Inset{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 18, color) }),
 								layout.Rigid(layout.Spacer{Width: 10}.Layout),
