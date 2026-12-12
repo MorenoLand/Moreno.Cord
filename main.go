@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"os"
+	"strings"
 
 	"gioui.org/app"
 
@@ -17,6 +18,20 @@ func main() {
 			log.Fatal(err)
 		}
 		return
+	}
+	link := ""
+	for _, arg := range os.Args[1:] {
+		if strings.HasPrefix(arg, "discord://") {
+			link = arg
+		}
+	}
+	if link != "" && forwardLink(link) {
+		return
+	}
+	registerScheme()
+	go serveLinks()
+	if link != "" {
+		ui.Links <- link
 	}
 	go func() {
 		w := new(app.Window)

@@ -120,6 +120,7 @@ func Run(w *app.Window) error {
 	a.init()
 	a.exitOnClose.Store(loadPrefs().ExitOnClose)
 	a.startTray()
+	a.listenLinks()
 	if token := client.SavedToken(); token != "" {
 		a.connect(token)
 	} else {
