@@ -206,9 +206,9 @@ func (a *App) emojiPopView(gtx layout.Context) layout.Dimensions {
 	local.Constraints = layout.Constraints{Max: size}
 	dims := card(local)
 	call := record.Stop()
-	at := image.Pt(max(min(e.at.X-dims.Size.X/2, size.X-dims.Size.X-gtx.Dp(8)), gtx.Dp(8)), e.at.Y-dims.Size.Y-gtx.Dp(12))
-	if at.Y < gtx.Dp(8) {
-		at.Y = e.at.Y + gtx.Dp(24)
+	at := image.Pt(e.at.X+gtx.Dp(24), max(min(e.at.Y-dims.Size.Y/2, size.Y-dims.Size.Y-gtx.Dp(8)), gtx.Dp(8)))
+	if at.X+dims.Size.X > size.X-gtx.Dp(8) {
+		at.X = max(e.at.X-gtx.Dp(24)-dims.Size.X, gtx.Dp(8))
 	}
 	defer op.Offset(at).Push(gtx.Ops).Pop()
 	call.Add(gtx.Ops)
@@ -263,9 +263,9 @@ func (a *App) unicodePopView(gtx layout.Context, e *emojiInfo, size image.Point,
 		})
 	})
 	call := record.Stop()
-	at := image.Pt(max(min(e.at.X-dims.Size.X/2, size.X-dims.Size.X-gtx.Dp(8)), gtx.Dp(8)), e.at.Y-dims.Size.Y-gtx.Dp(12))
-	if at.Y < gtx.Dp(8) {
-		at.Y = e.at.Y + gtx.Dp(24)
+	at := image.Pt(e.at.X+gtx.Dp(24), max(min(e.at.Y-dims.Size.Y/2, size.Y-dims.Size.Y-gtx.Dp(8)), gtx.Dp(8)))
+	if at.X+dims.Size.X > size.X-gtx.Dp(8) {
+		at.X = max(e.at.X-gtx.Dp(24)-dims.Size.X, gtx.Dp(8))
 	}
 	defer op.Offset(at).Push(gtx.Ops).Pop()
 	call.Add(gtx.Ops)
