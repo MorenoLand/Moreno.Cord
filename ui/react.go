@@ -604,8 +604,11 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 	if flip {
 		x = -attachedDims.Size.X - gtx.Dp(4)
 	}
-	defer op.Offset(image.Pt(x, top)).Push(gtx.Ops).Pop()
+	deferred := op.Record(gtx.Ops)
+	offset := op.Offset(image.Pt(x, top)).Push(gtx.Ops)
 	attachedCall.Add(gtx.Ops)
+	offset.Pop()
+	op.Defer(gtx.Ops, deferred.Stop())
 	return anchoredDims
 }
 
