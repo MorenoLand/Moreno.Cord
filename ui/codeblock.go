@@ -20,18 +20,21 @@ var highlightColors = []uint32{0xe4e4e6, 0x999aa1, 0x73c48b, 0xefa275, 0xff9691,
 
 var titled = regexp.MustCompile(`\b(?:function|def|func|fn|class)\s+([A-Za-z_]\w*)`)
 
-func layers(code, wrapped, lang string) []string {
-	kind := make([]int, len(code))
+func layers(code, wrapped, lang string) ([]string, []uint32) {
+	kind, pattern, colors := make([]int, len(code)), highlight, highlightColors
+	if lang == "gs2" {
+		pattern, colors = gs2, gs2Colors
+	}
 	if lang != "" && lang != "txt" && lang != "text" {
-		for _, m := range highlight.FindAllStringSubmatchIndex(code, -1) {
-			for group := 1; group <= 5; group++ {
+		for _, m := range pattern.FindAllStringSubmatchIndex(code, -1) {
+			for group := 1; group < len(m)/2; group++ {
 				for i := m[group*2]; i >= 0 && i < m[group*2+1]; i++ {
 					kind[i] = group
 				}
 			}
 		}
 	}
-	if lang != "" && lang != "txt" && lang != "text" {
+	if lang != "" && lang != "txt" && lang != "text" && lang != "gs2" {
 		for _, m := range titled.FindAllStringSubmatchIndex(code, -1) {
 			if kind[m[2]] == 0 {
 				for i := m[2]; i < m[3]; i++ {
@@ -40,7 +43,7 @@ func layers(code, wrapped, lang string) []string {
 			}
 		}
 	}
-	out := make([]strings.Builder, len(highlightColors))
+	out := make([]strings.Builder, len(colors))
 	at := 0
 	for _, r := range wrapped {
 		group := 0
@@ -59,7 +62,7 @@ func layers(code, wrapped, lang string) []string {
 	for i := range out {
 		list[i] = out[i].String()
 	}
-	return list
+	return list, colors
 }
 
 func (a *App) codeBlock(gtx layout.Context, size unit.Sp, code, lang string) layout.Dimensions {
@@ -73,13 +76,14 @@ func (a *App) codeBlock(gtx layout.Context, size unit.Sp, code, lang string) lay
 func (a *App) codeText(gtx layout.Context, size unit.Sp, code, lang string) layout.Dimensions {
 	code = strings.ReplaceAll(code, "\t", "    ")
 	var parts []layout.StackChild
-	for i, text := range layers(code, a.wrapCode(gtx, size*7/8, code, gtx.Constraints.Max.X), lang) {
+	layered, colors := layers(code, a.wrapCode(gtx, size*7/8, code, gtx.Constraints.Max.X), lang)
+	for i, text := range layered {
 		if i > 0 && strings.TrimSpace(text) == "" {
 			continue
 		}
 		parts = append(parts, layout.Stacked(func(gtx layout.Context) layout.Dimensions {
 			l := material.Label(a.theme, size*7/8, text)
-			l.Color, l.Font.Typeface = rgb(highlightColors[i]), "Go Mono"
+			l.Color, l.Font.Typeface = rgb(colors[i]), "Go Mono"
 			return l.Layout(gtx)
 		}))
 	}
