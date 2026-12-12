@@ -149,7 +149,7 @@ func Run(w *app.Window) error {
 				gtx.Metric.PxPerSp *= float32(zoom) / 100
 			}
 			stillImages = a.prefs.NoAnimate
-			a.layout(gtx)
+			a.guarded(gtx)
 			a.turn.Unlock()
 			e.Frame(gtx.Ops)
 		}
