@@ -16,7 +16,9 @@ import (
 
 var highlight = regexp.MustCompile(`(//[^\n]*|/\*(?s:.*?)\*/|(?:^|\s)#[^\n]*|--[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\b(\d+(?:\.\d+)?|0x[0-9a-fA-F]+)\b|\b(abstract|and|as|async|await|bool|break|case|catch|chan|class|const|continue|def|default|defer|do|elif|else|end|enum|export|extends|false|final|finally|fn|for|foreach|from|func|function|go|if|impl|import|in|int|interface|let|local|map|match|mod|mut|new|nil|none|not|null|or|package|private|protected|pub|public|range|return|self|static|string|struct|switch|temp|then|this|throw|true|try|type|use|var|void|while|with|yield)\b`)
 
-var highlightColors = []uint32{0xdbdee1, 0x7f848e, 0x98c379, 0xd19a66, 0xc678dd}
+var highlightColors = []uint32{0xffffff, 0x999aa1, 0x96dda9, 0xfcc0a1, 0xffbdb9, 0x9eb0ff}
+
+var titled = regexp.MustCompile(`\b(?:function|def|func|fn|class)\s+([A-Za-z_]\w*)`)
 
 func layers(code, wrapped, lang string) []string {
 	kind := make([]int, len(code))
@@ -25,6 +27,15 @@ func layers(code, wrapped, lang string) []string {
 			for group := 1; group <= 4; group++ {
 				for i := m[group*2]; i >= 0 && i < m[group*2+1]; i++ {
 					kind[i] = group
+				}
+			}
+		}
+	}
+	if lang != "" && lang != "txt" && lang != "text" {
+		for _, m := range titled.FindAllStringSubmatchIndex(code, -1) {
+			if kind[m[2]] == 0 {
+				for i := m[2]; i < m[3]; i++ {
+					kind[i] = 5
 				}
 			}
 		}
@@ -53,9 +64,9 @@ func layers(code, wrapped, lang string) []string {
 
 func (a *App) codeBlock(gtx layout.Context, size unit.Sp, code, lang string) layout.Dimensions {
 	gtx.Constraints.Min = image.Point{X: gtx.Constraints.Max.X}
-	return outlined(gtx, codeColor, 5, func(gtx layout.Context) layout.Dimensions {
+	return outlined(gtx, codeColor, 4, func(gtx layout.Context) layout.Dimensions {
 		gtx.Constraints.Min.X = gtx.Constraints.Max.X
-		return layout.UniformInset(9).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.codeText(gtx, size, code, lang) })
+		return layout.UniformInset(7).Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.codeText(gtx, size, code, lang) })
 	})
 }
 

@@ -51,13 +51,16 @@ func age(t time.Time) string {
 }
 
 func (a *App) chip(gtx layout.Context, c *widget.Clickable, text string, selected bool) layout.Dimensions {
-	bg := activeColor
+	bg := rgb(0x313236)
+	if c != nil {
+		bg = rgb(0x3e3f44)
+	}
 	if selected {
 		bg = accentColor
 	}
 	draw := func(gtx layout.Context) layout.Dimensions {
-		return background(gtx, bg, 12, func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Top: 4, Bottom: 4, Left: 10, Right: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, textColor, font.Medium, 1, text) })
+		return background(gtx, bg, 8, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: 4, Bottom: 4, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, textColor, font.Medium, 1, text) })
 		})
 	}
 	return layout.Inset{Right: 8, Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {

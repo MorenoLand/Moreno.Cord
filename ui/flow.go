@@ -231,15 +231,15 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 				flush()
 			}
 			closeQuote()
-			offset := op.Offset(image.Pt(0, y+gtx.Dp(2))).Push(gtx.Ops)
+			offset := op.Offset(image.Pt(0, y+gtx.Dp(6))).Push(gtx.Ops)
 			local := gtx
 			local.Constraints = layout.Constraints{Max: image.Pt(maxWidth, 1<<20)}
 			dims := a.codeBlock(local, size, t.text, t.lang)
 			offset.Pop()
 			if mark != nil && mark.from.Y < y+dims.Size.Y && mark.to.Y > y {
-				a.pickCode(gtx, size, t.text, y+gtx.Dp(2), dims, mark)
+				a.pickCode(gtx, size, t.text, y+gtx.Dp(6), dims, mark)
 			}
-			y, width = y+dims.Size.Y+gtx.Dp(6), max(width, dims.Size.X)
+			y, width = y+dims.Size.Y, max(width, dims.Size.X)
 			continue
 		}
 		if t.text != "" || t.image != "" || t.icon != "" {
