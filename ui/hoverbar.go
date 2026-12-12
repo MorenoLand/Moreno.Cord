@@ -106,11 +106,16 @@ func (a *App) toolbar(gtx layout.Context, m *message) layout.Dimensions {
 
 func (a *App) floatingBar(gtx layout.Context, m *message, row image.Point) {
 	for {
-		e, ok := gtx.Event(pointer.Filter{Target: &m.actions, Kinds: pointer.Enter | pointer.Leave})
+		e, ok := gtx.Event(pointer.Filter{Target: &m.actions, Kinds: pointer.Enter | pointer.Leave | pointer.Scroll, ScrollY: pointer.ScrollRange{Min: -1 << 20, Max: 1 << 20}})
 		if !ok {
 			break
 		}
-		if e, ok := e.(pointer.Event); ok {
+		if e, ok := e.(pointer.Event); ok && e.Kind == pointer.Scroll {
+			if length := a.list.Position.Length; length > 0 && len(a.messages) > 0 {
+				a.list.ScrollBy(e.Scroll.Y * float32(len(a.messages)) / float32(length))
+				gtx.Execute(op.InvalidateCmd{})
+			}
+		} else if ok {
 			if m.overBar = e.Kind == pointer.Enter; m.overBar {
 				a.barOwner = m.ID
 			}
