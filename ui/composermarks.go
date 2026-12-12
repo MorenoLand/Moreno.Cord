@@ -22,11 +22,25 @@ var (
 
 func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layout.Dimensions {
 	pad, text := gtx.Dp(3), editor.Editor.Text()
-	gutter := 0
-	if strings.HasPrefix(text, "> ") || strings.Contains(text, "\n> ") {
-		gutter = gtx.Dp(14)
+	gutter, lead, tail, quoted, plain := 0, 0, 0, false, false
+	rows := strings.Split(text, "\n")
+	for i, row := range rows {
+		if strings.HasPrefix(row, "> ") {
+			quoted, gutter = true, gtx.Dp(14)
+			if i == 0 {
+				lead = gtx.Dp(4)
+			}
+			if i == len(rows)-1 {
+				tail = gtx.Dp(4)
+			}
+		} else if row != "" {
+			plain = true
+		}
 	}
-	defer op.Offset(image.Pt(gutter, pad)).Push(gtx.Ops).Pop()
+	if quoted && !plain {
+		editor.Color = mutedColor
+	}
+	defer op.Offset(image.Pt(gutter, pad+lead)).Push(gtx.Ops).Pop()
 	record := op.Record(gtx.Ops)
 	inner := gtx
 	inner.Constraints.Max.X -= gutter
@@ -141,6 +155,6 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 		}
 		start += len(line)
 	}
-	dims.Size.X, dims.Size.Y, dims.Baseline = dims.Size.X+gutter, dims.Size.Y+2*pad, dims.Baseline+pad
+	dims.Size.X, dims.Size.Y, dims.Baseline = dims.Size.X+gutter, dims.Size.Y+2*pad+lead+tail, dims.Baseline+pad+lead
 	return dims
 }
