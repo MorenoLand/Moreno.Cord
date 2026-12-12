@@ -14,9 +14,9 @@ import (
 	"gioui.org/widget/material"
 )
 
-var highlight = regexp.MustCompile(`(//[^\n]*|/\*(?s:.*?)\*/|(?:^|\s)#[^\n]*|--[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\b(\d+(?:\.\d+)?|0x[0-9a-fA-F]+)\b|\b(abstract|and|as|async|await|bool|break|case|catch|chan|class|const|continue|def|default|defer|do|elif|else|end|enum|export|extends|false|final|finally|fn|for|foreach|from|func|function|go|if|impl|import|in|int|interface|let|local|map|match|mod|mut|new|nil|none|not|null|or|package|private|protected|pub|public|range|return|self|static|string|struct|switch|temp|then|this|throw|true|try|type|use|var|void|while|with|yield)\b`)
+var highlight = regexp.MustCompile(`(//[^\n]*|/\*(?s:.*?)\*/|(?:^|\s)#[^\n]*|--[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\b(\d+(?:\.\d+)?|0x[0-9a-fA-F]+)\b|\b(abstract|and|as|async|await|bool|break|case|catch|chan|class|const|continue|def|default|defer|do|elif|else|end|enum|export|extends|false|final|finally|fn|for|foreach|from|func|function|go|if|impl|import|in|int|interface|let|local|map|match|mod|mut|new|nil|none|not|null|or|package|private|protected|pub|public|range|return|self|static|string|struct|switch|temp|then|this|throw|true|try|type|use|var|void|while|with|yield)\b|([-+*/%=<>!&|^~]+)`)
 
-var highlightColors = []uint32{0xffffff, 0x999aa1, 0x96dda9, 0xfcc0a1, 0xffbdb9, 0x9eb0ff}
+var highlightColors = []uint32{0xe4e4e6, 0x999aa1, 0x73c48b, 0xefa275, 0xff9691, 0xffaba6, 0x9db0ff}
 
 var titled = regexp.MustCompile(`\b(?:function|def|func|fn|class)\s+([A-Za-z_]\w*)`)
 
@@ -24,7 +24,7 @@ func layers(code, wrapped, lang string) []string {
 	kind := make([]int, len(code))
 	if lang != "" && lang != "txt" && lang != "text" {
 		for _, m := range highlight.FindAllStringSubmatchIndex(code, -1) {
-			for group := 1; group <= 4; group++ {
+			for group := 1; group <= 5; group++ {
 				for i := m[group*2]; i >= 0 && i < m[group*2+1]; i++ {
 					kind[i] = group
 				}
@@ -35,7 +35,7 @@ func layers(code, wrapped, lang string) []string {
 		for _, m := range titled.FindAllStringSubmatchIndex(code, -1) {
 			if kind[m[2]] == 0 {
 				for i := m[2]; i < m[3]; i++ {
-					kind[i] = 5
+					kind[i] = 6
 				}
 			}
 		}
@@ -86,7 +86,7 @@ func (a *App) codeText(gtx layout.Context, size unit.Sp, code, lang string) layo
 	return layout.Stack{}.Layout(gtx, parts...)
 }
 
-var codeEdge = color.NRGBA{R: 88, G: 101, B: 242, A: 16}
+var codeEdge = color.NRGBA{R: 0x37, G: 0x38, B: 0x45, A: 255}
 
 func outlined(gtx layout.Context, c color.NRGBA, radius int, w layout.Widget) layout.Dimensions {
 	return background(gtx, c, unit.Dp(radius), func(gtx layout.Context) layout.Dimensions {

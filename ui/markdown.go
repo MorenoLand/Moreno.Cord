@@ -18,7 +18,7 @@ import (
 const spoilerLink = "spoiler:"
 
 var (
-	codeColor, spoilerColor, mentionColor = color.NRGBA{R: 88, G: 101, B: 242, A: 7}, rgb(0x45464d), rgb(0x2e3159)
+	codeColor, spoilerColor, mentionColor = rgb(0x1f202f), rgb(0x474851), rgb(0x2e3159)
 	entity                                = regexp.MustCompile(`^<(?:(a?):\w+:(\d+)|@!?(\d+)|@&(\d+)|#(\d+)|t:(-?\d+)(?::([tTdDfFR]))?|/([^:>]+):\d+|(https?://[^\s>]+)|id:(home|browse|customize|guide|linked-roles))>`)
 	masked                                = regexp.MustCompile(`^\[((?:[^\[\]]|\[[^\]]*\])+)\]\(<?(https?://(?:[^\s<>()]|\([^\s<>()]*\))+)>?(?:\s+"[^"]*")?\)`)
 	link                                  = regexp.MustCompile(`^https?://[^\s<]+`)
@@ -170,7 +170,7 @@ func (p *parser) emit(text string, s style) {
 			out.font.Style = font.Italic
 		}
 		if s.small || s.quote {
-			out.color = mutedColor
+			out.color = rgb(0xabacb2)
 		}
 		if s.url != "" {
 			out.color = linkColor

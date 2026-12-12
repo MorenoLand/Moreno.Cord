@@ -38,7 +38,7 @@ func (a *App) composerText(gtx layout.Context, editor material.EditorStyle) layo
 		}
 	}
 	if quoted && !plain {
-		editor.Color = mutedColor
+		editor.Color = rgb(0xabacb2)
 	}
 	defer op.Offset(image.Pt(gutter, pad+lead)).Push(gtx.Ops).Pop()
 	record := op.Record(gtx.Ops)
