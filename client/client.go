@@ -288,6 +288,16 @@ func (c *Client) DirectChannels() ([]Channel, error) {
 	if err != nil {
 		return nil, err
 	}
+	slices.SortFunc(all, func(x, y discord.Channel) int {
+		kx, ky := max(x.LastMessageID, discord.MessageID(x.ID)), max(y.LastMessageID, discord.MessageID(y.ID))
+		switch {
+		case kx > ky:
+			return -1
+		case kx < ky:
+			return 1
+		}
+		return 0
+	})
 	list := make([]Channel, 0, len(all))
 	for _, ch := range all {
 		names := make([]string, len(ch.DMRecipients))
