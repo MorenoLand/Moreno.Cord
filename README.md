@@ -5,7 +5,7 @@ This is a native Discord desktop client for Windows with its own renderer instea
 - Low memory use and fast startup.
 - Frameless window with the familiar layout: server rail, channels, chat and member list.
 - Markdown, code blocks, spoilers, embeds, reactions, emoji, stickers and GIFs.
-- Log in by scanning a QR code or on discord.com; the token is kept in the Windows credential store.
+- Log in with email and password or by scanning a QR code; the token is kept in the Windows credential store.
 
 ## Build
 
