@@ -68,4 +68,4 @@ func glyph(gtx layout.Context, name string, size unit.Dp, c color.NRGBA) layout.
 	return layout.Dimensions{Size: area}
 }
 
-var menuColor, menuEdge, menuLine = rgb(0x2b2c31), rgb(0x3b3c43), rgb(0x46474f)
+var menuColor, menuEdge, menuLine = rgb(0x28282d), rgb(0x36363b), rgb(0x36363b)

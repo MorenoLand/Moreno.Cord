@@ -313,7 +313,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			return layout.UniformInset(1).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return background(gtx, menuColor, 7, func(gtx layout.Context) layout.Dimensions {
-					return layout.UniformInset(7).Layout(gtx, w)
+					return layout.Inset{Top: 7, Bottom: 7}.Layout(gtx, w)
 				})
 			})
 		})
@@ -373,7 +373,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			}
 			line := func() {
 				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: 12, Right: 12, Top: 5, Bottom: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Left: 16, Right: 16, Top: 7, Bottom: 7}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 						size := image.Pt(gtx.Constraints.Max.X, 1)
 						fill(gtx, menuLine, size, 0)
 						return layout.Dimensions{Size: size}
@@ -552,7 +552,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				}))
 			}
 			rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Left: 8, Right: 8, Top: 5, Bottom: 5}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Left: 16, Right: 16, Top: 7, Bottom: 7}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					size := image.Pt(gtx.Constraints.Max.X, 1)
 					fill(gtx, menuLine, size, 0)
 					return layout.Dimensions{Size: size}
