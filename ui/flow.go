@@ -261,7 +261,7 @@ func (a *App) flow(gtx layout.Context, size unit.Sp, picture unit.Dp, maxLines i
 			if mark != nil && mark.from.Y < y+dims.Size.Y && mark.to.Y > y {
 				a.pickCode(gtx, size, t.text, y+gtx.Dp(6), dims, mark)
 			}
-			y, width = y+dims.Size.Y, max(width, dims.Size.X)
+			y, width = y+gtx.Dp(6)+dims.Size.Y, max(width, dims.Size.X)
 			continue
 		}
 		if t.text != "" || t.image != "" || t.icon != "" {
