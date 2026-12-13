@@ -34,3 +34,11 @@ func RoleIconURL(r discord.Role) string {
 	}
 	return cdn + "role-icons/" + r.ID.String() + "/" + string(r.Icon) + ".png?size=64"
 }
+
+func (c *Client) DuplicateRole(guild discord.GuildID, r discord.Role) error {
+	return c.FastRequest("POST", api.EndpointGuilds+guild.String()+"/roles", httputil.WithJSONBody(map[string]any{"name": r.Name, "color": int(r.Color), "hoist": r.Hoist, "mentionable": r.Mentionable, "permissions": strconv.FormatUint(uint64(r.Permissions), 10)}))
+}
+
+func (c *Client) DeleteRole(guild discord.GuildID, role discord.RoleID) error {
+	return c.FastRequest("DELETE", api.EndpointGuilds+guild.String()+"/roles/"+role.String())
+}

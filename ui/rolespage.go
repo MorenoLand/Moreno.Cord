@@ -10,6 +10,7 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -31,6 +32,8 @@ type roleState struct {
 	roleSearch, permSearch, roleName, memberSearch widget.Editor
 	roleNav                                        widget.List
 	roleBar                                        layout.Widget
+	roleHex                                        widget.Editor
+	roleHexOpen                                    bool
 	draft                                          roleDraft
 }
 
@@ -175,8 +178,12 @@ func (a *App) rolesPage(gtx layout.Context, guild discord.GuildID, add func(layo
 		)
 	})
 	gap(8)
+	help := a.part("roles/help")
+	if help.Clicked(gtx) {
+		openURL("https://support.discord.com/hc/articles/206029707")
+	}
 	add(func(gtx layout.Context) layout.Dimensions {
-		return a.label(gtx, 13, mutedColor, font.Normal, 3, "Members use the color of the highest role they have on this list. Drag roles to reorder them.")
+		return a.flow(gtx, 13, 14, 0, []span{{text: "Members use the color of the highest role they have on this list. Drag roles to reorder them. ", color: textColor, system: true}, {text: "Need help with permissions?", url: "https://support.discord.com/hc/articles/206029707", color: linkColor, system: true}}, map[int]*widget.Clickable{1: help}, openURL)
 	})
 	gap(24)
 	query, all := strings.ToLower(a.roleSearch.Text()), a.rolesSorted(guild)
@@ -190,15 +197,18 @@ func (a *App) rolesPage(gtx layout.Context, guild discord.GuildID, add func(layo
 				gtx.Constraints.Min.X = gtx.Dp(130)
 				return a.label(gtx, 14, textColor, font.Bold, 1, "Members")
 			}),
-			layout.Rigid(layout.Spacer{Width: 100}.Layout),
+			layout.Rigid(layout.Spacer{Width: 108}.Layout),
 		)
 	})
 	gap(8)
 	add(rule)
 	for _, r := range roles {
-		row, edit := a.part("roles/row/"+r.ID.String()), a.part("roles/edit/"+r.ID.String())
+		row, edit, more := a.part("roles/row/"+r.ID.String()), a.part("roles/edit/"+r.ID.String()), a.part("roles/more/"+r.ID.String())
 		if row.Clicked(gtx) || edit.Clicked(gtx) {
 			a.openRole(r)
+		}
+		if more.Clicked(gtx) {
+			a.menu, a.menuAt = &target{role: r.ID}, a.mouse
 		}
 		add(func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -233,6 +243,8 @@ func (a *App) rolesPage(gtx layout.Context, guild discord.GuildID, add func(layo
 								)
 							}),
 							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.editButton(gtx, edit, "PencilIcon") }),
+							layout.Rigid(layout.Spacer{Width: 8}.Layout),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.editButton(gtx, more, "MoreHorizontalIcon") }),
 						)
 					})
 				}),
@@ -257,10 +269,19 @@ func (a *App) roleEditor(gtx layout.Context, guild discord.GuildID, add func(lay
 		}
 	}
 	count := max(a.roleCounts[role.ID], len(holders))
-	tabs := []string{"Display", "Permissions", "Manage Members (" + strconv.Itoa(count) + ")"}
-	keys := []string{"Display", "Permissions", "Members"}
+	tabs := []string{"Display", "Permissions", "Links", "Manage Members (" + strconv.Itoa(count) + ")"}
+	keys := []string{"Display", "Permissions", "Links", "Members"}
+	more := a.part("roles/editmore")
+	if more.Clicked(gtx) {
+		a.menu, a.menuAt = &target{role: role.ID}, a.mouse
+	}
 	add(func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{}.Layout(gtx, layout.Rigid(a.text(20, true, "Edit Role — "+role.Name)))
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, a.text(20, true, "Edit Role — "+role.Name)),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return clickable(gtx, more, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "MoreHorizontalIcon", 24, textColor) })
+			}),
+		)
 	})
 	gap(16)
 	add(func(gtx layout.Context) layout.Dimensions {
@@ -299,6 +320,10 @@ func (a *App) roleEditor(gtx layout.Context, guild discord.GuildID, add func(lay
 	switch a.roleTab {
 	case "Permissions":
 		a.rolePermissions(gtx, add, gap)
+	case "Links":
+		add(func(gtx layout.Context) layout.Dimensions {
+			return a.label(gtx, 14, textColor, font.Normal, 4, "Linking a connection or app requires members to connect their accounts before being added to the role.")
+		})
 	case "Members":
 		a.roleMembers(gtx, guild, role, holders, add, gap)
 	default:
@@ -316,6 +341,42 @@ func (a *App) roleDisplay(gtx layout.Context, guild discord.GuildID, role *disco
 	})
 	gap(16)
 	add(rule)
+	gap(16)
+	add(a.roleStyles(gtx, *role))
+	gap(12)
+	boost := a.part("roles/unlock")
+	if boost.Clicked(gtx) {
+		a.settingsGuild = 0
+		a.openBoosts()
+	}
+	add(func(gtx layout.Context) layout.Dimensions {
+		return background(gtx, rgb(0x222226), 8, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 14, brightColor, font.Bold, 2, "Make certain roles magical")
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return a.label(gtx, 12, mutedColor, font.Normal, 2, "Unlock new role styles with Boosting.")
+							}),
+						)
+					}),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return clickable(gtx, boost, func(gtx layout.Context) layout.Dimensions {
+							return background(gtx, rgb(0xffffff), 8, func(gtx layout.Context) layout.Dimensions {
+								return layout.Inset{Top: 10, Bottom: 10, Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return a.label(gtx, 14, rgb(0x060607), font.Medium, 1, "Unlock with Boosting")
+								})
+							})
+						})
+					}),
+				)
+			})
+		})
+	})
 	gap(16)
 	add(a.text(14, true, "Role color"))
 	gap(4)
@@ -341,8 +402,54 @@ func (a *App) roleDisplay(gtx layout.Context, guild discord.GuildID, role *disco
 			})
 		})
 	}
+	hexClick := a.part("roles/hexopen")
+	if hexClick.Clicked(gtx) {
+		a.roleHexOpen = !a.roleHexOpen
+		a.roleHex.SetText(strconv.FormatUint(uint64(a.draft.color), 16))
+	}
+	if a.roleHexOpen {
+		if v, err := strconv.ParseUint(strings.TrimPrefix(a.roleHex.Text(), "#"), 16, 32); err == nil && v <= 0xffffff && discord.Color(v) != a.draft.color {
+			a.draft.color = discord.Color(v)
+		}
+	}
 	add(func(gtx layout.Context) layout.Dimensions {
-		row := []layout.FlexChild{swatch("default", 0x99aab5, a.draft.color == 0, func() { a.draft.color = 0 })}
+		custom := rgb(uint32(a.draft.color))
+		if a.draft.color == 0 {
+			custom = rgb(0x99aab5)
+		}
+		big := func(col color.NRGBA, click *widget.Clickable, pencil bool) layout.FlexChild {
+			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Inset{Right: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+						size := image.Pt(gtx.Dp(62), gtx.Dp(48))
+						fill(gtx, col, size, 4)
+						if pencil {
+							off := op.Offset(image.Pt(size.X-gtx.Dp(22), gtx.Dp(4))).Push(gtx.Ops)
+							glyph(gtx, "PencilIcon", 14, brightColor)
+							off.Pop()
+						}
+						return layout.Dimensions{Size: size}
+					})
+				})
+			})
+		}
+		reset := a.part("roles/color/default")
+		if reset.Clicked(gtx) {
+			a.draft.color = 0
+		}
+		return layout.Flex{}.Layout(gtx, big(rgb(0x99aab5), reset, false), big(custom, hexClick, true))
+	})
+	add(func(gtx layout.Context) layout.Dimensions {
+		if !a.roleHexOpen {
+			return layout.Dimensions{}
+		}
+		a.roleHex.SingleLine = true
+		return layout.Inset{Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return a.field(gtx, material.Editor(a.theme, &a.roleHex, "RRGGBB"))
+		})
+	})
+	add(func(gtx layout.Context) layout.Dimensions {
+		row := []layout.FlexChild{}
 		for _, p := range rolePalette[:10] {
 			row = append(row, swatch(strconv.FormatUint(uint64(p), 16), p, uint32(a.draft.color) == p, func() { a.draft.color = discord.Color(p) }))
 		}
@@ -408,6 +515,8 @@ func (a *App) roleDisplay(gtx layout.Context, guild discord.GuildID, role *disco
 			}),
 		)
 	})
+	gap(16)
+	add(a.rolePreview(*role))
 	gap(24)
 	add(rule)
 	gap(16)
@@ -482,7 +591,15 @@ func (a *App) roleMembers(gtx layout.Context, guild discord.GuildID, role *disco
 		remove := a.part("roles/member/" + m.User.ID.String())
 		if remove.Clicked(gtx) {
 			uid, rid := m.User.ID, role.ID
-			a.async(func() error { return c.SetRole(guild, uid, rid, false) })
+			confirm := func() { a.async(func() error { return c.SetRole(guild, uid, rid, false) }) }
+			if a.shift {
+				confirm()
+			} else {
+				a.post(func() {
+					a.dialog("Remove member", []client.Component{{Type: 10, Content: "Remove " + name + " from role " + role.Name + "?\n\nHold shift when removing members to skip this modal."}}, func(map[string]string) { confirm() })
+					a.submitText = "Remove"
+				})
+			}
 		}
 		add(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 8, Bottom: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -628,3 +745,118 @@ func (a *App) roleColumn(gtx layout.Context, guild discord.GuildID) layout.Dimen
 }
 
 var _ unit.Dp
+
+func (a *App) roleName2(r discord.Role) color.NRGBA {
+	if r.Color == 0 {
+		return rgb(0x99aab5)
+	}
+	return rgb(uint32(r.Color))
+}
+
+func (a *App) roleStyles(gtx layout.Context, r discord.Role) layout.Widget {
+	url := ""
+	if me, err := a.client.Cabinet.Me(); err == nil {
+		url = client.AvatarURL(*me)
+	}
+	card := func(name string, on bool) layout.FlexChild {
+		return layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				edge := rgb(0x2e2e33)
+				if on {
+					edge = rgb(0x5966f2)
+				}
+				return framed(gtx, edge, rgb(0x1a1a1e), func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										return layout.Inset{Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, url, "W", 32, 16) })
+									}),
+									layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+										col := a.roleName2(r)
+										if !on {
+											col.A = 110
+										}
+										return a.label(gtx, 14, col, font.Medium, 2, "Wumpus "+r.UnicodeEmoji+"\nrocks are really old")
+									}),
+								)
+							})
+						}),
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return background(gtx, rgb(0x222226), 0, func(gtx layout.Context) layout.Dimensions {
+								gtx.Constraints.Min.X = gtx.Constraints.Max.X
+								return layout.Inset{Top: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 12, textColor, font.Medium, 1, name) })
+								})
+							})
+						}),
+					)
+				})
+			})
+		})
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(a.text(14, true, "Role Style")),
+			layout.Rigid(layout.Spacer{Height: 8}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{}.Layout(gtx, card("Solid", true), card("Gradient", false), card("Holographic", false))
+			}),
+		)
+	}
+}
+
+func (a *App) rolePreview(r discord.Role) layout.Widget {
+	url, name := "", "Wumpus"
+	if me, err := a.client.Cabinet.Me(); err == nil {
+		url = client.AvatarURL(*me)
+	}
+	themes := []struct{ bg, text, time color.NRGBA }{
+		{rgb(0x2b2b30), rgb(0xefeff1), rgb(0x96979e)},
+		{rgb(0x1a1a1e), rgb(0xefeff1), rgb(0x96979e)},
+		{rgb(0x000000), rgb(0xefeff1), rgb(0x96979e)},
+		{rgb(0xffffff), rgb(0x060607), rgb(0x5b5d66)},
+	}
+	return func(gtx layout.Context) layout.Dimensions {
+		rows := make([]layout.FlexChild, 0, len(themes))
+		for _, th := range themes {
+			rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return background(gtx, th.bg, 0, func(gtx layout.Context) layout.Dimensions {
+					gtx.Constraints.Min.X = gtx.Constraints.Max.X
+					return layout.UniformInset(16).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return layout.Inset{Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, url, "W", 40, 20) })
+							}),
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+											layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+												return a.label(gtx, 16, a.roleName2(r), font.Medium, 1, name+" "+r.UnicodeEmoji)
+											}),
+											layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+												return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+													return a.label(gtx, 12, th.time, font.Normal, 1, "6:57 AM")
+												})
+											}),
+										)
+									}),
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+										return a.label(gtx, 16, th.text, font.Normal, 1, "rocks are really old")
+									}),
+								)
+							}),
+						)
+					})
+				})
+			}))
+		}
+		return framed(gtx, menuEdge, rgb(0x1a1a1e), func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+		})
+	}
+}

@@ -35,6 +35,7 @@ type target struct {
 	more     bool
 	friend   discord.UserID
 	image    string
+	role     discord.RoleID
 	tabID    int
 }
 
@@ -143,6 +144,9 @@ func (a *App) contextView(gtx layout.Context) layout.Dimensions {
 	}
 	if t.image != "" {
 		return a.imageMenuView(gtx, t)
+	}
+	if t.role != 0 {
+		return a.roleMenuView(gtx, t)
 	}
 	if t.text {
 		return a.textMenuView(gtx)
