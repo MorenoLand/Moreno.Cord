@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"io"
 	"regexp"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 	"github.com/diamondburned/arikawa/v3/discord"
 	"morenocord/client"
@@ -120,67 +122,31 @@ func (a *App) expressionPage(gtx layout.Context, guild discord.GuildID, g *disco
 		})
 		gap(16)
 		add(rule)
-		gap(28)
-		add(a.text(20, true, "Emoji"))
-		gap(4)
-		add(func(gtx layout.Context) layout.Dimensions {
-			return a.label(gtx, 12, mutedColor, font.Normal, 1, strconv.Itoa(max(limit-len(a.expr), 0))+" slots available")
-		})
-		gap(16)
-		add(func(gtx layout.Context) layout.Dimensions {
-			return framed(gtx, menuEdge, rgb(0x222226), func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				rows := []layout.FlexChild{layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return background(gtx, rgb(0x242429), 0, func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min.X = gtx.Constraints.Max.X
-						return layout.Inset{Top: 10, Bottom: 10, Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return layout.Flex{}.Layout(gtx,
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									gtx.Constraints.Min.X = gtx.Dp(50)
-									return a.label(gtx, 14, brightColor, font.Bold, 1, "Image")
-								}),
-								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, brightColor, font.Bold, 1, "Name") }),
-								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-									return a.label(gtx, 14, brightColor, font.Bold, 1, "Uploaded By")
-								}),
-							)
-						})
-					})
-				})}
-				for i, e := range a.expr {
-					row := a.part("expr/row/" + e.ID)
-					rows = append(rows, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min.X = gtx.Constraints.Max.X
-						return layout.Inset{Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-							return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									return layout.Inset{Top: 16, Bottom: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-										return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-											layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-												return layout.Inset{Right: 18}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, e.Image, "", 32, 4) })
-											}),
-											layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-												return a.label(gtx, 14, textColor, font.Normal, 1, ":"+e.Name+":")
-											}),
-											layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return user(gtx, e) }),
-											layout.Rigid(remove(e, row.Hovered)),
-										)
-									})
-								}),
-								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-									if i == len(a.expr)-1 {
-										return layout.Dimensions{}
-									}
-									return rule(gtx)
-								}),
-							)
-						})
-					}))
-				}
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+		var still, moving []client.Expression
+		for _, e := range a.expr {
+			if e.Animated {
+				moving = append(moving, e)
+			} else {
+				still = append(still, e)
+			}
+		}
+		for i, set := range []struct {
+			title string
+			list  []client.Expression
+		}{{"Emoji", still}, {"Animated Emoji", moving}} {
+			if i == 1 && len(set.list) == 0 {
+				continue
+			}
+			gap(28)
+			add(a.text(20, true, set.title))
+			gap(4)
+			add(func(gtx layout.Context) layout.Dimensions {
+				return a.label(gtx, 12, mutedColor, font.Normal, 1, strconv.Itoa(max(limit-len(set.list), 0))+" slots available")
 			})
-		})
+			gap(16)
+			a.expressionTable(gtx, guild, set.list, add, user)
+		}
+		gap(40)
 	case "Stickers":
 		free := [4]int{5, 15, 30, 60}[min(int(g.NitroBoost), 3)]
 		add(a.text(16, true, "Upload Instructions"))
@@ -295,3 +261,132 @@ func (a *App) expressionPage(gtx layout.Context, guild discord.GuildID, g *disco
 }
 
 var _ = widget.Clickable{}
+
+func (a *App) tableRow(gtx layout.Context, top, bottom bool, w layout.Widget) layout.Dimensions {
+	return background(gtx, menuEdge, 0, func(gtx layout.Context) layout.Dimensions {
+		gtx.Constraints.Min.X = gtx.Constraints.Max.X
+		in := layout.Inset{Left: 1, Right: 1}
+		if top {
+			in.Top = 1
+		}
+		if bottom {
+			in.Bottom = 1
+		}
+		return in.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return background(gtx, rgb(0x222226), 0, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return w(gtx)
+			})
+		})
+	})
+}
+
+func (a *App) rowButton(gtx layout.Context, click *widget.Clickable, name, tip string, danger bool) layout.Dimensions {
+	size := image.Pt(gtx.Dp(32), gtx.Dp(32))
+	dims := clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
+		bg, ic := rgb(0x2e2e33), textColor
+		if click.Hovered() {
+			bg = rgb(0x3a3a40)
+			if danger {
+				ic = alertColor
+			}
+		}
+		fill(gtx, bg, size, 6)
+		defer op.Offset(image.Pt(gtx.Dp(8), gtx.Dp(8))).Push(gtx.Ops).Pop()
+		glyph(gtx, name, 16, ic)
+		return layout.Dimensions{Size: size}
+	})
+	a.tip(gtx, click, size, tip, true)
+	return dims
+}
+
+func (a *App) expressionTable(gtx layout.Context, guild discord.GuildID, list []client.Expression, add func(layout.Widget), user func(layout.Context, client.Expression) layout.Dimensions) {
+	c := a.client
+	add(func(gtx layout.Context) layout.Dimensions {
+		return a.tableRow(gtx, true, len(list) == 0, func(gtx layout.Context) layout.Dimensions {
+			return background(gtx, rgb(0x242429), 0, func(gtx layout.Context) layout.Dimensions {
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return layout.Inset{Top: 10, Bottom: 10, Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{}.Layout(gtx,
+						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min.X = gtx.Dp(50)
+							return a.label(gtx, 14, brightColor, font.Bold, 1, "Image")
+						}),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, brightColor, font.Bold, 1, "Name") }),
+						layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+							return a.label(gtx, 14, brightColor, font.Bold, 1, "Uploaded By")
+						}),
+					)
+				})
+			})
+		})
+	})
+	for i, e := range list {
+		row, edit, del := a.part("expr/row/"+e.ID), a.part("expr/edit/"+e.ID), a.part("expr/del/"+e.ID)
+		if edit.Clicked(gtx) {
+			a.openEditEmoji(guild, e)
+		}
+		if del.Clicked(gtx) {
+			id := e.ID
+			a.async(func() error {
+				err := c.DeleteExpression(guild, "Emoji", id)
+				a.post(a.loadExpressions)
+				return err
+			})
+		}
+		last := i == len(list)-1
+		add(func(gtx layout.Context) layout.Dimensions {
+			return a.tableRow(gtx, false, last, func(gtx layout.Context) layout.Dimensions {
+				return row.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					hover := row.Hovered() || edit.Hovered() || del.Hovered()
+					bg := color.NRGBA{}
+					if hover {
+						bg = rgb(0x2b2b30)
+					}
+					return background(gtx, bg, 0, func(gtx layout.Context) layout.Dimensions {
+						gtx.Constraints.Min.X = gtx.Constraints.Max.X
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								return layout.Inset{Top: 16, Bottom: 16, Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											return layout.Inset{Right: 18}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.avatar(gtx, e.Image, "", 32, 4) })
+										}),
+										layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+											return a.label(gtx, 14, textColor, font.Normal, 1, ":"+e.Name+":")
+										}),
+										layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return user(gtx, e) }),
+										layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+											if !hover {
+												return layout.Dimensions{Size: image.Pt(gtx.Dp(72), gtx.Dp(32))}
+											}
+											return layout.Flex{}.Layout(gtx,
+												layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+													return a.rowButton(gtx, edit, "PencilIcon", "Edit Emoji", false)
+												}),
+												layout.Rigid(layout.Spacer{Width: 8}.Layout),
+												layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+													return a.rowButton(gtx, del, "TrashIcon", "Delete Emoji", true)
+												}),
+											)
+										}),
+									)
+								})
+							}),
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								if last {
+									return layout.Dimensions{}
+								}
+								return layout.Inset{Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+									s := image.Pt(gtx.Constraints.Max.X, 1)
+									fill(gtx, menuEdge, s, 0)
+									return layout.Dimensions{Size: s}
+								})
+							}),
+						)
+					})
+				})
+			})
+		})
+	}
+}

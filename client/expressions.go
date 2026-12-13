@@ -12,7 +12,10 @@ import (
 	"github.com/diamondburned/arikawa/v3/utils/httputil"
 )
 
-type Expression struct{ ID, Name, Image, User, UserImage string }
+type Expression struct {
+	ID, Name, Image, User, UserImage string
+	Animated                         bool
+}
 
 func (c *Client) Expressions(id discord.GuildID, page string) (list []Expression, err error) {
 	base := api.EndpointGuilds + id.String()
@@ -47,7 +50,7 @@ func (c *Client) Expressions(id discord.GuildID, page string) (list []Expression
 		return
 	}
 	for _, r := range raw {
-		e := Expression{ID: r.ID, Name: r.Name}
+		e := Expression{ID: r.ID, Name: r.Name, Animated: r.Animated}
 		switch {
 		case page == "Emoji" && r.Animated:
 			e.Image = "https://cdn.discordapp.com/emojis/" + r.ID + ".gif?size=64"
@@ -95,4 +98,8 @@ func (c *Client) UploadSound(guild discord.GuildID, name string, data []byte) er
 
 func (c *Client) DeleteExpression(guild discord.GuildID, page, id string) error {
 	return c.FastRequest("DELETE", api.EndpointGuilds+guild.String()+map[string]string{"Emoji": "/emojis/", "Stickers": "/stickers/", "Soundboard": "/soundboard-sounds/"}[page]+id)
+}
+
+func (c *Client) RenameEmoji(guild discord.GuildID, id, name string) error {
+	return c.FastRequest("PATCH", api.EndpointGuilds+guild.String()+"/emojis/"+id, httputil.WithJSONBody(map[string]any{"name": name}))
 }
