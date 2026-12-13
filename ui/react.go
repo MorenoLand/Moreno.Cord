@@ -371,7 +371,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, name, 18, color) }),
 								layout.Rigid(layout.Spacer{Width: 10}.Layout),
-								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, color, font.Medium, 1, text) }),
+								layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.menuLabel(gtx, color, text) }),
 								layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 									if i == menuOpenMedia {
 										return glyph(gtx, "LinkExternalSmallIcon", 18, color)
@@ -539,7 +539,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 						list.parts = append(list.parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							gtx.Constraints.Min.X = gtx.Constraints.Max.X
 							return a.row(gtx, click, false, func(gtx layout.Context) layout.Dimensions {
-								return a.label(gtx, 14, textColor, font.Medium, 1, label)
+								return a.menuLabel(gtx, textColor, label)
 							})
 						}))
 					}

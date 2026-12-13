@@ -280,7 +280,7 @@ func (a *App) audioMenuView(gtx layout.Context) layout.Dimensions {
 		choices = append(choices, row(click, func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					return a.label(gtx, 14, textColor, font.Medium, 1, label)
+					return a.menuLabel(gtx, textColor, label)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = image.Point{}

@@ -112,7 +112,7 @@ func (a *App) guildMenuView(gtx layout.Context, t target) layout.Dimensions {
 						if sub != "" {
 							return a.twoLines(gtx, label, sub, color)
 						}
-						return a.label(gtx, 14, color, font.Medium, 1, label)
+						return a.menuLabel(gtx, color, label)
 					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						gtx.Constraints.Min = image.Point{}

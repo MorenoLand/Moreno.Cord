@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 
-	"gioui.org/font"
 	"gioui.org/io/clipboard"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -61,7 +60,7 @@ func (a *App) viewerMenuView(gtx layout.Context, size image.Point) layout.Dimens
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, icon, 18, textColor) }),
 					layout.Rigid(layout.Spacer{Width: 10}.Layout),
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return a.label(gtx, 14, textColor, font.Medium, 1, label)
+						return a.menuLabel(gtx, textColor, label)
 					}),
 				)
 			})

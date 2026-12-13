@@ -98,7 +98,7 @@ func (m *menuList) row(gtx layout.Context, key, label, sub, mark string, danger 
 					if sub != "" {
 						return a.twoLines(gtx, label, sub, color)
 					}
-					return a.label(gtx, 14, color, font.Medium, 1, label)
+					return a.menuLabel(gtx, color, label)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min = image.Point{}
@@ -244,4 +244,8 @@ func (a *App) flyout(gtx layout.Context, size image.Point, main, side []layout.F
 	}
 	defer op.Offset(image.Pt(x, max(min(at.Y+int(float32(dims.Size.Y)*drop), size.Y-sideDims.Size.Y), 0))).Push(gtx.Ops).Pop()
 	sideCall.Add(gtx.Ops)
+}
+
+func (a *App) menuLabel(gtx layout.Context, c color.NRGBA, text string) layout.Dimensions {
+	return layout.Inset{Top: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, c, font.Medium, 1, text) })
 }
