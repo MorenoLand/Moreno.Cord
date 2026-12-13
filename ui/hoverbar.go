@@ -57,7 +57,7 @@ func (a *App) toolbar(gtx layout.Context, m *message) layout.Dimensions {
 		})
 		extra("unread", "ChatMarkUnreadIcon", "Mark Unread", func() { a.async(func() error { return c.MarkUnread(channel, id) }) })
 		if !m.GuildID.IsValid() || a.manages(m) {
-			extra("pin", "PinIcon", "Pin Message", func() { a.async(func() error { return c.PinMessage(channel, id, "") }) })
+			extra("pin", "PinIcon", "Pin Message", func() { a.requestPin(m) })
 		}
 	}
 	picks := a.reactionPicks()

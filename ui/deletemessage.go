@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"slices"
 
 	"gioui.org/font"
@@ -15,6 +16,7 @@ import (
 
 type deletePrompt struct {
 	doomed *message
+	pinning bool
 	shift  bool
 }
 
@@ -50,23 +52,33 @@ func (a *App) requestDelete(m *message) {
 	a.deleteNow(m)
 }
 
+func (a *App) requestPin(m *message) {
+	a.doomed, a.pinning = m, true
+}
+
 func (a *App) deleteNow(m *message) {
 	c, channel, id := a.client, m.ChannelID, m.ID
 	a.doomed = nil
+	if a.pinning {
+		a.pinning = false
+		a.async(func() error { return c.PinMessage(channel, id, "") })
+		return
+	}
 	a.async(func() error { return c.DeleteMessage(channel, id, "") })
 }
 
 func (a *App) deleteView(gtx layout.Context) layout.Dimensions {
 	m := a.doomed
 	if m == nil || !slices.Contains(a.messages, m) {
-		a.doomed = nil
+		a.doomed, a.pinning = nil, false
 		return layout.Dimensions{}
 	}
+	pin := a.pinning
 	size := gtx.Constraints.Max
 	shade, box, closer, cancel, confirm := a.part("delete/shade"), a.part("delete/box"), a.part("delete/close"), a.part("delete/cancel"), a.part("delete/confirm")
 	box.Clicked(gtx)
 	if shade.Clicked(gtx) || closer.Clicked(gtx) || cancel.Clicked(gtx) {
-		a.doomed = nil
+		a.doomed, a.pinning = nil, false
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	if confirm.Clicked(gtx) {
@@ -85,12 +97,12 @@ func (a *App) deleteView(gtx layout.Context) layout.Dimensions {
 		return box.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return framed(gtx, menuEdge, sideColor, func(gtx layout.Context) layout.Dimensions {
 				return layout.UniformInset(24).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					wide := func(c *widget.Clickable, text string, danger bool) layout.FlexChild {
+					wide := func(c *widget.Clickable, text string, danger bool, tint color.NRGBA) layout.FlexChild {
 						return layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 							return clickable(gtx, c, func(gtx layout.Context) layout.Dimensions {
 								bg := inputColor
 								if danger {
-									bg = rgb(0xd22d39)
+									bg = tint
 								}
 								return background(gtx, bg, 8, func(gtx layout.Context) layout.Dimensions {
 									gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -106,12 +118,12 @@ func (a *App) deleteView(gtx layout.Context) layout.Dimensions {
 					}
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return layout.Flex{}.Layout(gtx, layout.Flexed(1, a.text(20, true, "Delete Message")), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							return layout.Flex{}.Layout(gtx, layout.Flexed(1, a.text(20, true, map[bool]string{true: "Pin It. Pin It Good.", false: "Delete Message"}[pin])), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 								return clickable(gtx, closer, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "XSmallIcon", 24, mutedColor) })
 							}))
 						}),
 						layout.Rigid(layout.Spacer{Height: 8}.Layout),
-						layout.Rigid(a.text(15, false, "Are you sure you want to delete this message?")),
+						layout.Rigid(a.text(15, false, map[bool]string{true: "Hey, just double checking that you want to pin this message to the current channel for posterity and greatness?", false: "Are you sure you want to delete this message?"}[pin])),
 						layout.Rigid(layout.Spacer{Height: 16}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							gtx.Constraints.Min.X = gtx.Constraints.Max.X
@@ -141,14 +153,20 @@ func (a *App) deleteView(gtx layout.Context) layout.Dimensions {
 						}),
 						layout.Rigid(layout.Spacer{Height: 16}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if pin {
+								return layout.Dimensions{}
+							}
 							return a.label(gtx, 14, rgb(0x23a55a), font.Bold, 1, "Protip:")
 						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+							if pin {
+								return layout.Dimensions{}
+							}
 							return a.label(gtx, 13, mutedColor, font.Normal, 3, "You can hold down shift when clicking delete message to bypass this confirmation entirely.")
 						}),
 						layout.Rigid(layout.Spacer{Height: 20}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							return layout.Flex{}.Layout(gtx, wide(cancel, "Cancel", false), layout.Rigid(layout.Spacer{Width: 8}.Layout), wide(confirm, "Delete", true))
+							return layout.Flex{}.Layout(gtx, wide(cancel, "Cancel", false, color.NRGBA{}), layout.Rigid(layout.Spacer{Width: 8}.Layout), wide(confirm, map[bool]string{true: "Oh yeah. Pin it", false: "Delete"}[pin], true, map[bool]color.NRGBA{true: accentColor, false: rgb(0xd22d39)}[pin]))
 						}),
 					)
 				})

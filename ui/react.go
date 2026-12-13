@@ -242,7 +242,8 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			msg := m.Message
 			a.info("Reactions", func() (string, error) { return c.Reactors(msg) })
 		case menuPin:
-			done(func() error { return c.PinMessage(channel, id, "") })
+			a.message = nil
+			a.requestPin(m)
 		case menuBookmark:
 			on := !a.bookmarks[id]
 			if a.bookmarks == nil {

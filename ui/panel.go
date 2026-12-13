@@ -358,7 +358,23 @@ func (a *App) membersView(gtx layout.Context) layout.Dimensions {
 				}
 				return layout.UniformInset(12).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 					gtx.Constraints.Min.X = gtx.Constraints.Max.X
-					return a.button(gtx, invite, "Invite to Group DM")
+					return clickable(gtx, invite, func(gtx layout.Context) layout.Dimensions {
+						bg := rgb(0x2b2c31)
+						if invite.Hovered() {
+							bg = rgb(0x36373d)
+						}
+						return background(gtx, bg, 8, func(gtx layout.Context) layout.Dimensions {
+							gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(40))
+							return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+								gtx.Constraints.Min = image.Point{}
+								return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "GroupPlusIcon", 20, brightColor) }),
+									layout.Rigid(layout.Spacer{Width: 8}.Layout),
+									layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 14, brightColor, font.Medium, 1, "Invite to Group DM") }),
+								)
+							})
+						})
+					})
 				})
 			}))
 		}
