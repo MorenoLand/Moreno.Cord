@@ -80,7 +80,7 @@ type popups struct {
 	bookmarks               map[discord.MessageID]bool
 	quick                   [4]widget.Clickable
 	submenuClicks           [10]widget.Clickable
-	submenu, cloning        int
+	submenu                 int
 	appCommands             []client.Command
 	reporting               *report
 	viewMore                widget.Clickable
@@ -285,7 +285,11 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			a.message = nil
 			openURL(link)
 		case menuClone:
-			a.submenu, a.cloning = menuClone+1, -1
+			a.message = nil
+			if list := clonables(m); len(list) > 0 {
+				item := list[0]
+				a.post(func() { a.openAddEmoji(item) })
+			}
 			gtx.Execute(op.InvalidateCmd{})
 		case menuViewAvatar:
 			author := m.Author
@@ -352,7 +356,7 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 				}
 				a.itemRow[i] = len(parts)
 				parts = append(parts, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					nested, open := i == menuReact || i == menuRemind || i == menuApps || i == menuClearEmoji || i == menuInteraction || i == menuClone || i == menuUploadEmoji, 0
+					nested, open := i == menuReact || i == menuRemind || i == menuApps || i == menuClearEmoji || i == menuInteraction || i == menuUploadEmoji, 0
 					if nested {
 						open = i + 1
 					}
@@ -517,8 +521,6 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 					}))
 				} else if a.submenu == menuUploadEmoji+1 {
 					a.emojiUploadRows(gtx, list)
-				} else if a.submenu == menuClone+1 {
-					a.cloneRows(gtx, list, m)
 				} else if a.submenu == menuClearEmoji+1 {
 					for _, r := range m.Reactions {
 						click := a.part("messagesub/clear/" + string(r.Emoji.APIString()))
