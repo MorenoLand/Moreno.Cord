@@ -41,7 +41,7 @@ var (
 
 const chromeAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeVersion + ".0.0.0 Safari/537.36"
 
-var launchID = uuid()
+var launchID, heartbeatID, launchSignature = uuid(), uuid(), uuid()
 
 func uuid() string {
 	b := make([]byte, 16)
@@ -54,7 +54,7 @@ func superProps() map[string]any {
 	return map[string]any{
 		"os": "Windows", "browser": "Chrome", "device": "", "system_locale": "en-US", "has_client_mods": false, "browser_user_agent": chromeAgent, "browser_version": chromeVersion + ".0.0.0",
 		"os_version": "10", "referrer": "", "referring_domain": "", "referrer_current": "", "referring_domain_current": "", "release_channel": "stable", "client_build_number": buildNumber,
-		"client_launch_id": launchID, "client_app_state": "focused", "client_heartbeat_session_id": uuid(), "launch_signature": uuid(),
+		"client_launch_id": launchID, "client_app_state": "focused", "client_heartbeat_session_id": heartbeatID, "launch_signature": launchSignature,
 	}
 }
 
