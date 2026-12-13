@@ -64,12 +64,12 @@ func (c *Client) Expressions(id discord.GuildID, page string) (list []Expression
 	return
 }
 
-func dataURL(data []byte) string {
+func DataURL(data []byte) string {
 	return "data:" + http.DetectContentType(data) + ";base64," + base64.StdEncoding.EncodeToString(data)
 }
 
 func (c *Client) UploadEmoji(guild discord.GuildID, name string, data []byte) error {
-	return c.FastRequest("POST", api.EndpointGuilds+guild.String()+"/emojis", httputil.WithJSONBody(map[string]any{"name": name, "image": dataURL(data)}))
+	return c.FastRequest("POST", api.EndpointGuilds+guild.String()+"/emojis", httputil.WithJSONBody(map[string]any{"name": name, "image": DataURL(data)}))
 }
 
 func (c *Client) UploadSticker(guild discord.GuildID, name string, data []byte) error {

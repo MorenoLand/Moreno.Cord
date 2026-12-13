@@ -33,6 +33,7 @@ type serverSettings struct {
 	pageInputs                         map[string]*widget.Editor
 	pageLoading                        bool
 	expr                               []client.Expression
+	roleState
 }
 
 func (a *App) openServerSettings(guild discord.GuildID, page string) {
@@ -59,7 +60,11 @@ func (a *App) openServerSettings(guild discord.GuildID, page string) {
 	a.serverNameField.SetText(g.Name)
 	a.serverDescription.SetText(g.Description)
 	a.pageInputs, a.pageSections = nil, nil
-	a.expr = nil
+	a.expr, a.roleEditing = nil, false
+	if page == "Roles" {
+		a.loadRoleCounts()
+		return
+	}
 	if isExpression(page) {
 		a.loadExpressions()
 		return
@@ -174,8 +179,10 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 	gap := func(h int) {
 		add(func(gtx layout.Context) layout.Dimensions { return layout.Spacer{Height: unit.Dp(h)}.Layout(gtx) })
 	}
-	add(a.text(20, true, a.serverTab))
-	gap(8)
+	if !(a.serverTab == "Roles" && a.roleEditing) {
+		add(a.text(20, true, a.serverTab))
+		gap(8)
+	}
 	if a.serverTab == "Engagement" {
 		a.engagementPage(gtx, guild, g, add, gap)
 	} else if a.serverTab == "Server Profile" {
@@ -233,6 +240,8 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 				return a.button(gtx, save, "Save Changes")
 			})
 		}
+	} else if a.serverTab == "Roles" {
+		a.rolesPage(gtx, guild, add, gap)
 	} else if isExpression(a.serverTab) {
 		a.expressionPage(gtx, guild, g, add, gap)
 	} else {
@@ -288,11 +297,29 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 				return material.List(a.theme, &a.serverNav).Layout(gtx, len(nav), func(gtx layout.Context, i int) layout.Dimensions { return nav[i](gtx) })
 			})
 		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if !(a.serverTab == "Roles" && a.roleEditing) {
+				return layout.Dimensions{}
+			}
+			gtx.Constraints = layout.Exact(image.Pt(min(gtx.Dp(260), size.X/4), size.Y))
+			return layout.Inset{Top: 48, Left: 12, Right: 0}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.roleColumn(gtx, guild) })
+		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 56, Left: 40, Right: 24}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(map[bool]unit.Dp{true: 660, false: 500}[isExpression(a.serverTab)]))
+				width := map[bool]unit.Dp{true: 660, false: 500}[isExpression(a.serverTab) || a.serverTab == "Roles" && !a.roleEditing]
+				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(width))
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
-				return material.List(a.theme, &a.serverBody).Layout(gtx, len(body), func(gtx layout.Context, i int) layout.Dimensions { return body[i](gtx) })
+				return layout.Stack{Alignment: layout.S}.Layout(gtx,
+					layout.Expanded(func(gtx layout.Context) layout.Dimensions {
+						return material.List(a.theme, &a.serverBody).Layout(gtx, len(body), func(gtx layout.Context, i int) layout.Dimensions { return body[i](gtx) })
+					}),
+					layout.Stacked(func(gtx layout.Context) layout.Dimensions {
+						if a.roleBar == nil || !a.roleEditing {
+							return layout.Dimensions{}
+						}
+						return layout.Inset{Bottom: 16}.Layout(gtx, a.roleBar)
+					}),
+				)
 			})
 		}),
 	)
