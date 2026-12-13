@@ -318,44 +318,18 @@ func (a *App) tagFooter(guild discord.GuildID) {
 	}
 	save, reset, c := a.part("tag/save"), a.part("tag/revert"), a.client
 	ok := !a.tagOn || d.Tag != ""
-	a.tagBar = func(gtx layout.Context) layout.Dimensions {
-		if save.Clicked(gtx) && ok {
-			a.async(func() error {
-				var err error
-				if a.tagOn {
-					err = c.SaveGuildTag(guild, &d)
-				} else {
-					err = c.SaveGuildTag(guild, nil)
-				}
-				a.post(a.loadTag)
-				return err
-			})
-		}
-		if reset.Clicked(gtx) {
-			a.loadTag()
-		}
-		return background(gtx, rgb(0x111214), 8, func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return layout.UniformInset(10).Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						return a.label(gtx, 14, brightColor, font.Medium, 2, "Careful — you have unsaved changes!")
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return clickable(gtx, reset, func(gtx layout.Context) layout.Dimensions {
-							return layout.Inset{Left: 8, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-								return a.label(gtx, 14, brightColor, font.Medium, 1, "Reset")
-							})
-						})
-					}),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						gtx.Constraints.Min = image.Point{}
-						return a.button(gtx, save, "Save Changes")
-					}),
-				)
-			})
+	a.tagBar = a.saveBar(save, reset, ok, func() {
+		a.async(func() error {
+			var err error
+			if a.tagOn {
+				err = c.SaveGuildTag(guild, &d)
+			} else {
+				err = c.SaveGuildTag(guild, nil)
+			}
+			a.post(a.loadTag)
+			return err
 		})
-	}
+	}, a.loadTag)
 }
 
 func (a *App) tagChip(gtx layout.Context, t client.GuildTag) layout.Dimensions {

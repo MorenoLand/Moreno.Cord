@@ -35,6 +35,7 @@ type serverSettings struct {
 	expr                               []client.Expression
 	roleState
 	tagState
+	profileState
 }
 
 func (a *App) openServerSettings(guild discord.GuildID, page string) {
@@ -72,6 +73,10 @@ func (a *App) openServerSettings(guild discord.GuildID, page string) {
 	}
 	if page == "Server Tag" {
 		a.loadTag()
+		return
+	}
+	if page == "Server Profile" {
+		a.loadServerProfile()
 		return
 	}
 	if page != "Engagement" {
@@ -191,60 +196,7 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 	if a.serverTab == "Engagement" {
 		a.engagementPage(gtx, guild, g, add, gap)
 	} else if a.serverTab == "Server Profile" {
-		add(func(gtx layout.Context) layout.Dimensions {
-			return a.label(gtx, 14, textColor, font.Normal, 3, "Customize how your server appears in invite links and, if enabled, in Server Discovery and Announcement Channel messages")
-		})
-		field := func(title string, editor *widget.Editor, hint string, height int) {
-			gap(28)
-			add(a.text(16, true, title))
-			gap(8)
-			add(func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min.Y = gtx.Dp(unit.Dp(height))
-				return a.field(gtx, material.Editor(a.theme, editor, hint))
-			})
-		}
-		field("Name", &a.serverNameField, "", 0)
-		gap(28)
-		add(a.text(16, true, "Icon"))
-		add(a.text(13, false, "We recommend an image of at least 512x512."))
-		gap(8)
-		change, remove := a.part("serversettings/icon"), a.part("serversettings/noicon")
-		if change.Clicked(gtx) {
-			a.pickIcon(guild)
-		}
-		if remove.Clicked(gtx) {
-			c := a.client
-			a.async(func() error { return c.ServerIcon(guild, nil) })
-		}
-		add(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min = image.Point{}
-					return a.button(gtx, change, "Change Server Icon")
-				}),
-				layout.Rigid(layout.Spacer{Width: 8}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Min = image.Point{}
-					b := material.Button(a.theme, remove, "Remove Icon")
-					b.Background, b.Color = activeColor, alertColor
-					return b.Layout(gtx)
-				}),
-			)
-		})
-		field("Description", &a.serverDescription, "Tell the world a bit about this server.", 80)
-		a.pageBody(gtx, add, gap)
-		if a.serverNameField.Text() != g.Name || a.serverDescription.Text() != g.Description {
-			save := a.part("serversettings/save")
-			if save.Clicked(gtx) {
-				c, change := a.client, map[string]any{"name": a.serverNameField.Text(), "description": a.serverDescription.Text()}
-				a.async(func() error { return c.EditServer(guild, change) })
-			}
-			gap(20)
-			add(func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Min = image.Point{}
-				return a.button(gtx, save, "Save Changes")
-			})
-		}
+		a.profilePage(gtx, guild, g, add, gap)
 	} else if a.serverTab == "Server Tag" {
 		a.tagPage(gtx, guild, g, add, gap)
 	} else if a.serverTab == "Roles" {
@@ -324,6 +276,8 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 						bar := a.roleBar
 						if a.serverTab == "Server Tag" {
 							bar = a.tagBar
+						} else if a.serverTab == "Server Profile" {
+							bar = a.profBar
 						} else if !a.roleEditing {
 							bar = nil
 						}
@@ -336,12 +290,17 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 			})
 		}),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			if a.serverTab != "Server Tag" {
+			if a.serverTab != "Server Tag" && a.serverTab != "Server Profile" {
 				return layout.Dimensions{}
 			}
 			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(340))
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
-			return layout.Inset{Top: 56, Right: 72, Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.tagPreview(gtx, guild) })
+			return layout.Inset{Top: 56, Right: 72, Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				if a.serverTab == "Server Profile" {
+					return a.profilePreview(gtx, guild)
+				}
+				return a.tagPreview(gtx, guild)
+			})
 		}),
 	)
 	defer op.Offset(image.Pt(size.X-gtx.Dp(64), gtx.Dp(48))).Push(gtx.Ops).Pop()
