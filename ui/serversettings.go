@@ -34,6 +34,7 @@ type serverSettings struct {
 	pageLoading                        bool
 	expr                               []client.Expression
 	roleState
+	tagState
 }
 
 func (a *App) openServerSettings(guild discord.GuildID, page string) {
@@ -67,6 +68,10 @@ func (a *App) openServerSettings(guild discord.GuildID, page string) {
 	}
 	if isExpression(page) {
 		a.loadExpressions()
+		return
+	}
+	if page == "Server Tag" {
+		a.loadTag()
 		return
 	}
 	if page != "Engagement" {
@@ -240,6 +245,8 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 				return a.button(gtx, save, "Save Changes")
 			})
 		}
+	} else if a.serverTab == "Server Tag" {
+		a.tagPage(gtx, guild, g, add, gap)
 	} else if a.serverTab == "Roles" {
 		a.rolesPage(gtx, guild, add, gap)
 	} else if isExpression(a.serverTab) {
@@ -314,13 +321,27 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 						return material.List(a.theme, &a.serverBody).Layout(gtx, len(body), func(gtx layout.Context, i int) layout.Dimensions { return body[i](gtx) })
 					}),
 					layout.Stacked(func(gtx layout.Context) layout.Dimensions {
-						if a.roleBar == nil || !a.roleEditing {
+						bar := a.roleBar
+						if a.serverTab == "Server Tag" {
+							bar = a.tagBar
+						} else if !a.roleEditing {
+							bar = nil
+						}
+						if bar == nil {
 							return layout.Dimensions{}
 						}
-						return layout.Inset{Bottom: 16}.Layout(gtx, a.roleBar)
+						return layout.Inset{Bottom: 16}.Layout(gtx, bar)
 					}),
 				)
 			})
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if a.serverTab != "Server Tag" {
+				return layout.Dimensions{}
+			}
+			gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(340))
+			gtx.Constraints.Min.X = gtx.Constraints.Max.X
+			return layout.Inset{Top: 56, Right: 72, Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions { return a.tagPreview(gtx, guild) })
 		}),
 	)
 	defer op.Offset(image.Pt(size.X-gtx.Dp(64), gtx.Dp(48))).Push(gtx.Ops).Pop()
