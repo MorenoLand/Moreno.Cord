@@ -32,6 +32,7 @@ type serverSettings struct {
 	pageSections                       []client.PageSection
 	pageInputs                         map[string]*widget.Editor
 	pageLoading                        bool
+	expr                               []client.Expression
 }
 
 func (a *App) openServerSettings(guild discord.GuildID, page string) {
@@ -58,6 +59,11 @@ func (a *App) openServerSettings(guild discord.GuildID, page string) {
 	a.serverNameField.SetText(g.Name)
 	a.serverDescription.SetText(g.Description)
 	a.pageInputs, a.pageSections = nil, nil
+	a.expr = nil
+	if isExpression(page) {
+		a.loadExpressions()
+		return
+	}
 	if page != "Engagement" {
 		a.loadPage()
 	}
@@ -227,6 +233,8 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 				return a.button(gtx, save, "Save Changes")
 			})
 		}
+	} else if isExpression(a.serverTab) {
+		a.expressionPage(gtx, guild, g, add, gap)
 	} else {
 		a.pageBody(gtx, add, gap)
 	}
@@ -282,7 +290,7 @@ func (a *App) serverSettingsView(gtx layout.Context) layout.Dimensions {
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 56, Left: 40, Right: 24}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(500))
+				gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Dp(map[bool]unit.Dp{true: 660, false: 500}[isExpression(a.serverTab)]))
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return material.List(a.theme, &a.serverBody).Layout(gtx, len(body), func(gtx layout.Context, i int) layout.Dimensions { return body[i](gtx) })
 			})
