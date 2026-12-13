@@ -76,7 +76,10 @@ func Connect(token string, handle func(gateway.Event)) (*Client, error) {
 	for key, value := range superProps() {
 		id.Properties[gateway.IdentifyPropertyKey(key)] = value
 	}
-	s := ningen.NewWithIdentifier(id)
+	s, err := newState(id)
+	if err != nil {
+		return nil, err
+	}
 	s.Client.OnRequest = append(s.Client.OnRequest, httputil.WithHeaders(browserHeaders()))
 	out := &Client{State: s}
 	s.Handler.AddSyncHandler(func(ev gateway.Event) {
