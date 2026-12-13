@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime/debug"
 	"bytes"
 	"fmt"
 	"image"
@@ -47,6 +48,11 @@ var httpClient = &http.Client{Timeout: 30 * time.Second}
 
 func newImages(post func(func())) *images {
 	go pruneCache()
+	go func() {
+		for range time.Tick(time.Minute) {
+			debug.FreeOSMemory()
+		}
+	}()
 	return &images{entries: map[string]*picture{}, slots: make(chan struct{}, 6), post: post}
 }
 

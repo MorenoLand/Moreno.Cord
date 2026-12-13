@@ -55,3 +55,32 @@ func download(url string) ([]byte, error) {
 	}
 	return data, err
 }
+
+func cachePath(key string) string {
+	dir := cacheDir()
+	if dir == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(key))
+	return filepath.Join(dir, hex.EncodeToString(sum[:]))
+}
+
+func cachedBytes(key string) ([]byte, bool) {
+	path := cachePath(key)
+	if path == "" {
+		return nil, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false
+	}
+	now := time.Now()
+	os.Chtimes(path, now, now)
+	return data, true
+}
+
+func storeBytes(key string, data []byte) {
+	if path := cachePath(key); path != "" && os.MkdirAll(filepath.Dir(path), 0o700) == nil && os.WriteFile(path+".part", data, 0o600) == nil {
+		os.Rename(path+".part", path)
+	}
+}

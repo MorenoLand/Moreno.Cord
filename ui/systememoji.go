@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -104,7 +105,7 @@ func (f *colorFont) layers(gid uint16) (out [][2]uint16) {
 	return out
 }
 
-func drawSystemEmoji(cluster string) ([]paint.ImageOp, error) {
+func renderSystemEmoji(cluster string) (image.Image, error) {
 	emojiFont.Lock()
 	defer emojiFont.Unlock()
 	if emojiFont.font == nil {
@@ -128,7 +129,7 @@ func drawSystemEmoji(cluster string) ([]paint.ImageOp, error) {
 		return nil, errors.New("emoji: no glyph")
 	}
 	if painted := f.painted(uint16(shaped.Glyphs[0].GlyphID)); painted != nil {
-		return []paint.ImageOp{paint.NewImageOp(painted)}, nil
+		return painted, nil
 	}
 	layers := f.layers(uint16(shaped.Glyphs[0].GlyphID))
 	if len(layers) == 0 {
@@ -181,5 +182,23 @@ func drawSystemEmoji(cluster string) ([]paint.ImageOp, error) {
 		z.ClosePath()
 		z.Draw(out, out.Bounds(), image.NewUniform(fill), image.Point{})
 	}
-	return []paint.ImageOp{paint.NewImageOp(out)}, nil
+	return out, nil
+}
+
+func drawSystemEmoji(cluster string) ([]paint.ImageOp, error) {
+	key := systemEmoji + cluster
+	if data, ok := cachedBytes(key); ok {
+		if img, err := png.Decode(bytes.NewReader(data)); err == nil {
+			return []paint.ImageOp{paint.NewImageOp(img)}, nil
+		}
+	}
+	img, err := renderSystemEmoji(cluster)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if png.Encode(&buf, img) == nil {
+		storeBytes(key, buf.Bytes())
+	}
+	return []paint.ImageOp{paint.NewImageOp(img)}, nil
 }
