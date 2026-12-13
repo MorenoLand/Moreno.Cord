@@ -36,6 +36,7 @@ type serverSettings struct {
 	roleState
 	tagState
 	profileState
+	engagementState
 }
 
 func (a *App) openServerSettings(guild discord.GuildID, page string) {

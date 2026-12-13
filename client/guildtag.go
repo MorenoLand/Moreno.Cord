@@ -46,3 +46,17 @@ func (c *Client) TagAdopted(id discord.GuildID) bool {
 func (c *Client) AdoptTag(id discord.GuildID) error {
 	return c.FastRequest("PUT", api.Endpoint+"users/@me/clan", httputil.WithJSONBody(map[string]any{"identity_guild_id": id.String(), "identity_enabled": true}))
 }
+
+type Widget struct {
+	Enabled bool   `json:"enabled"`
+	Channel string `json:"channel_id"`
+}
+
+func (c *Client) Widget(id discord.GuildID) (out Widget, err error) {
+	err = c.RequestJSON(&out, "GET", api.EndpointGuilds+id.String()+"/widget")
+	return out, err
+}
+
+func (c *Client) SetWidget(id discord.GuildID, w Widget) error {
+	return c.FastRequest("PATCH", api.EndpointGuilds+id.String()+"/widget", httputil.WithJSONBody(map[string]any{"enabled": w.Enabled, "channel_id": nilIfEmpty(w.Channel)}))
+}
