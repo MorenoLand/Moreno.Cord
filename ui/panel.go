@@ -2,12 +2,14 @@ package ui
 
 import (
 	"image"
+	"strings"
 	"time"
 
 	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -117,6 +119,44 @@ func (a *App) panelView(gtx layout.Context) layout.Dimensions {
 	})
 }
 
+func (a *App) channelTitle(gtx layout.Context, name string, ch *discord.Channel) layout.Dimensions {
+	title := func(gtx layout.Context) layout.Dimensions { return a.label(gtx, 15, brightColor, font.Bold, 1, name) }
+	if ch == nil || mobile() || ch.Type == discord.GuildForum || ch.Type == discord.GroupDM || strings.TrimSpace(ch.Topic) == "" {
+		return title(gtx)
+	}
+	open := a.part("header/topic")
+	if open.Clicked(gtx) {
+		a.post(func() { a.dialog(name, []client.Component{{Type: 10, Content: ch.Topic}}, nil) })
+	}
+	spans, pictures := markdown(a.client, discord.Message{Content: strings.Join(strings.Fields(ch.Topic), " "), GuildID: ch.GuildID}, "", nil), false
+	var plain strings.Builder
+	for i := range spans {
+		spans[i].color = mutedColor
+		pictures = pictures || spans[i].image != ""
+		plain.WriteString(spans[i].text)
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(title),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: 12, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				size := image.Pt(gtx.Dp(4), gtx.Dp(4))
+				fill(gtx, activeColor, size, gtx.Dp(2))
+				return layout.Dimensions{Size: size}
+			})
+		}),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			gtx.Constraints.Min = image.Point{}
+			return clickable(gtx, open, func(gtx layout.Context) layout.Dimensions {
+				if !pictures {
+					return a.label(gtx, 14, mutedColor, font.Normal, 1, plain.String())
+				}
+				defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
+				return a.flow(gtx, 14, 18, 1, spans, nil, nil)
+			})
+		}),
+	)
+}
+
 func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) layout.Dimensions {
 	id := a.channel
 	if a.split.IsValid() {
@@ -166,9 +206,7 @@ func (a *App) chatHeader(gtx layout.Context, name string, ch *discord.Channel) l
 				return glyph(gtx, "ChatIcon", 22, mutedColor)
 			}
 			return a.label(gtx, 18, mutedColor, font.Normal, 1, "#")
-		}), layout.Rigid(layout.Spacer{Width: 10}.Layout), layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return a.label(gtx, 15, brightColor, font.Bold, 1, name)
-		})}
+		}), layout.Rigid(layout.Spacer{Width: 10}.Layout), layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.channelTitle(gtx, name, ch) })}
 		if ch != nil && ch.Type == discord.DirectMessage && len(ch.DMRecipients) > 0 {
 			user := ch.DMRecipients[0]
 			parts = []layout.FlexChild{layout.Rigid(layout.Spacer{Width: 16}.Layout), layout.Flexed(1, func(gtx layout.Context) layout.Dimensions { return a.directTitle(gtx, user, name) })}
