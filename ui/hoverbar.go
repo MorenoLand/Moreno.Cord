@@ -89,6 +89,17 @@ func (a *App) toolbar(gtx layout.Context, m *message) layout.Dimensions {
 		a.post(func() { a.forwardDialog(m) })
 	}
 	parts = append(parts, icon(&m.actions[actReply], "ArrowAngleLeftUpIcon", "Reply"), icon(forward, "ArrowAngleRightUpIcon", "Forward"))
+	if a.publishable(m) {
+		share := a.part("publish/" + m.ID.String())
+		if share.Clicked(gtx) && !published(m) {
+			a.post(func() { a.openPublish(m) })
+		}
+		text, tint := "Publish", mutedColor
+		if published(m) {
+			text, tint = "Published", menuEdge
+		}
+		parts = append(parts, button(share, text, func(gtx layout.Context) layout.Dimensions { return glyph(gtx, "AnnouncementsIcon", 20, tint) }))
+	}
 	trash := a.part("trash/" + m.ID.String())
 	if trash.Clicked(gtx) {
 		a.post(func() { a.requestDelete(m) })

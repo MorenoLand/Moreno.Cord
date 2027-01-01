@@ -33,7 +33,7 @@ type Client struct {
 	hidden               sync.Map
 	*ningen.State
 	users, looks, stickers, nicks sync.Map
-	indexes                       sync.Map
+	indexes, roleColors           sync.Map
 	suggest                       atomic.Value
 	session, modal, ring          atomic.Value
 	extras, invoked               sync.Map
