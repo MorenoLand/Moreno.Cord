@@ -128,6 +128,8 @@ func (a *App) userName(gtx layout.Context, id discord.UserID, name string, size 
 	if tag && a.guild.IsValid() {
 		if role = a.client.RoleLook(a.guild, id); role.Color != 0 {
 			fallback = rgb(role.Color)
+		} else {
+			colored = false
 		}
 	}
 	underline := a.underline

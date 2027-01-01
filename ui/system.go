@@ -82,7 +82,7 @@ func (a *App) systemRow(gtx layout.Context, m *message, name, text string) layou
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min = image.Point{}
 				return clickable(gtx, click, func(gtx layout.Context) layout.Dimensions {
-					return a.userName(gtx, m.Author.ID, a.client.AuthorName(m.GuildID, m.Author), 15, brightColor, false, true)
+					return a.userName(gtx, m.Author.ID, a.client.AuthorName(m.GuildID, m.Author), 15, brightColor, false, a.styleShown(m))
 				})
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -144,7 +144,7 @@ func (a *App) joinRow(gtx layout.Context, m *message) layout.Dimensions {
 						name := a.client.AuthorName(m.GuildID, m.Author)
 						return a.memberContext(gtx, m.Author.ID, name, func(gtx layout.Context) layout.Dimensions {
 							return clickable(gtx, author, func(gtx layout.Context) layout.Dimensions {
-								return a.userName(gtx, m.Author.ID, name, 15, brightColor, false, true)
+								return a.userName(gtx, m.Author.ID, name, 15, brightColor, false, a.styleShown(m))
 							})
 						})
 					}),
