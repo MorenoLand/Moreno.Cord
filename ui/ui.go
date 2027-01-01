@@ -32,6 +32,7 @@ type App struct {
 	verifyNote string
 	emojiPopout
 	reactorTips
+	mentionTags
 	guildCardState
 	toneState
 	memberResize
