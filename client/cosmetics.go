@@ -80,6 +80,9 @@ func (c *Client) walk(value any) {
 			guild, _ := v["guild_id"].(string)
 			c.stickers.Store(id, Sticker{ID: id, Name: name, Guild: guild, Format: int(format)})
 		}
+		if colors, ok := v["colors"].(map[string]any); ok && v["permissions"] != nil {
+			c.recordRole(v["id"], colors)
+		}
 		if _, ok := v["username"]; ok {
 			c.record(v)
 		}

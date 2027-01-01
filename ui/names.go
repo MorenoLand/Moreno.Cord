@@ -116,6 +116,12 @@ func (a *App) styledName(gtx layout.Context, s *client.NameStyle, face font.Type
 }
 
 func (a *App) userName(gtx layout.Context, id discord.UserID, name string, size unit.Sp, fallback color.NRGBA, tag, colored bool) layout.Dimensions {
+	return a.memberName(gtx, id, name, size, fallback, tag, tag, colored)
+}
+
+func dark(c int) bool { return readable(c) != rgb(uint32(c)) }
+
+func (a *App) memberName(gtx layout.Context, id discord.UserID, name string, size unit.Sp, fallback color.NRGBA, roles, tag, colored bool) layout.Dimensions {
 	look := a.client.Look(id)
 	face, weight := a.theme.Face, font.Medium
 	s := look.Style
@@ -125,10 +131,16 @@ func (a *App) userName(gtx layout.Context, id discord.UserID, name string, size 
 		}
 	}
 	var role client.RoleLook
-	if tag && a.guild.IsValid() {
+	if roles && a.guild.IsValid() {
 		if role = a.client.RoleLook(a.guild, id); role.Color != 0 {
 			fallback = rgb(role.Color)
-		} else {
+			merged := client.NameStyle{Colors: role.Colors}
+			if s != nil && len(role.Colors) < 2 {
+				merged.Effect = s.Effect
+			}
+			s = &merged
+			colored = colored && (merged.Effect > 2 || len(merged.Colors) > 1)
+		} else if s != nil && len(s.Colors) > 0 && dark(s.Colors[0]) {
 			colored = false
 		}
 	}

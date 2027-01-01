@@ -722,22 +722,15 @@ func bareMedia(m discord.Message) bool {
 }
 
 func (a *App) nameColor(m *message) color.NRGBA {
-	shade := brightColor
 	if m.GuildID.IsValid() {
-		role := a.client.RoleLook(m.GuildID, m.Author.ID)
-		if role.Color == 0 {
-			return shade
+		if role := a.client.RoleLook(m.GuildID, m.Author.ID); role.Color != 0 {
+			return rgb(role.Color)
 		}
-		shade = rgb(role.Color)
 	}
-	if s := a.client.Look(m.Author.ID).Style; s != nil && len(s.Colors) > 0 {
+	if s := a.client.Look(m.Author.ID).Style; s != nil && len(s.Colors) > 0 && !(m.GuildID.IsValid() && dark(s.Colors[0])) {
 		return readable(s.Colors[0])
 	}
-	return shade
-}
-
-func (a *App) styleShown(m *message) bool {
-	return !m.GuildID.IsValid() || a.client.RoleLook(m.GuildID, m.Author.ID).Color != 0
+	return brightColor
 }
 
 func (a *App) rule(height unit.Dp, c color.NRGBA) layout.Widget {
