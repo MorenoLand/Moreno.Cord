@@ -401,3 +401,22 @@ func (c *Client) SuppressEmbeds(channelID discord.ChannelID, messageID discord.M
 func (c *Client) SuperReact(channelID discord.ChannelID, id discord.MessageID, emoji discord.APIEmoji) error {
 	return c.FastRequest("PUT", api.EndpointChannels+channelID.String()+"/messages/"+id.String()+"/reactions/"+emoji.PathString()+"/@me?location=Message&type=1")
 }
+
+func (c *Client) ReactionUsers(channelID discord.ChannelID, id discord.MessageID, r discord.Reaction) ([]discord.User, error) {
+	var users []discord.User
+	for kind, count := range []int{max(r.CountDetails.Normal, r.Count-r.CountDetails.Burst), r.CountDetails.Burst} {
+		if count == 0 || len(users) >= 3 {
+			continue
+		}
+		var page []discord.User
+		if err := c.RequestJSON(&page, "GET", api.EndpointChannels+channelID.String()+"/messages/"+id.String()+"/reactions/"+r.Emoji.APIString().PathString()+"?limit=3&type="+strconv.Itoa(kind)); err != nil {
+			return nil, err
+		}
+		for _, u := range page {
+			if len(users) < 3 && !slices.ContainsFunc(users, func(o discord.User) bool { return o.ID == u.ID }) {
+				users = append(users, u)
+			}
+		}
+	}
+	return users, nil
+}

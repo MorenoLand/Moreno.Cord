@@ -63,18 +63,37 @@ func (a *App) wrap(m discord.Message) *message {
 }
 
 func (a *App) messageRow(gtx layout.Context, i int) layout.Dimensions {
+	if a.rowFull == nil {
+		a.rowFull, a.rowLead, a.rowTop = map[discord.MessageID]int{}, map[discord.MessageID]int{}, map[discord.MessageID]int{}
+	}
+	id := a.messages[i].ID
+	a.rowWidth, a.rowLead[id] = gtx.Constraints.Max.X, 0
+	dims := a.leadRow(gtx, i)
+	a.rowFull[id] = dims.Size.Y
+	return dims
+}
+
+func (a *App) lead(id discord.MessageID, w layout.Widget) layout.FlexChild {
+	return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+		dims := w(gtx)
+		a.rowLead[id] += dims.Size.Y
+		return dims
+	})
+}
+
+func (a *App) leadRow(gtx layout.Context, i int) layout.Dimensions {
 	if a.split.IsValid() && discord.ChannelID(a.messages[i].ID) == a.channel {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.postHeader), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.markedRow(gtx, i) }), layout.Rigid(a.rule(1, dividerColor)), layout.Rigid(a.postActions), layout.Rigid(a.rule(8, activeColor)), layout.Rigid(a.startConversation))
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, a.lead(a.messages[i].ID, a.postHeader), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.markedRow(gtx, i) }), layout.Rigid(a.rule(1, dividerColor)), layout.Rigid(a.postActions), layout.Rigid(a.rule(8, activeColor)), layout.Rigid(a.startConversation))
 	}
 	if i == 0 && a.complete && a.chatError == "" {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.welcome), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.markedRow(gtx, i) }))
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, a.lead(a.messages[i].ID, a.welcome), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.markedRow(gtx, i) }))
 	}
 	return a.markedRow(gtx, i)
 }
 
 func (a *App) markedRow(gtx layout.Context, i int) layout.Dimensions {
 	if a.firstNew.IsValid() && a.messages[i].ID == a.firstNew {
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(a.newDivider), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.messageContent(gtx, i) }))
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, a.lead(a.messages[i].ID, a.newDivider), layout.Rigid(func(gtx layout.Context) layout.Dimensions { return a.messageContent(gtx, i) }))
 	}
 	return a.flashed(gtx, a.messages[i], func(gtx layout.Context) layout.Dimensions { return a.messageContent(gtx, i) })
 }
@@ -101,12 +120,11 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 		margin, pad = 0, 1
 	}
 	for {
-		e, ok := gtx.Event(pointer.Filter{Target: m, Kinds: pointer.Enter | pointer.Leave | pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel})
+		e, ok := gtx.Event(pointer.Filter{Target: m, Kinds: pointer.Enter | pointer.Leave | pointer.Press})
 		if !ok {
 			break
 		}
 		if e, ok := e.(pointer.Event); ok {
-			a.pickPointer(m, e)
 			if e.Kind == pointer.Enter || e.Kind == pointer.Leave {
 				if m.hovered = e.Kind == pointer.Enter; m.hovered {
 					a.barOwner = m.ID
@@ -175,10 +193,7 @@ func (a *App) messageContent(gtx layout.Context, i int) layout.Dimensions {
 	pass.Pop()
 	area.Pop()
 	a.floatingBar(gtx, m, dims.Size)
-	if a.rowHeight == nil {
-		a.rowHeight, a.rowTop = map[discord.MessageID]int{}, map[discord.MessageID]int{}
-	}
-	a.rowHeight[m.ID], a.rowTop[m.ID] = dims.Size.Y+separator, separator
+	a.rowTop[m.ID] = separator
 	dims.Size.Y += separator
 	return dims
 }
@@ -224,6 +239,7 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 	}
 	if !grouped {
 		add(func(gtx layout.Context) layout.Dimensions {
+			mark := a.markFor(m.ID, image.Pt(gtx.Dp(72), gtx.Dp(2)+a.headHeight))
 			at := m.Timestamp.Time().Local()
 			stamp := at.Format("1/2/2006 3:04 PM")
 			switch at.Format(time.DateOnly) {
@@ -241,7 +257,7 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 								name += " (" + m.Author.Username + ")"
 							}
 							return a.userContext(gtx, &m.nameTag, m.Author.ID, client.UserName(m.Author), func(gtx layout.Context) layout.Dimensions {
-								if m.nameClick.Clicked(gtx) {
+								if m.nameClick.Clicked(gtx) && !a.picked {
 									a.post(func() { a.showProfile(m.Author.ID) })
 								}
 								return clickable(gtx, &m.nameClick, func(gtx layout.Context) layout.Dimensions {
@@ -250,7 +266,12 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 										a.underline = &shade
 									}
 									pointer.CursorPointer.Add(gtx.Ops)
-									return a.userName(gtx, m.Author.ID, name, 15, brightColor, true, true)
+									record := op.Record(gtx.Ops)
+									dims := a.userName(gtx, m.Author.ID, name, 15, brightColor, true, true)
+									call := record.Stop()
+									a.pickName(gtx, m, name, dims.Size, mark)
+									call.Add(gtx.Ops)
+									return dims
 								})
 							})
 						}),
@@ -288,11 +309,8 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 			a.marking = mark
 			defer func() {
 				a.marking = nil
-				if mark != nil {
-					if a.pickedText == nil {
-						a.pickedText = map[discord.MessageID]string{}
-					}
-					a.pickedText[m.ID] = mark.out.String()
+				if mark != nil && a.pickedText != nil {
+					a.pickedText[m.ID] += mark.out.String()
 				}
 			}()
 			record := op.Record(gtx.Ops)
@@ -416,7 +434,7 @@ func (a *App) reactions(gtx layout.Context, m *message) layout.Dimensions {
 		}
 		cells = append(cells, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 4, Right: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return clickable(gtx, chip, func(gtx layout.Context) layout.Dimensions {
+				dims := clickable(gtx, chip, func(gtx layout.Context) layout.Dimensions {
 					return framed(gtx, edge, bg, func(gtx layout.Context) layout.Dimensions {
 						return layout.Inset{Top: 3, Bottom: 3, Left: 8, Right: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 							return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
@@ -434,6 +452,8 @@ func (a *App) reactions(gtx layout.Context, m *message) layout.Dimensions {
 						})
 					})
 				})
+				a.reactorTip(gtx, m, r, chip, dims.Size)
+				return dims
 			})
 		}))
 		if len(cells) == perRow {

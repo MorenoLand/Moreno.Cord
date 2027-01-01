@@ -31,6 +31,7 @@ type App struct {
 	verifySending bool
 	verifyNote string
 	emojiPopout
+	reactorTips
 	guildCardState
 	toneState
 	memberResize
@@ -307,10 +308,13 @@ func (a *App) handle(ev gateway.Event) {
 	case *gateway.MessageDeleteEvent:
 		a.deleted(ev.ID, ev.ChannelID)
 	case *gateway.MessageReactionAddEvent:
+		a.forgetReactors(ev.MessageID)
 		a.updated(ev.MessageID, ev.ChannelID)
 	case *gateway.MessageReactionRemoveEvent:
+		a.forgetReactors(ev.MessageID)
 		a.updated(ev.MessageID, ev.ChannelID)
 	case *gateway.MessageReactionRemoveAllEvent:
+		a.forgetReactors(ev.MessageID)
 		a.updated(ev.MessageID, ev.ChannelID)
 	case *gateway.TypingStartEvent:
 		if me, err := a.client.Cabinet.Me(); err != nil || me.ID != ev.UserID {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"gioui.org/font"
+	"gioui.org/io/event"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
@@ -126,7 +127,7 @@ func (a *App) openChannel(id discord.ChannelID) {
 		}
 	}
 	a.files, a.posts, a.forum, a.deleting, a.composing, a.message, a.reactor = nil, nil, false, 0, false, nil, nil
-	a.userApps = nil
+	a.userApps, a.reactors = nil, nil
 	a.list.Position, a.postList.Position = layout.Position{}, layout.Position{}
 	a.seeking, a.detached = 0, false
 	if keep {
@@ -355,7 +356,13 @@ func (a *App) timeline(gtx layout.Context, hint string) layout.Dimensions {
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Min = gtx.Constraints.Max
 			defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
+			a.pickEvents(gtx)
+			a.pickScroll(gtx, gtx.Constraints.Max.Y)
+			area := clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops)
+			event.Op(gtx.Ops, &a.pickAt)
 			material.List(a.theme, &a.list).Layout(gtx, len(a.messages), a.messageRow)
+			area.Pop()
+			a.pickFollow(gtx)
 			a.olderBar(gtx)
 			return layout.Dimensions{Size: gtx.Constraints.Max}
 		}),

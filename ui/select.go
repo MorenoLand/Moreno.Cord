@@ -6,6 +6,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"gioui.org/font"
 	"gioui.org/io/clipboard"
@@ -24,7 +25,10 @@ type textPick struct {
 	anchor, head     discord.MessageID
 	anchorAt, headAt image.Point
 	picking, picked  bool
-	rowHeight        map[discord.MessageID]int
+	pickAt, pressAt  image.Point
+	pickTick         time.Time
+	rowWidth         int
+	rowFull, rowLead map[discord.MessageID]int
 	rowTop           map[discord.MessageID]int
 	pickedText       map[discord.MessageID]string
 	marking          *textMark
@@ -38,48 +42,87 @@ type textMark struct {
 
 func (a *App) clearPick() { a.picked, a.picking, a.pickedText = false, false, nil }
 
-func (a *App) pickPointer(m *message, e pointer.Event) {
-	if mobile() {
-		return
+func (a *App) pickEvents(gtx layout.Context) {
+	for {
+		e, ok := gtx.Event(pointer.Filter{Target: &a.pickAt, Kinds: pointer.Press | pointer.Drag | pointer.Release | pointer.Cancel})
+		if !ok {
+			return
+		}
+		if e, ok := e.(pointer.Event); ok && !mobile() {
+			a.pickPointer(e)
+		}
 	}
+}
+
+func (a *App) pickPointer(e pointer.Event) {
 	at := e.Position.Round()
 	switch {
 	case e.Kind == pointer.Press && e.Buttons == pointer.ButtonPrimary:
 		a.clearPick()
-		a.anchor, a.anchorAt, a.picking = m.ID, at, true
-	case e.Kind == pointer.Drag && a.picking && a.anchor == m.ID:
-		if d := at.Sub(a.anchorAt); a.picked || d.X*d.X+d.Y*d.Y > 16 {
+		if at.X < a.rowWidth {
+			a.pickAt, a.pressAt = at, at
+			a.anchor, a.anchorAt, a.picking = a.rowAt(at)
+		}
+	case e.Kind == pointer.Drag && a.picking:
+		a.pickAt = at
+		if d := at.Sub(a.pressAt); a.picked || d.X*d.X+d.Y*d.Y > 16 {
 			a.picked = true
-			a.head, a.headAt = a.rowAt(at)
+			a.head, a.headAt, _ = a.rowAt(at)
 		}
 	case e.Kind == pointer.Release || e.Kind == pointer.Cancel:
 		a.picking = false
 	}
 }
 
-func (a *App) rowAt(at image.Point) (discord.MessageID, image.Point) {
-	i := a.index(a.anchor)
-	if i < 0 {
-		return a.anchor, at
-	}
-	for i > 0 && at.Y < -a.rowTop[a.messages[i].ID] {
-		prev, id := a.messages[i-1].ID, a.messages[i].ID
-		if a.rowHeight[prev] == 0 {
-			break
+func (a *App) rowAt(at image.Point) (discord.MessageID, image.Point, bool) {
+	p := a.list.Position
+	last := min(p.First+p.Count, len(a.messages)) - 1
+	for i, top := p.First, -p.Offset; i <= last; i++ {
+		id := a.messages[i].ID
+		if bottom := top + a.rowFull[id]; at.Y < bottom || i == last {
+			return id, at.Sub(image.Pt(0, top+a.rowLead[id]+a.rowTop[id])), true
 		}
-		at.Y += a.rowHeight[prev] - a.rowTop[prev] + a.rowTop[id]
-		i--
+		top += a.rowFull[id]
 	}
-	for i+1 < len(a.messages) {
-		id, next := a.messages[i].ID, a.messages[i+1].ID
-		bottom := a.rowHeight[id] - a.rowTop[id]
-		if at.Y < bottom || a.rowHeight[next] == 0 {
-			break
-		}
-		at.Y -= bottom + a.rowTop[next]
-		i++
+	return 0, at, false
+}
+
+func (a *App) pickScroll(gtx layout.Context, height int) {
+	over := min(a.pickAt.Y, 0) + max(a.pickAt.Y-height, 0)
+	if !a.picking || !a.picked || over == 0 || over > 0 && !a.list.Position.BeforeEnd {
+		a.pickTick = gtx.Now
+		return
 	}
-	return a.messages[i].ID, at
+	speed := min(200+10*max(over, -over), gtx.Dp(3000))
+	if over < 0 {
+		speed = -speed
+	}
+	if delta := int(float64(speed) * min(gtx.Now.Sub(a.pickTick).Seconds(), 0.05)); delta != 0 {
+		a.list.Position.BeforeEnd = true
+		a.list.Position.Offset += delta
+		a.pickTick = gtx.Now
+	}
+	gtx.Execute(op.InvalidateCmd{})
+}
+
+func (a *App) pickFollow(gtx layout.Context) {
+	if !a.picking || !a.picked {
+		return
+	}
+	if id, at, ok := a.rowAt(a.pickAt); ok && (id != a.head || at != a.headAt) {
+		a.head, a.headAt = id, at
+		gtx.Execute(op.InvalidateCmd{})
+	}
+}
+
+func (a *App) pickName(gtx layout.Context, m *message, name string, size image.Point, mark *textMark) {
+	if mark == nil || mark.from.Y >= size.Y || mark.from.Y >= 0 && mark.from.X >= size.X || mark.to.Y < 0 || mark.to.Y < size.Y && mark.to.X <= 0 {
+		return
+	}
+	fill(gtx, color.NRGBA{R: 88, G: 101, B: 242, A: 110}, size, 0)
+	if a.pickedText != nil {
+		a.pickedText[m.ID] += name + "\n"
+	}
 }
 
 func (a *App) markFor(id discord.MessageID, origin image.Point) *textMark {
@@ -93,7 +136,6 @@ func (a *App) markFor(id discord.MessageID, origin image.Point) *textMark {
 	}
 	i := a.index(id)
 	if first < 0 || i < first || i > last {
-		delete(a.pickedText, id)
 		return nil
 	}
 	mark := &textMark{from: image.Pt(0, -1<<20), to: image.Pt(0, 1<<20)}
@@ -196,7 +238,20 @@ func offsetWidth(a *App, gtx layout.Context, size unit.Sp, p piece, s string) in
 	return w.Round()
 }
 
-func (a *App) pickedString() string {
+func (a *App) pickedString(gtx layout.Context) string {
+	first, last := a.index(a.anchor), a.index(a.head)
+	if first < 0 || last < 0 {
+		return ""
+	}
+	a.pickedText = map[discord.MessageID]string{}
+	defer func() { a.pickedText = nil }()
+	gtx = gtx.Disabled()
+	gtx.Constraints = layout.Constraints{Max: image.Pt(a.rowWidth, 1e6)}
+	for i := min(first, last); i <= max(first, last); i++ {
+		record := op.Record(gtx.Ops)
+		a.messageContent(gtx, i)
+		record.Stop()
+	}
 	var ids []discord.MessageID
 	for id, s := range a.pickedText {
 		if s != "" {
@@ -218,7 +273,7 @@ func (a *App) copyPick(gtx layout.Context) {
 			break
 		}
 		if e, ok := e.(key.Event); ok && e.State == key.Press {
-			if s := a.pickedString(); s != "" {
+			if s := a.pickedString(gtx); s != "" {
 				gtx.Execute(clipboard.WriteCmd{Type: "application/text", Data: io.NopCloser(strings.NewReader(s))})
 			}
 		}
