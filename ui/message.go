@@ -722,6 +722,9 @@ func bareMedia(m discord.Message) bool {
 }
 
 func (a *App) nameColor(m *message) color.NRGBA {
+	if s := a.client.Look(m.Author.ID).Style; s != nil && len(s.Colors) > 0 {
+		return readable(s.Colors[0])
+	}
 	if m.GuildID.IsValid() {
 		if role := a.client.RoleLook(m.GuildID, m.Author.ID); role.Color != 0 {
 			return rgb(role.Color)
