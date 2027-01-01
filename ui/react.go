@@ -33,6 +33,7 @@ const (
 	menuThread
 	menuEndPoll
 	menuOfficial
+	menuPublish
 	menuEdit
 	menuCopy
 	menuForward
@@ -217,6 +218,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 			a.threading, a.focus, a.message = id, true, nil
 		case menuEndPoll:
 			done(func() error { return c.EndPoll(channel, id) })
+		case menuPublish:
+			a.message = nil
+			a.openPublish(m)
 		case menuOfficial:
 			official := m.Flags&discord.MessageFlags(1<<19) == 0
 			done(func() error { return c.SetOfficial(channel, id, m.Flags, official) })
@@ -422,6 +426,9 @@ func (a *App) messageMenu(gtx layout.Context, m *message) layout.Dimensions {
 					label = "Unmark as Official"
 				}
 				item(menuOfficial, label, "FlagIcon")
+			}
+			if a.publishable(m) && !published(m) {
+				item(menuPublish, "Publish", "AnnouncementsIcon")
 			}
 			line()
 			item(menuCopy, "Copy Text", "CopyIcon")

@@ -127,7 +127,7 @@ func (a *App) openChannel(id discord.ChannelID) {
 		}
 	}
 	a.files, a.posts, a.forum, a.deleting, a.composing, a.message, a.reactor = nil, nil, false, 0, false, nil, nil
-	a.userApps, a.reactors = nil, nil
+	a.userApps, a.reactors, a.bumps = nil, nil, nil
 	a.list.Position, a.postList.Position = layout.Position{}, layout.Position{}
 	a.seeking, a.detached = 0, false
 	if keep {
@@ -221,6 +221,7 @@ func (a *App) received(m discord.Message) {
 	}
 	delete(a.typing, m.Author.ID)
 	a.messages = append(a.messages, a.wrap(m))
+	a.bump(a.messages[len(a.messages)-1])
 	if a.focused {
 		a.markRead()
 	}

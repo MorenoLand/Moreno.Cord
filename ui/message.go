@@ -403,6 +403,9 @@ func (a *App) messageBody(gtx layout.Context, m *message, grouped bool) layout.D
 			return a.label(gtx, 15, textColor, font.Medium, 12, extra.Poll)
 		})
 	}
+	if a.bumps[m.ID] && !published(m) {
+		add(func(gtx layout.Context) layout.Dimensions { return a.publishBar(gtx, m) })
+	}
 	if m.Flags&128 != 0 {
 		line(14, a.client.AuthorName(m.GuildID, m.Author)+" is thinking…")
 	} else if text := client.SystemText(m.Message, a.client.AuthorName(m.GuildID, m.Author)); text != "" {

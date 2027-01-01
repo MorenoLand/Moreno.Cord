@@ -33,6 +33,7 @@ type App struct {
 	emojiPopout
 	reactorTips
 	mentionTags
+	publishState
 	guildCardState
 	toneState
 	memberResize
@@ -399,7 +400,7 @@ func (a *App) layout(gtx layout.Context) {
 				layout.Expanded(a.memberMenuView),
 				layout.Expanded(a.eventsView),
 				layout.Expanded(a.serverSettingsView),
-				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.manageView), layout.Expanded(a.emojiPopView), layout.Expanded(a.guildCardView), layout.Expanded(a.alertView), layout.Expanded(a.addEmojiView), layout.Expanded(a.addView), layout.Expanded(a.newMessageView), layout.Expanded(a.forwardView), layout.Expanded(a.tabPickerView), layout.Expanded(a.viewerView), layout.Expanded(a.fileView),
+				layout.Expanded(a.pinsView), layout.Expanded(a.searchView), layout.Expanded(a.audioMenuView), layout.Expanded(a.deleteView), layout.Expanded(a.publishView), layout.Expanded(a.manageView), layout.Expanded(a.emojiPopView), layout.Expanded(a.guildCardView), layout.Expanded(a.alertView), layout.Expanded(a.addEmojiView), layout.Expanded(a.addView), layout.Expanded(a.newMessageView), layout.Expanded(a.forwardView), layout.Expanded(a.tabPickerView), layout.Expanded(a.viewerView), layout.Expanded(a.fileView),
 			)
 		}),
 	)
@@ -415,6 +416,8 @@ func (a *App) dismiss() {
 		a.confirm, a.menu = nil, nil
 	case a.overlayOpen():
 		a.closeOverlay()
+	case a.publishing != 0:
+		a.publishing = 0
 	case a.message != nil || a.reactor != nil || a.composing:
 		a.message, a.reactor, a.composing = nil, nil, false
 	case a.reply != nil || a.editing != 0 || a.threading != 0:
